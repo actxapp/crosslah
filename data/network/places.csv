@@ -1,0 +1,46 @@
+id,kind,country,direction,crossing,tier,lat,lng,radius_m,typical_dwell_min,legacy_polygon,name_en,name_ms,name_zh,source
+sg_woodlands_dep,ciq_departure,SG,sg_to_jb,causeway,1,1.44521,103.76825,,12,sg_woodlands_dep,Woodlands Checkpoint (departure),Pusat Pemeriksaan Woodlands (berlepas),兀兰关卡（离境）,OSM way 450538616
+sg_woodlands_arr,ciq_arrival,SG,jb_to_sg,causeway,1,1.44521,103.76825,,15,sg_woodlands_arr,Woodlands Checkpoint (arrival),Pusat Pemeriksaan Woodlands (ketibaan),兀兰关卡（入境）,OSM way 450538616
+causeway_sg_jb,bridge,BORDER,sg_to_jb,causeway,1,1.45349,103.76852,,6,causeway_sg_jb,Causeway towards JB,Tambak ke JB,长堤（往新山）,OSM ways 523631510/523631514
+causeway_jb_sg,bridge,BORDER,jb_to_sg,causeway,1,1.45349,103.76852,,6,causeway_jb_sg,Causeway towards Singapore,Tambak ke Singapura,长堤（往新加坡）,OSM ways 523631510/523631514
+my_bsi_arr,ciq_arrival,MY,sg_to_jb,causeway,1,1.46466,103.76617,,15,my_bsi_arr,BSI / JB CIQ (arrival),BSI / CIQ JB (ketibaan),新山关卡 BSI（入境）,OSM way 536596463
+my_bsi_dep,ciq_departure,MY,jb_to_sg,causeway,1,1.46466,103.76617,,15,my_bsi_dep,BSI / JB CIQ (departure),BSI / CIQ JB (berlepas),新山关卡 BSI（离境）,OSM way 536596463
+sg_tuas_dep,ciq_departure,SG,sg_to_jb,second_link,1,1.34784,103.63561,,10,sg_tuas_dep,Tuas Checkpoint (departure),Pusat Pemeriksaan Tuas (berlepas),大士关卡（离境）,OSM way 174286639
+sg_tuas_arr,ciq_arrival,SG,jb_to_sg,second_link,1,1.34784,103.63561,,12,sg_tuas_arr,Tuas Checkpoint (arrival),Pusat Pemeriksaan Tuas (ketibaan),大士关卡（入境）,OSM way 174286639
+second_link_sg_jb,bridge,BORDER,sg_to_jb,second_link,1,1.35418,103.62832,,5,second_link_sg_jb,Second Link towards JB,Laluan Kedua ke JB,第二通道（往新山）,OSM way 1161929378
+second_link_jb_sg,bridge,BORDER,jb_to_sg,second_link,1,1.35418,103.62832,,5,second_link_jb_sg,Second Link towards Singapore,Laluan Kedua ke Singapura,第二通道（往新加坡）,OSM way 1161929378
+my_ksab_arr,ciq_arrival,MY,sg_to_jb,second_link,1,1.37677,103.59834,,12,my_ksab_arr,KSAB / CIQ Second Link (arrival),KSAB / CIQ Laluan Kedua (ketibaan),第二通道关卡 KSAB（入境）,OSM relation 3577321
+my_ksab_dep,ciq_departure,MY,jb_to_sg,second_link,1,1.37677,103.59834,,12,my_ksab_dep,KSAB / CIQ Second Link (departure),KSAB / CIQ Laluan Kedua (berlepas),第二通道关卡 KSAB（离境）,OSM relation 3577321
+sg_kranji_mrt,mrt,SG,both,causeway,1,1.42517,103.76197,,8,sg_kranji_mrt,Kranji MRT,MRT Kranji,克兰芝地铁站,OSM way 159688366
+sg_woodlands_int,interchange,SG,both,causeway,1,1.43664,103.78580,,8,sg_woodlands_int,Woodlands Temporary Int,Pertukaran Sementara Woodlands,兀兰临时巴士转换站,OSM way 953974850
+sg_queen_st,terminal,SG,both,causeway,1,1.30345,103.85665,,10,sg_queen_st,Queen Street Terminal,Terminal Queen Street,皇后街巴士总站,OSM node 4426007148
+sg_jth_int,interchange,SG,both,second_link,1,1.329095,103.744546,90,10,,Jurong Town Hall Int,Pertukaran Jurong Town Hall,裕廊镇大会堂巴士转换站,OSM way 1219971643
+sg_boon_lay_int,interchange,SG,both,second_link,1,1.339931,103.706124,90,10,,Boon Lay Int,Pertukaran Boon Lay,文礼巴士转换站,OSM way 190855950
+sg_tuas_link_mrt,mrt,SG,both,second_link,1,1.34088,103.63712,,10,sg_tuas_link,Tuas Link MRT,MRT Tuas Link,大士连路地铁站,OSM (legacy seed)
+sg_newton,district,SG,both,causeway,2,1.312079,103.839288,90,10,,Newton Circus,Newton Circus,纽顿圆环,OSM way 41662296
+sg_yishun_int,interchange,SG,both,causeway,2,1.42674,103.835347,90,10,,Yishun Int,Pertukaran Yishun,义顺巴士转换站,OSM way 726016191
+sg_changi_airport,district,SG,both,causeway,2,1.355802,103.988541,150,10,,Changi Airport,Lapangan Terbang Changi,樟宜机场,OSM node 3800199457
+sg_marina_square,mall,SG,both,causeway,2,1.2913,103.8576,90,10,,Marina Square,Marina Square,滨海广场,approx (OSM match was adjacent hotel)
+sg_rws,district,SG,both,causeway,2,1.255746,103.821234,120,10,,Resorts World Sentosa,Resorts World Sentosa,圣淘沙名胜世界,OSM relation 9574726
+sg_buona_vista_mrt,mrt,SG,both,second_link,2,1.3072,103.7900,80,8,,Buona Vista MRT,MRT Buona Vista,波那维斯达地铁站,approx (not found in Nominatim)
+sg_marsiling_mrt,mrt,SG,both,causeway,2,1.432555,103.774113,80,8,,Marsiling MRT,MRT Marsiling,马西岭地铁站,OSM way 154161595
+my_jb_sentral,terminal,MY,both,causeway,1,1.46296,103.76428,,8,my_jb_sentral,JB Sentral,JB Sentral,新山中央车站,OSM way 201940958
+my_larkin,terminal,MY,both,causeway,1,1.49571,103.74262,,10,my_larkin,Larkin Sentral,Larkin Sentral,拉庆中央车站,OSM node 8927005073
+my_tuta,district,MY,both,causeway,2,1.520557,103.661643,150,8,,Taman Ungku Tun Aminah (TUTA),Taman Ungku Tun Aminah (TUTA),东姑敦阿米娜花园,OSM relation 11943643
+my_gp_terminal,terminal,MY,both,second_link,1,1.44674,103.58964,,10,my_gelang_patah,Gelang Patah Terminal,Terminal Gelang Patah,振林山巴士站,OSM node 9762006272
+my_gp_sentral,terminal,MY,both,second_link,2,1.478156,103.583018,90,10,,Gelang Patah Sentral (GP Sentral),GP Sentral,振林山中央车站,OSM node 9831012347
+my_aeon_bukit_indah,mall,MY,both,second_link,1,1.481528,103.655816,120,8,,AEON Bukit Indah,AEON Bukit Indah,武吉英达永旺,OSM way 170297616
+my_perling_mall,mall,MY,both,second_link,1,1.496404,103.681997,100,8,,Perling Mall,Perling Mall,百令购物中心,OSM way 804416462
+my_sutera_mall,mall,MY,both,second_link,2,1.51714,103.671456,100,8,,Sutera Mall,Sutera Mall,士毛月购物中心,OSM way 807782585
+my_lima_kedai,district,MY,both,second_link,2,1.502309,103.616978,120,8,,Lima Kedai,Lima Kedai,五间店,OSM node 2215697572
+my_forest_city,terminal,MY,both,second_link,1,1.3425,103.5925,150,10,,Forest City Transportation Hub,Hab Pengangkutan Forest City,森林城市交通枢纽,approx (not found in Nominatim)
+my_medini,district,MY,both,second_link,2,1.412211,103.627252,200,8,,Hijauan Medini / Macrolink,Hijauan Medini / Macrolink,美迪尼 Macrolink,OSM relation 12918715
+my_sunway_citrine,district,MY,both,second_link,2,1.4240,103.6345,150,8,,Sunway Citrine,Sunway Citrine,双威 Citrine,approx (not found in Nominatim)
+my_puteri_harbour,district,MY,both,second_link,2,1.424003,103.662387,150,8,,Iskandar Puteri / Puteri Harbour,Iskandar Puteri / Puteri Harbour,依斯干达公主城 / 公主港,OSM way 813595549
+my_pontian,terminal,MY,both,second_link,2,1.486833,103.388695,150,8,,Pontian,Pontian,笨珍,OSM node 8974645380
+my_pekan_nanas,district,MY,both,second_link,2,1.50676,103.512715,150,8,,Pekan Nanas,Pekan Nanas,北干那那,OSM node 254072838
+my_educity,district,MY,both,second_link,2,1.428628,103.61216,150,8,,EduCity,EduCity,教育城,OSM node 2043147561
+my_legoland,district,MY,both,second_link,2,1.427768,103.629475,150,8,,Legoland Malaysia,Legoland Malaysia,马来西亚乐高乐园,OSM way 192574776
+my_horizon_hills,district,MY,both,second_link,2,1.457601,103.64555,200,8,,Horizon Hills,Horizon Hills,Horizon Hills,OSM relation 17249507
+rts_woodlands_north,rail_station,SG,both,rts,1,1.44800,103.78566,,10,rts_woodlands_north,RTS Woodlands North,RTS Woodlands North,RTS 兀兰北站,approx (station not in OSM yet)
+rts_bukit_chagar,rail_station,MY,both,rts,1,1.46608,103.76198,,10,rts_bukit_chagar,RTS Bukit Chagar,RTS Bukit Chagar,RTS 武吉查卡站,OSM way 957459196

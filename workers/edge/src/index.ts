@@ -1,0 +1,598 @@
+// crosslah edge Worker. Low-volume work only:
+//  - POST /session: Turnstile check -> short-lived session token (hash stored in Supabase)
+//  - scheduled (one cron, every minute): copy SQL-built JSON to Supabase Storage, camera links (+1 h replay list),
+//    the daily SGD/MYR rate, and (with an LTA DataMall key) expressway times, incidents, live arrivals + crowding of the LTA-run cross-border buses, and MRT crowd
+// Published JSON lives in a public Supabase Storage bucket ("data"). Browsers read it via GET /data/*, which this
+// Worker answers from Cloudflare's edge cache (Cache API), so Supabase sees ~1 request per file per TTL per colo.
+// GPS writes go browser -> Supabase RPC directly.
+
+import { LIVE_PARTS, liveBundle } from './live';
+import { readVehicles } from './gtfsrt';
+import { bridgeMinutes, type BridgeRow } from './bridge';
+import { handleTomTom, sameOrigin, signPass, verifyPass } from './tomtom';
+import { backfillSlots, dgsFetch } from './dgs';
+import { MY_URL, SG_2H_URL, jbForecast, sgForecast, type JbDay, type SgForecast } from './weather';
+import { RAIN_URL, rainNear, type Rain } from './rain';
+
+export interface Env {
+  ASSETS: Fetcher;
+  SUPABASE_URL: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
+  TURNSTILE_SECRET: string;
+  LTA_DATAMALL_KEY?: string;
+  DEV_TOOLS?: string; // "true" enables GET /__publish (local only)
+  CAMERA_IDS: string;
+  SESSION_TTL_HOURS: string;
+  DATA_GOV_SG_KEY?: string; // secret, optional: data.gov.sg API key for its higher rate limit (works keyless too)
+  TOM_TOM_KEY?: string; // secret: live TomTom traffic for each visitor, never stored
+  TOMTOM_DAILY_CAP?: string; // calls per Singapore day (default 600: TomTom's free tier is 20,000 Routing requests a month)
+  TOMTOM_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // Cloudflare Rate Limiting: 10/min per IP
+}
+
+const LTA = 'https://datamall2.mytransport.sg/ltaodataservice';
+const HEADLINES = ['causeway_sg_to_jb', 'causeway_jb_to_sg', 'second_link_sg_to_jb', 'second_link_jb_to_sg'];
+
+/** data.gov.sg request, with our API key when one is set (higher rate limit); see dgs.ts. */
+const dgs = (env: Env, url: string) => dgsFetch(url, env.DATA_GOV_SG_KEY);
+
+async function rpc(env: Env, fn: string, args: unknown = {}): Promise<Response> {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(args),
+  });
+  if (!res.ok) throw new Error(`rpc ${fn} ${res.status}: ${await res.text()}`);
+  return res;
+}
+
+async function publish(env: Env, key: string, body: string, maxAge: number) {
+  const res = await fetch(`${env.SUPABASE_URL}/storage/v1/object/data/${key}`, {
+    method: 'POST',
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      'content-type': 'application/json',
+      'cache-control': `max-age=${maxAge}`,
+      'x-upsert': 'true',
+    },
+    body,
+  });
+  if (!res.ok) throw new Error(`storage ${key} ${res.status}: ${await res.text()}`);
+}
+
+async function copy(env: Env, fn: string, key: string, maxAge: number, args: unknown = {}) {
+  const body = await (await rpc(env, fn, args)).text();
+  await publish(env, key, body, maxAge);
+}
+
+// ---------- cameras ----------
+// LTA refreshes these cameras every 5 minutes. data.gov.sg (official, keyless, Singapore Open Data Licence) serves
+// each frame at a permanent link, so the last hour can be replayed by keeping only the links: no images are stored.
+// DataMall links expire after 15 minutes, so they are used only for the latest frame when data.gov.sg is down.
+type Frame = { id: string; image: string | null; captured_at: string | null; lat: number; lng: number };
+type CamDoc = { generated_at: string; attribution: string; source: string; mock?: boolean; frames: Frame[]; history?: Record<string, [string, string][]> };
+const REPLAY_MS = 65 * 60_000;
+
+async function fetchCameras(env: Env): Promise<{ frames: Frame[]; source: string; permanent: boolean }> {
+  const ids = new Set(env.CAMERA_IDS.split(','));
+  const res = await dgs(env, 'https://api.data.gov.sg/v1/transport/traffic-images').catch(() => null);
+  if (res?.ok) {
+    const j = (await res.json()) as {
+      items: { cameras: { camera_id: string; image: string; timestamp: string; location: { latitude: number; longitude: number } }[] }[];
+    };
+    const frames = (j.items[0]?.cameras ?? []).filter((c) => ids.has(c.camera_id)).map((c) => ({
+      id: c.camera_id, image: c.image, captured_at: c.timestamp, lat: c.location.latitude, lng: c.location.longitude,
+    }));
+    if (frames.length) return { source: 'LTA via data.gov.sg traffic-images', frames, permanent: true };
+  }
+  if (!env.LTA_DATAMALL_KEY) throw new Error('traffic-images unavailable');
+  const dm = await fetch(`${LTA}/Traffic-Imagesv2`, { headers: { AccountKey: env.LTA_DATAMALL_KEY, accept: 'application/json' } });
+  if (!dm.ok) throw new Error(`Traffic-Imagesv2 ${dm.status}`);
+  const j = (await dm.json()) as { value: { CameraID: string; ImageLink: string; Latitude: number; Longitude: number }[] };
+  // The capture time is in the file name: <id>_<hhmm>_<yyyymmddHHMMSS UTC>_<hash>.jpg
+  const when = (link: string) => {
+    const m = /_(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})_[^/]*\.jpg/.exec(link.split('?')[0]);
+    return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z` : null;
+  };
+  return {
+    source: 'LTA DataMall Traffic-Imagesv2', permanent: false,
+    frames: j.value.filter((c) => ids.has(c.CameraID)).map((c) => ({
+      id: c.CameraID, image: c.ImageLink, captured_at: when(c.ImageLink), lat: c.Latitude, lng: c.Longitude,
+    })),
+  };
+}
+
+async function backfill(env: Env, history: Record<string, [string, string][]>) {
+  const ids = new Set(env.CAMERA_IDS.split(','));
+  const sg = (ms: number) => new Date(ms + 8 * 3600_000).toISOString().slice(0, 19); // data.gov.sg wants SGT
+  // a third of the hour per run (≤ 4 requests): the hour fills in 3 minutes without bursting past data.gov.sg's limit
+  const at = backfillSlots(new Date().getUTCMinutes()).map((k) => sg(Date.now() - (k + 1) * 5 * 60_000));
+  type Doc = { items: { cameras: { camera_id: string; image: string; timestamp: string }[] }[] };
+  const docs = await Promise.all(at.map((t) => dgs(env, `https://api.data.gov.sg/v1/transport/traffic-images?date_time=${t}`)
+    .then((r) => (r.ok ? (r.json() as Promise<Doc>) : null)).catch(() => null)));
+  const cutoff = Date.now() - REPLAY_MS;
+  for (const d of docs) for (const c of d?.items[0]?.cameras ?? []) {
+    if (!ids.has(c.camera_id) || Date.parse(c.timestamp) <= cutoff) continue;
+    const list = (history[c.camera_id] ??= []);
+    if (!list.some(([u]) => u === c.image)) list.push([c.image, c.timestamp]);
+  }
+}
+
+/** Every minute: latest frame per camera, plus the last hour of permanent frame links for replay. */
+async function publishCameras(env: Env) {
+  const prev = (await fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/cameras.json`)
+    .then((r) => (r.ok ? (r.json() as Promise<CamDoc>) : null)).catch(() => null));
+  const history: Record<string, [string, string][]> = {};
+  const cutoff = Date.now() - REPLAY_MS;
+  for (const [id, list] of Object.entries(prev?.history ?? {})) history[id] = list.filter(([, at]) => Date.parse(at) > cutoff);
+  let out: Omit<CamDoc, 'generated_at' | 'attribution'>;
+  try {
+    // Cold start (new deploy or a long outage): fill the last hour once from data.gov.sg's past frames.
+    if (Math.max(0, ...Object.values(history).map((l) => l.length)) < 6) await backfill(env, history);
+    const got = await fetchCameras(env);
+    out = { source: got.source, frames: got.frames };
+    if (got.permanent) {
+      for (const f of got.frames) {
+        if (!f.image || !f.captured_at) continue;
+        const list = (history[f.id] ??= []);
+        if (!list.some(([u]) => u === f.image)) list.push([f.image, f.captured_at]);
+        list.sort((a, b) => Date.parse(a[1]) - Date.parse(b[1]));
+      }
+    }
+  } catch {
+    out = { source: 'mock (LTA fetch failed)', mock: true, frames: env.CAMERA_IDS.split(',').map((id) => ({ id, image: null, captured_at: null, lat: 0, lng: 0 })) };
+  }
+  // nothing new since the last run: skip the write
+  const sameFrames = prev && !out.mock && JSON.stringify(prev.frames.map((f) => f.image)) === JSON.stringify(out.frames.map((f) => f.image));
+  if (sameFrames && Date.now() - Date.parse(prev.generated_at) < 10 * 60_000) return;
+  await publish(env, 'cameras.json', JSON.stringify({ generated_at: new Date().toISOString(), attribution: 'Source: LTA', ...out, history }), 60);
+}
+
+// ---------- exchange rate (Bank Negara Malaysia noon rate via data.gov.my, CC BY 4.0) ----------
+async function publishFx(env: Env) {
+  const res = await fetch('https://api.data.gov.my/data-catalogue/?id=exchangerates_daily_1200&sort=-date&limit=1&filter=middle@rate_type&include=date,sgd');
+  if (!res.ok) throw new Error(`fx ${res.status}`);
+  const [row] = (await res.json()) as { date: string; sgd: number | null }[];
+  if (!row?.sgd || !(row.sgd > 1 && row.sgd < 10)) throw new Error('fx: no SGD rate');
+  await publish(env, 'fx.json', JSON.stringify({
+    generated_at: new Date().toISOString(), date: row.date, myr_per_sgd: row.sgd,
+    source: 'Bank Negara Malaysia exchange rates (12:00 middle rate) via data.gov.my, CC BY 4.0',
+  }), 3600);
+}
+
+// ---------- LTA road data (needs a free DataMall AccountKey) ----------
+// Checkpoint locations (public infrastructure) for picking out nearby incidents.
+const CHECKPOINTS: [string, number, number][] = [['causeway', 1.4452, 103.7683], ['second_link', 1.3478, 103.6356]];
+
+async function ltaAll<T>(env: Env, path: string): Promise<T[]> {
+  const out: T[] = [];
+  for (let skip = 0; skip < 2000; skip += 500) {
+    const res = await fetch(`${LTA}/${path}${skip ? `?$skip=${skip}` : ''}`, { headers: { AccountKey: env.LTA_DATAMALL_KEY!, accept: 'application/json' } });
+    if (!res.ok) throw new Error(`LTA ${path} ${res.status}`);
+    const page = ((await res.json()) as { value: T[] }).value ?? [];
+    out.push(...page);
+    if (page.length < 500) break;
+  }
+  return out;
+}
+function km(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const r = Math.PI / 180, x = (lng2 - lng1) * r * Math.cos(((lat1 + lat2) / 2) * r), y = (lat2 - lat1) * r;
+  return Math.hypot(x, y) * 6371;
+}
+
+async function pollRoads(env: Env) {
+  if (!env.LTA_DATAMALL_KEY) return;
+  type Seg = { Name: string; FarEndPoint: string; EstTime: number };
+  type Inc = { Type: string; Latitude: number; Longitude: number; Message: string };
+  const [segs, incs] = await Promise.all([
+    ltaAll<Seg>(env, 'EstTravelTimes'),
+    ltaAll<Inc>(env, 'TrafficIncidents').catch(() => [] as Inc[]),
+  ]);
+  // Sum the expressway segments heading to each checkpoint: BKE towards Woodlands, AYE towards Tuas.
+  const sum = (name: string, far: RegExp) => {
+    const s = segs.filter((x) => x.Name === name && far.test(x.FarEndPoint) && x.EstTime >= 0);
+    return s.length ? s.reduce((a, x) => a + x.EstTime, 0) : undefined;
+  };
+  const routes = { bke_woodlands: sum('BKE', /WOODLANDS/i), aye_tuas: sum('AYE', /TUAS/i) };
+  // Only the incident type and LTA's own message are kept, never its coordinates.
+  const incidents = incs.flatMap((i) => {
+    const near = CHECKPOINTS.find(([, la, ln]) => km(i.Latitude, i.Longitude, la, ln) <= 4);
+    return near ? [{ crossing: near[0], type: i.Type, message: i.Message }] : [];
+  }).slice(0, 8);
+  await rpc(env, 'ingest_road', { p: { routes, incidents } });
+}
+
+// ---------- crowd benchmarks (no personal data: counts, levels, bus positions) ----------
+// Stations next to the cross-border bus stops: Kranji, Marsiling, Woodlands (NSL/TEL), Woodlands North (RTS), Tuas Link.
+const MRT: Record<string, string[]> = { NSL: ['NS7', 'NS8', 'NS9'], TEL: ['TE1', 'TE2'], EWL: ['EW33'] };
+const JB_CIQ: [number, number] = [1.4647, 103.7662];
+
+async function pollBusLoad(env: Env) {
+  if (!env.LTA_DATAMALL_KEY) return;
+  // every stop our LTA-run routes (160, 170, 170X, 950) call at, both sides of the border; codes without services are PV-only
+  const targets = ((await (await rpc(env, 'crowd_targets')).json()) as { code: string; services: string[] }[])
+    .filter((t) => t.services.length);
+  type Next = { EstimatedArrival?: string; Load?: string; Monitored?: number; Latitude?: string; Longitude?: string; Feature?: string };
+  type Svc = { ServiceNo: string; NextBus?: Next; NextBus2?: Next; NextBus3?: Next };
+  const now = Date.now();
+  const got = await Promise.all(targets.map(async (t) => {
+    const res = await fetch(`${LTA}/v3/BusArrival?BusStopCode=${t.code}`, { headers: { AccountKey: env.LTA_DATAMALL_KEY!, accept: 'application/json' } });
+    if (!res.ok) return [];
+    const j = (await res.json()) as { Services?: Svc[] };
+    return (j.Services ?? []).filter((s) => t.services.includes(s.ServiceNo)).map((s) => ({ code: t.code, s }));
+  }));
+  const bus: unknown[] = [];
+  const next: unknown[] = [];
+  const onBay: BridgeRow[] = [];
+  for (const { code, s } of got.flat()) {
+    const buses = [s.NextBus, s.NextBus2, s.NextBus3].flatMap((b) => {
+      const at = b?.EstimatedArrival ? Date.parse(b.EstimatedArrival) : NaN;
+      if (!Number.isFinite(at) || !b?.Load) return [];
+      const gps = b.Monitored === 1 ? 1 : 0, lat = Number(b.Latitude), lng = Number(b.Longitude);
+      // position (vehicle only) when GPS-tracked; WAB = wheelchair-accessible bus
+      return [[Math.round(at / 1000), b.Load, gps, gps && lat ? lat : null, gps && lng ? lng : null, b.Feature === 'WAB' ? 1 : 0]];
+    });
+    next.push({ code, service: s.ServiceNo, buses });
+    for (const b of buses) onBay.push({ code, service: s.ServiceNo, at: (b[0] as number) * 1000, lat: b[3] as number | null, lng: b[4] as number | null });
+    if (s.NextBus?.Load) bus.push({ code, service: s.ServiceNo, load: s.NextBus.Load,
+      eta: s.NextBus.EstimatedArrival ? Math.max(0, (Date.parse(s.NextBus.EstimatedArrival) - now) / 60_000) : null });
+  }
+  if (next.length) await rpc(env, 'ingest_crowd', { p: { bus, next } });
+  // minutes for buses on the Causeway to reach the far bay: a live read of the bridge itself
+  const bridge = bridgeMinutes(onBay, now);
+  const routes: Record<string, number> = {};
+  if (bridge.sg_jb != null) routes.cw_bus_sg_jb = bridge.sg_jb;
+  if (bridge.jb_sg != null) routes.cw_bus_jb_sg = bridge.jb_sg;
+  if (Object.keys(routes).length) await rpc(env, 'ingest_road', { p: { routes } });
+}
+
+async function pollMrt(env: Env, forecast: boolean) {
+  if (!env.LTA_DATAMALL_KEY) return;
+  const lines = Object.keys(MRT);
+  const get = (path: string) => fetch(`${LTA}/${path}`, { headers: { AccountKey: env.LTA_DATAMALL_KEY!, accept: 'application/json' } })
+    .then((r) => (r.ok ? r.json() : { value: [] })) as Promise<{ value: unknown[] }>;
+  const live = (await Promise.all(lines.map((l) => get(`PCDRealTime?TrainLine=${l}`)))).flatMap((j, i) =>
+    (j.value as { Station: string; CrowdLevel: string }[]).filter((v) => MRT[lines[i]].includes(v.Station))
+      .map((v) => ({ station: v.Station, level: v.CrowdLevel })));
+  const p: Record<string, unknown> = { mrt: live };
+  if (forecast) {
+    type F = { Date: string; Stations: { Station: string; Interval: { Start: string; CrowdLevel: string }[] }[] };
+    const fc = (await Promise.all(lines.map((l) => get(`PCDForecast?TrainLine=${l}`)))).flatMap((j, i) =>
+      (j.value as F[]).flatMap((d) => d.Stations.filter((s) => MRT[lines[i]].includes(s.Station))
+        .map((s) => ({ date: d.Date, station: s.Station, levels: s.Interval.map((x) => [x.Start, x.CrowdLevel]) }))));
+    p.mrt_forecast = fc;
+  }
+  await rpc(env, 'ingest_crowd', { p });
+}
+
+// data.gov.my GTFS Realtime (BAS.MY Johor, CC BY 4.0): median speed of buses within 2 km of JB CIQ, when reported.
+async function pollJbBuses(env: Env) {
+  const res = await fetch('https://api.data.gov.my/gtfs-realtime/vehicle-position/mybas-johor/');
+  if (!res.ok) throw new Error(`gtfs-r ${res.status}`);
+  const near = readVehicles(await res.arrayBuffer()).filter((v) => km(v.lat, v.lng, JB_CIQ[0], JB_CIQ[1]) <= 2);
+  const speeds = near.flatMap((v) => (v.speed != null && v.speed >= 0 ? [v.speed * 3.6] : [])).sort((a, b) => a - b);
+  if (speeds.length < 3) return;
+  await rpc(env, 'ingest_crowd', { p: { jb: { kmh: Math.round(speeds[speeds.length >> 1] * 10) / 10, n: speeds.length } } });
+}
+
+// ---------- advisories: official notices, free taxis at the checkpoints, slow traffic on the roads into them, rain ----------
+// One writer (odd minutes) for advisories.json. LTA DataMall (flood alerts are PUB's, via DataMall) + NEA rainfall (data.gov.sg).
+type Notice = { id: string; kind: 'lta' | 'mrt' | 'flood' | 'lights'; crossing: string | null; at: string; text: string };
+/** One batch of road-speed pages: "crossing|ROAD NAME" -> [km of road, km at under 20 km/h] */
+type QueueChunk = { at: string; roads: Record<string, [number, number]> };
+type AdvDoc = {
+  generated_at: string; source: string; notices: Notice[];
+  taxis?: { at: string; causeway: number; second_link: number };
+  queue?: Record<string, QueueChunk>;
+  rain?: Rain;
+  /** forecasts: NEA 2-hour (Woodlands, Tuas) and MET Malaysia for Johor Bahru; `at` = when we fetched them */
+  weather?: { sg_at?: string; sg?: SgForecast | null; jb_at?: string; jb?: JbDay[] };
+};
+
+/** Forecasts change slowly: NEA's 2-hour one every 30 min, MET Malaysia's daily. Re-fetch only when ours is old. */
+async function weatherNow(env: Env, prev: AdvDoc['weather']): Promise<AdvDoc['weather']> {
+  const age = (at?: string) => (at ? Date.now() - Date.parse(at) : Infinity);
+  const out = { ...prev };
+  const jobs: Promise<void>[] = [];
+  if (age(prev?.sg_at) > 10 * 60_000) jobs.push(dgs(env, SG_2H_URL).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    const f = sgForecast(j as never);
+    if (f) { out.sg = f; out.sg_at = new Date().toISOString(); }
+  }).catch(() => undefined));
+  if (age(prev?.jb_at) > 60 * 60_000) jobs.push(fetch(MY_URL).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    const days = jbForecast(j as never, new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10));
+    if (days.length) { out.jb = days; out.jb_at = new Date().toISOString(); }
+  }).catch(() => undefined));
+  await Promise.all(jobs);
+  return out;
+}
+
+const ltaJson = async <T>(env: Env, path: string): Promise<T> => {
+  const res = await fetch(`${LTA}/${path}`, { headers: { AccountKey: env.LTA_DATAMALL_KEY!, accept: 'application/json' } });
+  if (!res.ok) throw new Error(`LTA ${path} ${res.status}`);
+  return res.json() as Promise<T>;
+};
+const NEAR_CAUSEWAY = /woodlands|kranji|marsiling|admiralty|\bBKE\b|bukit timah expressway|causeway|\b(160|170X?|950)\b/i;
+const NEAR_TUAS = /\btuas|\bAYE\b|ayer rajah|second link|ahmad ibrahim/i;
+const MRT_TEXT = /\b(NSL|TEL|EWL)\b|north[- ]south|thomson|east[- ]west/i;
+const crossingOf = (s: string) => (NEAR_CAUSEWAY.test(s) ? 'causeway' : NEAR_TUAS.test(s) ? 'second_link' : null);
+const nearCheckpoint = (lat: number, lng: number, maxKm: number) =>
+  CHECKPOINTS.find(([, la, ln]) => km(lat, lng, la, ln) <= maxKm)?.[0] ?? null;
+/** SVY21 (Singapore grid, metres) -> WGS84, flat approximation: a few metres off near the checkpoints, fine for "within 3 km". */
+const svy21 = (x: number, y: number): [number, number] => [1.366666 + (y - 38744.572) / 110574.3, 103.833333 + (x - 28001.642) / 111287.8];
+
+async function fetchNotices(env: Env): Promise<Notice[]> {
+  type Seg = { Line: string; Direction?: string; Stations?: string; FreePublicBus?: string; FreeMRTShuttle?: string };
+  type Train = { value?: { Status?: number; AffectedSegments?: Seg[]; Message?: { Content: string; CreatedDate: string }[] } };
+  type Flood = { value?: Record<string, string>[] };
+  type Light = { value?: { AlarmID: string; Type: string; StartDate: string; Message: string; XCoordinate?: number | string; YCoordinate?: number | string }[] };
+  const [train, flood, lights] = await Promise.all([
+    ltaJson<Train>(env, 'TrainServiceAlerts').catch(() => null),
+    ltaJson<Flood>(env, 'PubFloodAlerts').catch(() => null),
+    ltaJson<Light>(env, 'v2/FaultyTrafficLights').catch(() => null),
+  ]);
+  const now = Date.now(), out: Notice[] = [];
+  // 1. MRT lines our riders use (NSL Kranji/Marsiling/Woodlands, TEL Woodlands North, EWL Tuas Link) + LTA's advisories
+  const segs = (train?.value?.AffectedSegments ?? []).filter((s) => s.Line in MRT);
+  for (const s of segs) {
+    out.push({
+      id: `mrt-${s.Line}-${s.Direction ?? ''}`, kind: 'mrt', crossing: s.Line === 'EWL' ? 'second_link' : 'causeway', at: new Date(now).toISOString(),
+      text: [`${s.Line}${s.Direction && s.Direction !== 'Both' ? ` → ${s.Direction}` : ''}: ${s.Stations ?? ''}`,
+        s.FreePublicBus ? `Free bus: ${s.FreePublicBus}` : '', s.FreeMRTShuttle ? `Free shuttle: ${s.FreeMRTShuttle}` : ''].filter(Boolean).join(' · '),
+    });
+  }
+  for (const msg of train?.value?.Message ?? []) {
+    const at = Date.parse(`${String(msg.CreatedDate ?? '').replace(' ', 'T')}+08:00`);
+    if (!(now - at < 12 * 3600_000)) continue; // LTA leaves old notices up; keep the last 12 h
+    const content = String(msg.Content ?? '');
+    const c = crossingOf(content);
+    if (!c && !(segs.length && MRT_TEXT.test(content))) continue;
+    out.push({ id: `lta-${at}`, kind: 'lta', crossing: c, at: new Date(at).toISOString(), text: content.slice(0, 600) });
+  }
+  // 2. PUB flash floods within 5 km of a checkpoint (the circle is PUB's broadcast area, not the flood's extent)
+  const items = flood?.value ?? [];
+  const cancelled = items.filter((f) => f.msgType === 'Cancel').map((f) => String(f.references ?? '')).join(' ');
+  for (const f of items) {
+    if (f.msgType !== 'Alert' || (f.expires && Date.parse(f.expires) < now) || (f.alertId && cancelled.includes(f.alertId))) continue;
+    const [la, ln] = String(f.circle ?? '').split(/[ ,]+/).map(Number);
+    const c = Number.isFinite(la) && Number.isFinite(ln) ? nearCheckpoint(la, ln, 5) : crossingOf(`${f.description} ${f.areaDesc}`);
+    if (!c) continue;
+    out.push({ id: `flood-${f.alertId}`, kind: 'flood', crossing: c, at: f.dateTime ?? new Date(now).toISOString(), text: [f.headline, f.description, f.instruction].filter(Boolean).join(' ') });
+  }
+  // 3. faulty traffic lights within 3 km of a checkpoint
+  for (const l of lights?.value ?? []) {
+    const x = Number(l.XCoordinate), y = Number(l.YCoordinate);
+    const c = x && y ? nearCheckpoint(...svy21(x, y), 3) : crossingOf(l.Message);
+    if (!c) continue;
+    const at = Date.parse(`${String(l.StartDate ?? '').slice(0, 19).replace(' ', 'T')}+08:00`);
+    out.push({ id: `lights-${l.AlarmID}`, kind: 'lights', crossing: c, at: new Date(Number.isFinite(at) ? at : now).toISOString(), text: l.Message });
+  }
+  return out.slice(0, 12);
+}
+
+/** Count of taxis free for hire within 1 km of each SG checkpoint (positions are only counted, never kept). */
+async function taxisNear(env: Env) {
+  const n: Record<string, number> = { causeway: 0, second_link: 0 };
+  for (let skip = 0; skip < 8000; skip += 500) {
+    const page = (await ltaJson<{ value: { Latitude: number; Longitude: number }[] }>(env, `Taxi-Availability${skip ? `?$skip=${skip}` : ''}`)).value ?? [];
+    for (const t of page) { const c = nearCheckpoint(t.Latitude, t.Longitude, 1); if (c) n[c]++; }
+    if (page.length < 500) break;
+  }
+  return { at: new Date().toISOString(), causeway: n.causeway, second_link: n.second_link };
+}
+
+// Road links leading into each SG checkpoint (≤ 2 km, approaching only), from LTA Traffic Speed Bands v4.
+// The API cannot be filtered: it returns ~120k links in LinkID order, 500 per page. These are the pages that
+// hold our links: [page, first wanted LinkID, last wanted LinkID]; if LTA adds links a page can shift, so a
+// neighbouring page is fetched when the wanted IDs fall outside the page. Regenerate if many links go missing.
+const QUEUE_LINKS: Record<string, number[]> = {
+  causeway: [49112, 49114, 49115, 49118, 49123, 49348, 49358, 49360, 49362, 49363, 49364, 49386, 49393, 124791, 124792, 124793, 124794, 124796, 124797, 124798, 124800, 124801, 124802, 124805, 124806, 124807, 124810, 124811, 124812, 124815, 124817, 124818, 124820, 124822, 124824, 124828, 124829, 124831, 124837, 124838, 124839, 124843, 124864, 124867, 124872, 124879, 124880, 124881, 124889, 124892, 124894, 124895, 124896, 124898, 124899, 124900, 124903, 124904, 124905, 124906, 124915, 124918, 124919, 124920, 124923, 124926, 124927, 124928, 124929, 124944, 124945, 124948, 124951, 124959, 124986, 124992, 125008, 125012, 125015, 125017, 125018, 125027, 125037, 125042, 125043, 125064, 125070, 125077, 125172, 125428, 125592, 125593, 125612, 125665, 125734, 125767, 125769, 125771, 125772, 125775, 125776, 125790, 125794, 125840, 125915, 125959, 125961, 126020, 126045, 126092, 126119, 126293, 126450, 126463, 143383, 143388, 143389, 143390, 143406, 143415, 143423, 143425, 143456, 143487, 143514, 143562, 143589, 143596, 143597, 143630, 143636, 164268, 165779, 165780, 166590, 169200, 169202, 169322, 169454, 169455, 169456, 173059, 173067, 177375, 177376, 177405, 177579, 177582, 177802, 177803, 178915, 179538],
+  second_link: [25034, 25065, 25066, 25112, 25117, 25143, 25150, 25152, 25163, 25168, 25169, 25311, 25355, 25389, 25485, 25543, 25555, 25648, 25695, 26806, 26812, 27467, 27632, 27647, 27724, 27767, 27883, 28029, 28253, 28274, 28375, 28434, 28630, 28843, 28849, 28857, 29021, 29274, 29276, 29289, 29300, 29621, 29624, 29625, 29633, 29635, 29646, 29647, 29649, 29665, 29695, 29950, 29963, 29967, 30027, 30057, 30062, 30103, 48469, 48684, 48702, 48711, 48764, 48796, 48799, 49041, 49043, 50480, 52346, 64158, 162856, 162857, 163824, 163826, 163828, 163849, 163864, 163878, 163886, 163896, 163914, 163916, 163940, 163941, 163942, 164074, 164077, 164081, 164083, 164085, 164089, 164096, 164099, 164100, 164105, 164115, 164116, 164134, 164137, 164140, 164141, 175294, 175914, 177717, 179522],
+};
+const QUEUE_PAGES: [number, number, number][] = [[33, 25034, 25389], [34, 25485, 25695], [36, 26806, 27883], [37, 28029, 28375], [38, 28434, 29021], [39, 29274, 30103], [65, 48469, 48469], [66, 48684, 49123], [67, 49348, 49393], [68, 50480, 50480], [70, 52346, 52346], [88, 64158, 64158], [164, 124791, 124959], [165, 124986, 125612], [166, 125665, 126463], [191, 143383, 143562], [192, 143589, 143636], [219, 162856, 162857], [220, 163824, 163942], [221, 164074, 164268], [223, 165779, 165780], [224, 166590, 166590], [228, 169200, 169456], [232, 173059, 173067], [235, 175294, 175914], [237, 177375, 177405], [238, 177579, 177803], [239, 178915, 178915], [240, 179522, 179538]];
+
+const QUEUE_CHUNKS = 8; // a full pass over QUEUE_PAGES every 8 odd minutes (~16 min), ≤ 4 pages per run
+const WANTED = new Map<number, string>(Object.entries(QUEUE_LINKS).flatMap(([c, ids]) => ids.map((id) => [id, c] as [number, string])));
+
+async function queueChunk(env: Env, k: number): Promise<QueueChunk> {
+  type Link = { LinkID: string; RoadName: string; SpeedBand: number; StartLat: string; StartLon: string; EndLat: string; EndLon: string };
+  const get = async (p: number) => (await ltaJson<{ value: Link[] }>(env, `v4/TrafficSpeedBands?$skip=${p * 500}`)).value ?? [];
+  const roads: Record<string, [number, number]> = {};
+  const seen = new Set<number>();
+  for (const [p, lo, hi] of QUEUE_PAGES.filter((_, i) => i % QUEUE_CHUNKS === k)) {
+    let links = await get(p);
+    const first = Number(links[0]?.LinkID), last = Number(links[links.length - 1]?.LinkID);
+    if (links.length && last < hi) links = links.concat(await get(p + 1)); // LTA added links before ours
+    if (links.length && first > lo && p > 0) links = links.concat(await get(p - 1)); // or removed some
+    for (const l of links) {
+      const id = Number(l.LinkID), c = WANTED.get(id);
+      if (!c || seen.has(id)) continue;
+      seen.add(id);
+      const len = km(Number(l.StartLat), Number(l.StartLon), Number(l.EndLat), Number(l.EndLon));
+      const r = (roads[`${c}|${l.RoadName}`] ??= [0, 0]);
+      r[0] += len;
+      if (Number(l.SpeedBand) <= 2) r[1] += len; // bands 1–2 = under 20 km/h
+    }
+  }
+  for (const r of Object.values(roads)) { r[0] = Math.round(r[0] * 100) / 100; r[1] = Math.round(r[1] * 100) / 100; }
+  return { at: new Date().toISOString(), roads };
+}
+
+async function publishAdvisories(env: Env, m: number) {
+  if (!env.LTA_DATAMALL_KEY) return;
+  const prev = await fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/advisories.json`)
+    .then((r) => (r.ok ? (r.json() as Promise<AdvDoc>) : null)).catch(() => null);
+  const k = Math.floor(m / 2) % QUEUE_CHUNKS;
+  const [notices, taxis, chunk, rain, weather] = await Promise.all([
+    // one odd LTA record must not stop the whole advisories file: keep the last notices instead
+    fetchNotices(env).catch((e) => { console.error(String(e)); return prev?.notices ?? []; }),
+    taxisNear(env).catch(() => prev?.taxis),
+    queueChunk(env, k).catch((e) => { console.error(String(e)); return null; }),
+    // NEA rainfall, keyless; one request per run. Keep the last reading if it fails (the app ignores stale ones).
+    dgs(env, RAIN_URL).then((r) => (r.ok ? r.json() : null)).then((j) => rainNear(j as never) ?? prev?.rain).catch(() => prev?.rain),
+    weatherNow(env, prev?.weather),
+  ]);
+  const queue: Record<string, QueueChunk> = {};
+  for (const [key, c] of Object.entries(prev?.queue ?? {})) if (Date.now() - Date.parse(c.at) < 45 * 60_000) queue[key] = c;
+  if (chunk) queue[k] = chunk;
+  const doc: AdvDoc = {
+    generated_at: new Date().toISOString(),
+    source: 'LTA DataMall: Train Service Alerts, Faulty Traffic Lights, Taxi Availability, Traffic Speed Bands; PUB Flood Alerts via LTA DataMall; NEA rainfall and 2-hour forecast via data.gov.sg; MET Malaysia forecast via data.gov.my',
+    notices, taxis, queue, rain, weather,
+  };
+  await publish(env, 'advisories.json', JSON.stringify(doc), 60);
+}
+
+// ---------- cron dispatch ----------
+async function runCron(env: Env, when: Date, force = false) {
+  const m = when.getUTCMinutes();
+  const jobs: Promise<unknown>[] = [copy(env, 'build_snapshot', 'snapshot.json', 30)];
+  if (force || m % 3 === 0) jobs.push(copy(env, 'build_stops', 'stops.json', 30));
+  jobs.push(publishCameras(env));
+  if (force || m === 11) jobs.push(publishFx(env)); // hourly; BNM publishes the noon rate once a day
+  if (force || m % 5 === 0) jobs.push(pollRoads(env));
+  if (force || m % 2 === 0) jobs.push(pollBusLoad(env), pollJbBuses(env));
+  if (force || m % 2 === 1) jobs.push(publishAdvisories(env, m)); // notices + taxis every 2 min, road speeds in 8 batches
+  if (force || m % 10 === 3) jobs.push(pollMrt(env, force || (when.getUTCHours() === 16 && m === 23))); // forecast daily ~00:23 SGT
+  if (force || m === 5) {
+    for (const j of HEADLINES) jobs.push(copy(env, 'build_history', `history/${j}.json`, 600, { p_journey: j }));
+    jobs.push(copy(env, 'build_history', 'history/typical.json', 600, { p_journey: 'typical' }));
+  }
+  if (force || m % 15 === 7) {
+    // network.json / routes.json only when the seed version changed
+    jobs.push((async () => {
+      const v = (await (await rpc(env, 'network_publish_needed')).json()) as string | null;
+      if (!v && !force) return;
+      const [net, routes] = await Promise.all([rpc(env, 'build_network'), rpc(env, 'build_routes')]);
+      await publish(env, 'routes.json', await routes.text(), 3600);
+      await publish(env, 'network.json', await net.text(), 3600);
+      if (v) await rpc(env, 'mark_network_published', { p_version: v });
+    })());
+  }
+  const results = await Promise.allSettled(jobs);
+  for (const r of results) if (r.status === 'rejected') console.error(String(r.reason));
+}
+
+// ---------- reads: edge-cached proxy to the public bucket ----------
+const TTL: [RegExp, number][] = [[/^(snapshot|stops)\.json$/, 60], [/^(cameras|advisories)\.json$/, 60], [/^fx\.json$/, 3600], [/^history\/[a-z0-9_]+\.json$/, 600], [/^(network|routes)\.json$/, 3600]];
+
+async function serveData(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const key = url.pathname.slice('/data/'.length);
+  const ttl = TTL.find(([re]) => re.test(key))?.[1];
+  if (!ttl || key.includes('..')) return new Response('not found', { status: 404 });
+  const cacheKey = new Request(`${url.origin}/data/${key}`); // ignore query strings
+  const cache = caches.default;
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+  const origin = await fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/${key}`);
+  if (!origin.ok) return new Response('not found', { status: origin.status === 400 ? 404 : origin.status });
+  const res = new Response(origin.body, {
+    headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${ttl}`, 'access-control-allow-origin': '*' },
+  });
+  ctx.waitUntil(cache.put(cacheKey, res.clone()));
+  return res;
+}
+
+/** /data/live.json: the four per-minute files in one response, itself edge-cached for 30 s. */
+async function serveLive(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const cacheKey = new Request(`${url.origin}/data/live.json`);
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return hit;
+  const bodies = await Promise.all(LIVE_PARTS.map(async (k) => {
+    try {
+      const r = await serveData(req, new URL(`/data/${k}.json`, url.origin), env, ctx);
+      return r.ok ? await r.text() : null;
+    } catch { return null; }
+  }));
+  const res = new Response(liveBundle(bodies), {
+    headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=30', 'access-control-allow-origin': '*' },
+  });
+  ctx.waitUntil(caches.default.put(cacheKey, res.clone()));
+  return res;
+}
+
+// ---------- sessions ----------
+const b64url = (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function sha256hex(s: string) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Checks the Turnstile token in the JSON body; a Response to send back when it fails, else null. */
+async function turnstileFails(req: Request, env: Env): Promise<Response | null> {
+  let turnstile = '';
+  try {
+    turnstile = ((await req.json()) as { turnstile?: string }).turnstile ?? '';
+  } catch { /* empty */ }
+  if (!turnstile) return Response.json({ error: 'turnstile_required' }, { status: 400 });
+  const form = new FormData();
+  form.append('secret', env.TURNSTILE_SECRET);
+  form.append('response', turnstile);
+  // remoteip deliberately not sent: we never handle client IPs
+  const v = (await (await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form })).json()) as { success: boolean };
+  return v.success ? null : Response.json({ error: 'turnstile_failed' }, { status: 403 });
+}
+
+async function createSession(req: Request, env: Env): Promise<Response> {
+  const fail = await turnstileFails(req, env);
+  if (fail) return fail;
+
+  const token = b64url(crypto.getRandomValues(new Uint8Array(32)).buffer);
+  const res = await rpc(env, 'create_session', { p_token_hash: await sha256hex(token), p_ttl_hours: Number(env.SESSION_TTL_HOURS) || 24 });
+  const expires_at = (await res.json()) as string;
+  return Response.json({ token, expires_at }, { headers: { 'cache-control': 'no-store' } });
+}
+
+// ---------- TomTom live traffic: one call per visitor request, passed through, never stored or shared ----------
+function tomtom(req: Request, env: Env): Promise<Response> {
+  return handleTomTom(req, {
+    key: env.TOM_TOM_KEY,
+    cap: env.TOMTOM_DAILY_CAP,
+    // no binding in a bare local run: allow (the daily cap still applies)
+    limit: async (ip) => (env.TOMTOM_LIMIT ? (await env.TOMTOM_LIMIT.limit({ key: ip })).success : true),
+    take: async (cap) => (await (await rpc(env, 'tomtom_take', { p_cap: cap })).json()) === true,
+    // no-store: TomTom results must never be stored or shared (TomTom terms 11.4)
+    fetch: (url) => fetch(url, { cache: 'no-store' }),
+    pass: (p) => verifyPass(env.TURNSTILE_SECRET, p),
+  });
+}
+
+/** POST /traffic/pass {turnstile}: a 10-minute pass for /traffic/tomtom, signed with the Turnstile secret. */
+async function trafficPass(req: Request, env: Env): Promise<Response> {
+  if (!env.TOM_TOM_KEY || !sameOrigin(req)) return new Response(null, { status: 404 });
+  const fail = await turnstileFails(req, env);
+  if (fail) return fail;
+  const pass = await signPass(env.TURNSTILE_SECRET);
+  return Response.json({ pass, expires_at: Number(pass.split('.')[0]) }, { headers: { 'cache-control': 'private, no-store' } });
+}
+
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/session' && req.method === 'POST') {
+      try {
+        return await createSession(req, env);
+      } catch (e) {
+        console.error(String(e));
+        return Response.json({ error: 'session_unavailable' }, { status: 503 });
+      }
+    }
+    if (url.pathname === '/__publish' && env.DEV_TOOLS === 'true' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) {
+      await runCron(env, new Date(), true); // dev helper: publish everything now
+      return new Response('published\n');
+    }
+    if (url.pathname === '/data/live.json' && req.method === 'GET') return serveLive(req, url, env, ctx);
+    if (url.pathname.startsWith('/data/') && req.method === 'GET') return serveData(req, url, env, ctx);
+    if (url.pathname === '/traffic/tomtom' && req.method === 'GET') return tomtom(req, env);
+    if (url.pathname === '/traffic/pass' && req.method === 'POST') {
+      try { return await trafficPass(req, env); } catch { return new Response(null, { status: 503 }); }
+    }
+    return env.ASSETS.fetch(req);
+  },
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(runCron(env, new Date(controller.scheduledTime)));
+  },
+} satisfies ExportedHandler<Env>;

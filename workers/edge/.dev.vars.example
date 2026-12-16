@@ -1,0 +1,9 @@
+# Copy to .dev.vars (gitignored). Values below are the public LOCAL defaults only.
+SUPABASE_SERVICE_ROLE_KEY=paste-from-`supabase status`
+# Cloudflare Turnstile always-pass test secret
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+LTA_DATAMALL_KEY=
+# Optional: higher data.gov.sg rate limit (keys expire; the Worker falls back to keyless calls)
+DATA_GOV_SG_KEY=
+# Optional: TomTom live route time (free tier; capped at 600 calls a day, results are never stored or shared)
+TOM_TOM_KEY=

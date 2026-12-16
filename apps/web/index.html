@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>crosslah · Jam or not? Check first lah</title>
+    <meta name="description" content="Live crossing times between Singapore and Johor Bahru by car, motorbike, bus or on foot, with checkpoint cameras, official notices and the weather. Free, for reference." />
+    <!-- link previews: WhatsApp, Messenger, Telegram, X, LinkedIn -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="crosslah" />
+    <meta property="og:title" content="crosslah · Jam or not? Check first lah" />
+    <meta property="og:description" content="How long to cross between Singapore and JB right now, by car, motorbike, bus or on foot. Live checkpoint cameras, official notices, weather." />
+    <meta property="og:url" content="__SITE_URL__/" />
+    <meta property="og:image" content="__SITE_URL__/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="crosslah: crossing times for the Causeway and Second Link by car, motorbike, bus and walking" />
+    <meta property="og:locale" content="en_SG" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="__SITE_URL__/" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <meta name="theme-color" content="#f6f8fb" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <script>
+      // Apply the saved theme before first paint (no flash). Light | Dark | System (default).
+      (function () {
+        var pref = 'system';
+        try { pref = localStorage.getItem('bp.theme') || 'system'; } catch (e) {}
+        var dark = pref === 'dark' || (pref === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.querySelector('meta[name=theme-color]').setAttribute('content', dark ? '#0f1722' : '#f6f8fb');
+      })();
+    </script>
+    <style>
+      /* Splash: shown while the app's script loads; React replaces #root's content when it starts. */
+      .splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+        background: #f6f8fb; color: #0e1b2b; font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+      [data-theme='dark'] .splash { background: #0f1722; color: #e8eef5; }
+      .splash svg { border-radius: 20px; animation: splash-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      .splash b { font: 800 1.9rem/1 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing: -0.03em; animation: splash-in 0.5s 0.08s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      .splash span { font-size: 0.95rem; opacity: 0.7; animation: splash-in 0.5s 0.16s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      .splash i { width: 120px; height: 3px; border-radius: 2px; margin-top: 10px; background: linear-gradient(90deg, transparent, #ffb000, transparent) 0 0 / 50% 100% no-repeat, rgba(127, 140, 160, 0.25);
+        animation: splash-bar 1.1s ease-in-out infinite; }
+      @keyframes splash-in { from { opacity: 0; transform: translateY(6px); } }
+      @keyframes splash-bar { from { background-position: -60px 0, 0 0; } to { background-position: 180px 0, 0 0; } }
+      @media (prefers-reduced-motion: reduce) { .splash * { animation: none !important; } }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="splash" role="status" aria-label="crosslah is loading">
+        <svg xmlns="http://www.w3.org/2000/svg" width="88" height="88" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1f5fbf"/><path d="M14 14h36a6 6 0 0 1 6 6v20a6 6 0 0 1-6 6H30l-10 8v-8h-6a6 6 0 0 1-6-6V20a6 6 0 0 1 6-6z" fill="#fff"/><path d="M15 34c3.5-3 7-3 10.5 0s7 3 10.5 0 7-3 10.5 0" fill="none" stroke="#1f5fbf" stroke-width="3.5" stroke-linecap="round"/><path d="M19 25h22m-5-5 5 5-5 5" fill="none" stroke="#ffb000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <b>crosslah</b>
+        <span>Jam or not? Check first lah.</span>
+        <i></i>
+      </div>
+    </div>
+    <noscript><p style="padding:16px">crosslah needs JavaScript to show live crossing times.</p></noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

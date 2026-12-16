@@ -1,0 +1,45 @@
+// Holiday traffic: long weekends, school holidays on either side, and the evenings people leave and come back.
+// Factors are on top of the usual week (which already has ordinary Friday and Sunday peaks). Calibration guesses.
+import data from '../data/holidays.json';
+import type { Direction } from './types';
+
+const DAY = 86_400_000;
+const sgDay = (t: number) => new Date(t + 8 * 3600_000).toISOString().slice(0, 10);
+const shift = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+const weekend = (d: string) => { const w = new Date(`${d}T00:00:00Z`).getUTCDay(); return w === 0 || w === 6; };
+
+type Block = [string, string];
+/** Each public holiday grown over the weekend days around it: [first day off, last day off]. */
+function phBlocks(days: string[]): Block[] {
+  const ph = new Set(days), off = (d: string) => ph.has(d) || weekend(d), out: Block[] = [];
+  for (const d of days) {
+    let a = d, b = d;
+    while (off(shift(a, -1))) a = shift(a, -1);
+    while (off(shift(b, 1))) b = shift(b, 1);
+    if (!out.some(([x, y]) => x === a && y === b)) out.push([a, b]);
+  }
+  return out;
+}
+const BLOCKS: Block[] = [...phBlocks(data.sg_ph), ...phBlocks(data.my_ph)];
+const SCHOOL = [...data.sg_school, ...data.my_school] as Block[];
+const inside = (d: string, [a, b]: Block) => d >= a && d <= b;
+
+/** Holiday factor for a trip starting at epoch ms `t` (1 = ordinary day). */
+export function holidayFactor(t: number, direction: Direction): number {
+  const d = sgDay(t), hr = new Date(t + 8 * 3600_000).getUTCHours();
+  const all = [...BLOCKS, ...SCHOOL];
+  let f = 1;
+  if (all.some((b) => inside(d, b))) f = 1.1;
+  for (const [a, b] of all) {
+    if (direction === 'sg_to_jb' && d === shift(a, -1) && hr >= 16) f = Math.max(f, 1.3);
+    if (direction === 'sg_to_jb' && d === a && hr >= 6 && hr <= 12) f = Math.max(f, 1.25);
+    if (direction === 'jb_to_sg' && d === b && hr >= 14) f = Math.max(f, 1.3);
+  }
+  return f;
+}
+
+/** holidayFactor for each hour of the Singapore day `offset` days after `now`. */
+export function dayHoliday(now: number, offset: number, direction: Direction): (hr: number) => number {
+  const start = Date.parse(`${sgDay(now + offset * DAY)}T00:00:00+08:00`);
+  return (hr) => holidayFactor(start + hr * 3600_000, direction);
+}

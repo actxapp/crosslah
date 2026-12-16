@@ -1,1 +1,197 @@
 # crosslah
+
+Live, crowd-sourced bus queue times for the Johor–Singapore Causeway and Second Link. People who opt in share
+only "entered/left zone X at time T" from their phone. Supabase aggregates these reports in SQL, and Cloudflare serves the results as static JSON.
+
+Stack: Vite + React PWA on Workers Static Assets · one Cloudflare Worker (Turnstile sessions, one cron, edge-cached
+`/data/*` reads) · Supabase Postgres (RLS, pg_cron, one public RPC) + a public Supabase Storage bucket for the published JSON.
+No R2, KV, D1, Durable Objects or Realtime. Both free tiers only.
+
+```mermaid
+flowchart LR
+  subgraph Phone["PWA (browser)"]
+    GPS["watchPosition<br/>(foreground, opt-in)"] --> GF["turf.js geofence<br/>on device"]
+    GF --> Q["visit queue<br/>(offline-safe)"]
+  end
+  Q -- "ingest_visits(token, batch)<br/>zone ids + times only" --> RPC
+  Phone -- "POST /session (Turnstile)" --> W
+  subgraph CF["Cloudflare (free)"]
+    W["Worker<br/>/session · 1 cron/min · /data/* edge cache"]
+    SA["Static assets (PWA)"]
+  end
+  subgraph SB["Supabase (free)"]
+    RPC["ingest_visits<br/>SECURITY DEFINER"] --> V[("visits · 48h")]
+    CRON["pg_cron: zones 1′, stops 3′,<br/>rollups 1h, baselines 1d, purge 15′"] --> V
+    CRON --> L[("zone/stop/journey live,<br/>hourly rollups 2y")]
+    ST[("Storage bucket 'data'<br/>public JSON")]
+  end
+  W -- "create_session (service key)" --> SB
+  W -- "build_* JSON" --> L
+  W -- "upload snapshot/stops/cameras/history" --> ST
+  W -- "every 5 min" --> LTA["LTA traffic images"]
+  Phone -- "GET /data/* every 60 s while visible" --> W
+  W -- "cache miss (≤ 1 per file per TTL per colo)" --> ST
+  Phone --> SA
+```
+
+## Run locally against the online Supabase (no Docker)
+
+Local dev uses the online Supabase project by default: `SUPABASE_URL` in `workers/edge/wrangler.jsonc`
+and `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` in `apps/web/.env.local` point at it.
+
+```bash
+# once: put the online service_role key (Supabase dashboard → Project Settings → API keys) in
+#       workers/edge/.dev.vars as SUPABASE_SERVICE_ROLE_KEY=...   (gitignored; never commit it)
+npm -w apps/web run build && npm run dev:edge    # Worker on :8787
+npm run dev:cron                                 # publishes fresh JSON to the online bucket every minute
+npm run dev:web                                  # http://localhost:5173
+```
+
+Everything local now writes to real data: don't run the simulator against it, and skip `dev:cron`
+once the deployed Worker's own cron is running.
+
+## Run locally with Docker (optional, needed for `npm run test:privacy`)
+
+Prereqs: Node 22+, Docker. Point the two URLs above back at `http://127.0.0.1:54321` and use the local keys.
+
+```bash
+npm install
+npm run db:start                 # supabase start (Postgres + PostgREST + pg_cron + Storage)
+npm run db:reset                 # migrations + supabase/seed.sql
+cp workers/edge/.dev.vars.example workers/edge/.dev.vars          # paste SERVICE_ROLE_KEY from `npx supabase status`
+cp apps/web/.env.example apps/web/.env.local                      # paste ANON_KEY
+npm -w apps/web run build        # the Worker serves apps/web/dist as static assets
+npm run dev:edge                 # wrangler dev on :8787 (Turnstile test keys)
+npm run dev:cron                 # fires the Worker cron every minute locally (wrangler dev does not)
+npm run sim:history              # 14 days of hourly history + baselines
+npm run sim -- --warm 90 --live 60          # travellers through the real client code and RPC (keep live ≤ 120 s)
+curl localhost:8787/__publish                # dev only: publish all JSON now (wrangler dev doesn't fire crons; or GET /__scheduled)
+npm run dev:web                  # http://localhost:5173 (proxies /session and /data to :8787)
+npm run test:privacy             # the 2 privacy tests
+```
+
+Simulator options: `--incident bsi|woodlands|tuas|ksab` (slows that checkpoint), `--rate 2` (more demand),
+`--sessions direct` (skip the Worker; create sessions with the service key). Peaks, weekends and public holidays
+come from `tools/simulator/src/demand.ts` and `data/network/holidays.json`.
+
+Network data: edit `data/network/*.csv|json`, then run `npm run network:build` (regenerates `supabase/seed.sql`, including
+route patterns, time-rule variants and journey options) and `npm run db:reset`.
+
+## Deploy
+
+1. Supabase: create 2 free projects (staging, production). Enable pg_cron (Database → Extensions). The migrations create the public Storage bucket `data`.
+2. Cloudflare: create a Turnstile widget. Put the Worker on a custom domain (a free Cloudflare zone): the Cache API that keeps
+   `/data/*` reads off Supabase does not work on `*.workers.dev`. Without it, every poll is Supabase egress.
+3. Connect this repo in Cloudflare (Workers & Pages → Create → Import a repository), Worker name `crosslah`:
+   - Root directory: `/` · Build command: `npm -w apps/web run build` ·
+     Deploy command: `npx wrangler deploy --config workers/edge/wrangler.jsonc --env production` · Production branch: `main`
+   - Build variables (public values, built into the page): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
+     `VITE_DATA_BASE` (`/data`), `VITE_TURNSTILE_SITE_KEY`, optional `VITE_SITE_URL` (`https://crosslah.app`)
+4. Worker secrets (Worker → Settings → Variables and Secrets, type Secret, or `wrangler secret put … --env production`):
+   `SUPABASE_SERVICE_ROLE_KEY` · `TURNSTILE_SECRET` · `LTA_DATAMALL_KEY` (optional) · `DATA_GOV_SG_KEY` (optional, higher
+   data.gov.sg rate limit; keys expire, data.gov.sg emails reminders; if it lapses the Worker falls back to keyless calls)
+   · `TOM_TOM_KEY` (optional, live route time; capped at 600 calls a day; each visitor first passes the invisible
+   Turnstile check and gets a 10-minute pass signed with `TURNSTILE_SECRET`, so the real Turnstile keys must be set).
+   Database migrations are not run by the deploy: apply new ones with `supabase db push` (or the Supabase dashboard)
+   before merging code that needs them. `.github/workflows/deploy.yml` is a manual-only fallback that deploys from GitHub.
+   The monthly LTA bus-volume import (`.github/workflows/bus-volume.yml`) runs on GitHub and needs the GitHub secrets
+   `LTA_DATAMALL_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
+5. Seed once per project: `psql "$DB_URL" -f supabase/seed.sql`.
+
+The service-role key exists only as a Worker secret. The browser holds the anon key, which can only call `ingest_visits` and `retire_anon_id`.
+
+## Versions and updates
+
+- The version is in `apps/web/package.json` (now **1.0.2**). Each build adds the short git commit, e.g. `1.0.2+f5bdcb7`,
+  shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
+- To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
+  in step), merge to `main`; the deploy does the rest.
+- Every open copy of the app checks `/version.json` on open, when it comes back to the screen and every 5 minutes.
+  A different build means it clears its offline copy and reloads onto the new one (forced). If the edge still serves
+  the old page right after a deploy, it waits 2 minutes before trying again instead of reloading in a loop.
+- `apps/web/public/_headers` keeps the page, `version.json` and `sw.js` uncached and the hashed build files cached for a year.
+
+## Free-tier budget
+
+**Fixed load (doesn't depend on users).** The Worker cron runs 1,440 times/day. It reads the JSON from Postgres (≈ 16 KB snapshot/min + stops,
+history, cameras) and uploads it to Storage. On edge-cache misses, Supabase Storage serves each file at most once per TTL per Cloudflare data centre
+(snapshot/stops 60 s, cameras 60 s, history 10 min, network/routes 1 h).
+
+| Supabase egress (worst case, uncompressed) | per month |
+|---|---|
+| Cron RPC reads (snapshot 16 KB × 1,440/day + rest) | ≈ 0.75 GB |
+| Storage reads on cache misses, per data centre serving users | ≈ 1.2 GB |
+| **Total with 2 data centres (e.g. SIN + KUL)** | **≈ 3.2 GB of 5 GB** |
+
+**Per user**, assuming 20 min with the page visible per day: snapshot + stops every 60 s, cameras every 120 s, network/routes/history once,
+≈ 53 Worker requests. 30% opt in to sharing; a sharer makes ≈ 40 `ingest_visits` calls and ≈ 10 visits/day.
+
+| Limit (free) | 100 users/day | 500 users/day | 2,000 users/day |
+|---|---|---|---|
+| Workers requests 100k/day (cron + `/session` + `/data/*`; static assets are free) | 6.8k (7%) | 28k (28%) | **108k (108%) ✗** |
+| Worker CPU 10 ms/invocation | copy/proxy only, ≈ 1–3 ms | same | same |
+| Supabase egress 5 GB/month | ≈ 3.2 GB (64%) | ≈ 3.2 GB | ≈ 3.2 GB |
+| Supabase DB 500 MB (visits 48h + rollups 2y) | ≈ 70 MB at 2 y | ≈ 75 MB | ≈ 90 MB |
+| Supabase Storage 1 GB | < 1 MB | < 1 MB | < 1 MB |
+| Supabase API requests (unlimited) | 1.2k/day | 6k/day | 24k/day |
+| Workers AI 10k Neurons/day | not used (Phase 2) | | |
+
+**Runs out first: Workers requests**, at ≈ 1,850 daily users of 20 visible minutes each, because every `/data/*` poll is a Worker
+invocation. This is the cost of not using R2 (whose public bucket would serve these reads without the Worker). Ways to stretch it:
+poll more slowly, or fall back to reading the Storage public URL directly (cached egress, 5 GB). Supabase egress is a fixed cost, but
+each extra Cloudflare data centre serving users (for example JHB) adds ≈ 1.2 GB/month. The minute cron keeps the project active, so the
+7-day pause doesn't trigger.
+
+## Privacy
+
+- On the device: GPS fixes are matched to zones with turf.js and then discarded. Fixes worse than 75 m are dropped, and exits use hysteresis.
+  Nothing is sent outside a zone. The anonymous ID is random and rotates every 24 h. Sharing runs only while the page is visible, and only after opt-in (EN/BM/中文, PDPA SG + MY, driver note).
+- Server: `visits(id, anon_id, zone_id, entered_at, last_seen_at, exited_at, exit_speed_bucket, accuracy_bucket)`. No IP, UA,
+  fingerprint or coordinates are stored (the Worker doesn't forward the IP to Turnstile). Visits are deleted after 48 h. Published values require k ≥ 5 (per tier, `app_config.k_anonymity`).
+- `ingest_visits` checks the hashed session token (24 h expiry) and allows ≤ 30 calls per 10 min and ≤ 50 items per batch. It rejects any unknown field
+  and validates zone IDs and timestamps (−6 h … +2 min). RLS is on for every table, and the anon role has no table access.
+- Tests: `npm run test:privacy` (no coordinates/IPs stored; anon cannot read any table).
+
+## Sources & licences
+
+| Source | Use | Terms |
+|---|---|---|
+| LTA traffic images via data.gov.sg (`api.data.gov.sg/v1/transport/traffic-images`, keyless), or LTA DataMall `Traffic-Imagesv2` if `LTA_DATAMALL_KEY` is set | Checkpoint camera stills every 5 min, shown with "Source: LTA" | Singapore Open Data Licence v1.0, attribution |
+| LTA DataMall `BusStops` / `BusRoutes` | Planned weekly Tier 2 SG stop import for 160/170/170X/950 (no key, so a sample is used) | DataMall API terms + SODL |
+| OpenStreetMap (one-off Nominatim geocoding of places) | Place coordinates | ODbL, © OpenStreetMap contributors |
+| OpenFreeMap liberty / fiord | Base map | Free; © OpenMapTiles, © OpenStreetMap |
+| data.gov.my GTFS `mybas-johor` | Checked: BAS.MY JB city buses only, not the cross-border CW routes; not imported | CC BY 4.0 |
+| jalanow.com | Outbound link only (MY-side traffic); no official MY camera API found | — |
+| Crowd reports | All live waiting times | Own data |
+
+## Assumptions
+
+- Crowd level 1–5 compares live active devices and dwell time with the median for the same weekday and hour over the last 8 weeks
+  (thresholds 0.6 / 0.9 / 1.25 / 1.75). Without a baseline, dwell is compared with the zone's typical dwell.
+- Typical wait = median dwell of `vehicle` exits at a stop over 60 min. When there's no live data: half the headway, scaled by crowd level.
+- A bus departure is inferred when ≥ 3 waiting devices leave at vehicle speed within 60 s. The route guess is taken from the next zone those devices reach.
+- A journey option (route + direction + crossing) is the sum of its legs, precomputed per area pair by `tools/build-network-seed.mjs`.
+  Leg sources: live → this hour's history → timetable/default. Totals outside 5–600 min are dropped.
+- Shared queues: Woodlands → JB (160/170/170X/950) and JB CIQ → SG (160/170/170X), each modelled as one bay stop.
+- RTS Link: `rts_enabled=false` shows a "Coming soon" card.
+
+## Unverified network data
+
+All rows are seeded with `verified=false`. The following need checking against operator timetables:
+- LTA stop codes (01109, 45139, 46008, 28009, 22009, 46101, 46109, 40011, 59009) and every SG/MY stop position.
+- Endpoints of AC7, TS1, TS3, TS6, TS8, CW3, CW4, CW4S, CW6, CW7; whether WTS9 uses the Causeway.
+- 950 skipping JB Sentral (weekends, weekday 17:00–20:00); the share of 160 trips that turn back at JB CIQ (30%, peaks).
+- Connector destinations: CW3L Lima Kedai, CW3S Sutera via TUTA, CW4G GP Sentral, CW7L Legoland via EduCity, CW7S Puteri Harbour via
+  Sunway Citrine (peak only), FC1 Forest City. No connector was found for Medini or Horizon Hills, so those stops have no options.
+- Positions of Forest City hub, Sunway Citrine and Buona Vista are approximate. Headways and operating hours are estimates.
+
+## Known issues (Phase 1)
+
+- Crowd levels skew high in simulator runs, because the live simulator's volume is heavier than the 14-day history profile it is compared with.
+- Best time doesn't account for operating hours yet: it can suggest 01:00.
+- Map route lines are straight segments between zone centroids, not road geometry.
+- Camera images are full-size LTA frames (~1920 px) loaded directly from the LTA/data.gov.sg URL. Image links expire in ~5–15 min, so they are refreshed every 5 min.
+- Edge caching (Cache API) only works when the Worker is on a custom domain, not on `*.workers.dev`.
+- Inferred departures at shared bays usually match many routes, so no route is shown.
+- The weekly LTA BusStops/BusRoutes import is not built (no key). Tier 2 SG stops are a hand-made sample.
+- Mocked: bus load (Phase 2), camera vision factor (1.0), Malaysian cameras (link only).

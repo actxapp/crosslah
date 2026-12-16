@@ -1,0 +1,41 @@
+id,place_id,role,direction,tier,lta_code,lat,lng,radius_m,name_en,name_ms,name_zh,verified,notes
+st_queen_st,sg_queen_st,terminal,both,1,01109,,,60,Queen St Terminal,Terminal Queen St,皇后街总站,false,LTA code unverified
+st_kranji_mrt,sg_kranji_mrt,stop,both,1,45139,,,50,Kranji Stn,Stesen Kranji,克兰芝站,false,LTA code unverified
+st_woodlands_int,sg_woodlands_int,terminal,both,1,46008,,,60,Woodlands Temp Int,Pertukaran Sementara Woodlands,兀兰临时转换站,false,LTA code unverified
+st_jth_int,sg_jth_int,terminal,both,1,28009,,,60,Jurong Town Hall Int,Pertukaran Jurong Town Hall,裕廊镇大会堂转换站,false,LTA code unverified
+st_boon_lay_int,sg_boon_lay_int,terminal,both,1,22009,,,60,Boon Lay Int,Pertukaran Boon Lay,文礼转换站,false,LTA code unverified
+st_tuas_link,sg_tuas_link_mrt,stop,both,1,,,,50,Tuas Link Stn,Stesen Tuas Link,大士连路站,false,
+st_wdl_bay_jb,sg_woodlands_dep,ciq_bay,sg_to_jb,1,46101,1.44560,103.76760,50,Woodlands Checkpoint bay (to JB),Teluk bas Woodlands (ke JB),兀兰关卡车位（往新山）,false,Shared queue 160/170/170X/950
+st_wdl_bay_sg,sg_woodlands_arr,ciq_bay,jb_to_sg,1,46109,1.44701,103.76873,50,Woodlands Checkpoint bay (to SG),Teluk bas Woodlands (ke SG),兀兰关卡车位（往新加坡）,false,
+st_bsi_bay_jb,my_bsi_arr,ciq_bay,sg_to_jb,1,,1.46420,103.76560,50,BSI bay (to JB city),Teluk bas BSI (ke bandar JB),BSI 车位（往新山市区）,false,
+st_bsi_bay_sg,my_bsi_dep,ciq_bay,jb_to_sg,1,,1.46510,103.76680,50,BSI bay (to Singapore),Teluk bas BSI (ke Singapura),BSI 车位（往新加坡）,false,Shared queue 160/170/170X
+st_tuas_bay_jb,sg_tuas_dep,ciq_bay,sg_to_jb,1,,1.34750,103.63600,50,Tuas Checkpoint bay (to JB),Teluk bas Tuas (ke JB),大士关卡车位（往新山）,false,
+st_tuas_bay_sg,sg_tuas_arr,ciq_bay,jb_to_sg,1,,1.34820,103.63520,50,Tuas Checkpoint bay (to SG),Teluk bas Tuas (ke SG),大士关卡车位（往新加坡）,false,
+st_ksab_bay_jb,my_ksab_arr,ciq_bay,sg_to_jb,1,,1.37650,103.59880,50,KSAB bay (to JB),Teluk bas KSAB (ke JB),KSAB 车位（往新山）,false,
+st_ksab_bay_sg,my_ksab_dep,ciq_bay,jb_to_sg,1,,1.37700,103.59790,50,KSAB bay (to Singapore),Teluk bas KSAB (ke Singapura),KSAB 车位（往新加坡）,false,
+st_ksab_conn,my_ksab_arr,connector_bay,both,1,,1.37615,103.59795,45,KSAB connector bay,Teluk bas penghubung KSAB,KSAB 接驳车位,false,Connectors CW3L/CW3S/CW4G/CW7L/CW7S/FC1
+st_jb_sentral,my_jb_sentral,terminal,both,1,,,,60,JB Sentral,JB Sentral,新山中央车站,false,
+st_larkin,my_larkin,terminal,both,1,,,,60,Larkin Sentral,Larkin Sentral,拉庆中央车站,false,
+st_gp_terminal,my_gp_terminal,terminal,both,1,,,,60,Gelang Patah Terminal,Terminal Gelang Patah,振林山车站,false,
+st_aeon_bi,my_aeon_bukit_indah,stop,both,1,,,,55,AEON Bukit Indah,AEON Bukit Indah,武吉英达永旺,false,
+st_perling,my_perling_mall,stop,both,1,,,,55,Perling Mall,Perling Mall,百令购物中心,false,
+st_forest_city,my_forest_city,terminal,both,1,,,,60,Forest City hub,Hab Forest City,森林城市枢纽,false,Coordinates approximate
+st_newton,sg_newton,stop,both,2,40011,,,50,Newton Circus,Newton Circus,纽顿圆环,false,
+st_yishun_int,sg_yishun_int,terminal,both,2,59009,,,55,Yishun Int,Pertukaran Yishun,义顺转换站,false,
+st_changi,sg_changi_airport,stop,both,2,,,,60,Changi Airport,Lapangan Terbang Changi,樟宜机场,false,
+st_marina_sq,sg_marina_square,stop,both,2,,,,50,Marina Square,Marina Square,滨海广场,false,
+st_rws,sg_rws,stop,both,2,,,,55,Resorts World Sentosa,Resorts World Sentosa,圣淘沙名胜世界,false,
+st_buona_vista,sg_buona_vista_mrt,stop,both,2,,,,50,Buona Vista Stn,Stesen Buona Vista,波那维斯达站,false,Coordinates approximate
+st_marsiling,sg_marsiling_mrt,stop,both,2,,,,50,Marsiling Stn,Stesen Marsiling,马西岭站,false,
+st_tuta,my_tuta,stop,both,2,,,,55,TUTA,TUTA,东姑敦阿米娜花园,false,
+st_sutera,my_sutera_mall,stop,both,2,,,,55,Sutera Mall,Sutera Mall,士毛月购物中心,false,
+st_lima_kedai,my_lima_kedai,stop,both,2,,,,55,Lima Kedai,Lima Kedai,五间店,false,
+st_gp_sentral,my_gp_sentral,terminal,both,2,,,,55,GP Sentral,GP Sentral,振林山中央车站,false,
+st_medini,my_medini,stop,both,2,,,,55,Hijauan Medini / Macrolink,Hijauan Medini / Macrolink,美迪尼,false,
+st_citrine,my_sunway_citrine,stop,both,2,,,,55,Sunway Citrine,Sunway Citrine,双威 Citrine,false,Coordinates approximate
+st_puteri_harbour,my_puteri_harbour,stop,both,2,,,,55,Puteri Harbour,Puteri Harbour,公主港,false,
+st_pontian,my_pontian,terminal,both,2,,,,55,Pontian,Pontian,笨珍,false,
+st_pekan_nanas,my_pekan_nanas,stop,both,2,,,,55,Pekan Nanas,Pekan Nanas,北干那那,false,
+st_educity,my_educity,stop,both,2,,,,55,EduCity,EduCity,教育城,false,
+st_legoland,my_legoland,stop,both,2,,,,55,Legoland Malaysia,Legoland Malaysia,乐高乐园,false,
+st_horizon_hills,my_horizon_hills,stop,both,2,,,,55,Horizon Hills,Horizon Hills,Horizon Hills,false,

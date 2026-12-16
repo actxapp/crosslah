@@ -1,0 +1,65 @@
+{
+  "_note": "LTA checkpoint cameras. IDs, names and positions as returned by the official traffic-images API on 2026-12-12 (data.gov.sg v1, same LTA feed as DataMall Traffic-Imagesv2). The zone/direction each camera VIEW represents is our reading of the camera names and has NOT been checked against the actual images: every mapping is needs_verification.",
+  "cameras": [
+    {
+      "id": "2701",
+      "crossing": "causeway",
+      "lat": 1.447023728,
+      "lng": 103.7716543,
+      "name": { "en": "Woodlands Causeway (towards Johor)", "ms": "Tambak Woodlands (ke Johor)", "zh": "兀兰长堤（往柔佛）" },
+      "views": [{ "zone": "causeway_sg_jb", "direction": "sg_to_jb", "weight": 1 }],
+      "notes": "On the Causeway itself; best single view of SG→JB road traffic."
+    },
+    {
+      "id": "2702",
+      "crossing": "causeway",
+      "lat": 1.445554109,
+      "lng": 103.7683397,
+      "name": { "en": "Woodlands Checkpoint (towards BKE)", "ms": "Pusat Pemeriksaan Woodlands (ke BKE)", "zh": "兀兰关卡（往武吉知马高速）" },
+      "views": [{ "zone": "causeway_jb_sg", "direction": "jb_to_sg", "weight": 0.5 }],
+      "notes": "Faces traffic leaving the checkpoint into Singapore; only an indirect signal for JB→SG queues, hence weight 0.5."
+    },
+    {
+      "id": "2704",
+      "crossing": "causeway",
+      "lat": 1.429588536,
+      "lng": 103.769311,
+      "name": { "en": "Woodlands Flyover (towards Checkpoint)", "ms": "Jejambat Woodlands (ke Pusat Pemeriksaan)", "zh": "兀兰天桥（往关卡）" },
+      "views": [{ "zone": "causeway_sg_jb", "direction": "sg_to_jb", "weight": 0.8 }],
+      "notes": "Approach queue to Woodlands Checkpoint; jams here precede Causeway delays SG→JB."
+    },
+    {
+      "id": "4703",
+      "crossing": "second_link",
+      "lat": 1.348697862,
+      "lng": 103.6350413,
+      "name": { "en": "Second Link at Tuas", "ms": "Laluan Kedua di Tuas", "zh": "大士第二通道" },
+      "views": [
+        { "zone": "second_link_sg_jb", "direction": "sg_to_jb", "weight": 0.7 },
+        { "zone": "second_link_jb_sg", "direction": "jb_to_sg", "weight": 0.7 }
+      ],
+      "notes": "View may cover both carriageways; split by lane polygon in Phase 2."
+    },
+    {
+      "id": "4713",
+      "crossing": "second_link",
+      "lat": 1.347645829,
+      "lng": 103.6366955,
+      "name": { "en": "Tuas Checkpoint", "ms": "Pusat Pemeriksaan Tuas", "zh": "大士关卡" },
+      "views": [
+        { "zone": "second_link_sg_jb", "direction": "sg_to_jb", "weight": 0.5 },
+        { "zone": "second_link_jb_sg", "direction": "jb_to_sg", "weight": 0.5 }
+      ],
+      "notes": "Direction of view unknown; low weight until verified."
+    },
+    {
+      "id": "4712",
+      "crossing": "second_link",
+      "lat": 1.341244001,
+      "lng": 103.6439134,
+      "name": { "en": "After Tuas West Road", "ms": "Selepas Jalan Tuas West", "zh": "大士西路后" },
+      "views": [{ "zone": "second_link_sg_jb", "direction": "sg_to_jb", "weight": 0.8 }],
+      "notes": "AYE approach to Tuas Checkpoint; queue here precedes Second Link delays SG→JB."
+    }
+  ]
+}

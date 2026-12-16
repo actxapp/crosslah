@@ -1,0 +1,31 @@
+{
+  "_about": "Holidays that change traffic at the crossings. Dates are local (Asia/Singapore = Asia/Kuala_Lumpur). Ranges are inclusive. Update each year; see _sources and _check.",
+  "_sources": {
+    "sg_ph": "Ministry of Manpower, Public holidays for 2026 and 2027 (incl. observed Mondays)",
+    "sg_school": "Ministry of Education press releases, school terms and holidays for 2026 and 2027",
+    "my_school": "Kementerian Pendidikan Malaysia, Kalendar Akademik 2026 and 2027, Kumpulan B (Johor), incl. Cuti Tambahan KPM",
+    "my_ph": "Johor state public holidays 2027 from secondary listings"
+  },
+  "_check": "my_ph 2027 is not yet confirmed against the official Jabatan Perdana Menteri / Johor state gazette. Hari Hol Almarhum Sultan Iskandar and replacement days are left out until confirmed.",
+  "sg_ph": [
+    "2026-01-01", "2026-02-17", "2026-02-18", "2026-03-21", "2026-04-03", "2026-05-01", "2026-05-27", "2026-05-31", "2026-06-01",
+    "2026-08-09", "2026-08-10", "2026-11-08", "2026-11-09", "2026-12-25",
+    "2027-01-01", "2027-02-06", "2027-02-07", "2027-02-08", "2027-03-10", "2027-03-26", "2027-05-01", "2027-05-17", "2027-05-20",
+    "2027-08-09", "2027-10-28", "2027-12-25"
+  ],
+  "my_ph": [
+    "2026-12-25",
+    "2027-01-22", "2027-02-06", "2027-02-07", "2027-02-08", "2027-03-10", "2027-03-11", "2027-03-23", "2027-05-01", "2027-05-17",
+    "2027-05-20", "2027-06-06", "2027-06-07", "2027-08-15", "2027-08-16", "2027-08-31", "2027-09-16", "2027-10-28", "2027-12-25"
+  ],
+  "sg_school": [
+    ["2026-03-14", "2026-03-22"], ["2026-05-30", "2026-06-28"], ["2026-09-05", "2026-09-13"], ["2026-11-21", "2026-12-31"],
+    ["2027-03-13", "2027-03-21"], ["2027-05-29", "2027-06-27"], ["2027-09-04", "2027-09-12"], ["2027-11-20", "2027-12-31"]
+  ],
+  "my_school": [
+    ["2026-02-14", "2026-02-22"], ["2026-03-19", "2026-03-29"], ["2026-05-23", "2026-06-07"], ["2026-08-29", "2026-09-06"],
+    ["2026-11-07", "2026-11-10"], ["2026-12-05", "2026-12-31"],
+    ["2027-02-05", "2027-02-14"], ["2027-03-06", "2027-03-14"], ["2027-05-15", "2027-06-06"], ["2027-08-28", "2027-09-05"],
+    ["2027-12-04", "2027-12-31"]
+  ]
+}

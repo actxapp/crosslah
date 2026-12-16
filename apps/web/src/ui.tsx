@@ -1,0 +1,229 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { fmtTime } from './lib/i18n';
+import { useApp } from './lib/store';
+import type { JourneyLive, JourneyOption, Reason } from './lib/types';
+
+export function Level({ level, typical }: { level: number | null | undefined; typical?: number | null }) {
+  const { t } = useApp();
+  if (!level) {
+    return (
+      <span className="lvl lvl-0" title={t.noData}>
+        {t.noData}
+        {typical ? <em> · {t.typically.toLowerCase()} {t.level[typical].toLowerCase()}</em> : null}
+      </span>
+    );
+  }
+  return (
+    <span className={`lvl lvl-${level}`}>
+      <i aria-hidden="true">{[1, 2, 3, 4, 5].map((i) => <b key={i} className={i <= level ? 'on' : ''} />)}</i>
+      {t.level[level]}
+    </span>
+  );
+}
+
+/** Seconds until the next poll, ticking each second. Hidden when the page is not polling. */
+export function Countdown() {
+  const { t, nextPoll } = useApp();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const i = setInterval(() => tick((x) => x + 1), 1000);
+    return () => clearInterval(i);
+  }, []);
+  if (!nextPoll) return null;
+  const s = Math.max(0, Math.ceil((nextPoll - Date.now()) / 1000));
+  return (
+    <span className="countdown" title={t.refreshIn(s)}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" /><circle className="arc" cx="10" cy="10" r="8" style={{ strokeDashoffset: `${(s / 60) * 50.3}` }} /></svg>
+      <span aria-hidden="true">{s}s</span>
+    </span>
+  );
+}
+
+export function Updated({ at, loading, countdown }: { at: string | null | undefined; loading?: boolean; countdown?: boolean }) {
+  const { t, lang, now } = useApp();
+  const [fresh, setFresh] = useState(false);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    if (!at) return;
+    setFresh(true);
+    const id = setTimeout(() => setFresh(false), 2400);
+    return () => clearTimeout(id);
+  }, [at]);
+  if (!at) return loading ? <p className="updated"><i className="sk sk-inline" aria-hidden="true" /><span className="sr">{t.loading}</span></p> : <p className="updated stale">{t.noData}</p>;
+  const age = Math.round((now - new Date(at).getTime()) / 60_000);
+  const stale = age > 3;
+  return (
+    <p className={`updated ${stale ? 'stale' : ''}`} role={stale ? 'status' : undefined}>
+      <i className={`live-dot${fresh ? ' fresh' : ''}`} aria-hidden="true" />
+      {t.updated} {fmtTime(at, lang)}
+      {age >= 1 ? ` · ${t.minAgo(age)}` : ''}
+      {countdown ? <Countdown /> : null}
+      {stale ? <span className="stale-note"> {navigator.onLine ? t.stale : t.offline}</span> : null}
+    </p>
+  );
+}
+
+const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Counts from the previous value to the new one and flags the change, so a refresh reads as news. */
+function useCountUp(target: number | null): [number | null, boolean] {
+  const [shown, setShown] = useState(target);
+  const [bumped, setBumped] = useState(false);
+  const prev = useRef(target);
+  useEffect(() => {
+    const from = prev.current;
+    prev.current = target;
+    if (target == null || from == null || from === target || reduceMotion()) { setShown(target); return; }
+    setBumped(true);
+    const t0 = performance.now(), dur = 700;
+    let raf = requestAnimationFrame(function step(now) {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      setShown(from + (target - from) * e);
+      if (k < 1) raf = requestAnimationFrame(step);
+    });
+    const off = setTimeout(() => setBumped(false), 1600);
+    return () => { cancelAnimationFrame(raf); clearTimeout(off); };
+  }, [target]);
+  return [shown, bumped];
+}
+
+export function Minutes({ m, big }: { m: number | null | undefined; big?: boolean }) {
+  const { t } = useApp();
+  const target = m == null ? null : Math.round(m);
+  const [shown, bumped] = useCountUp(target);
+  if (target == null || shown == null) return <span className={big ? 'mins big none' : 'mins none'}>–</span>;
+  return (
+    <span className={`mins${big ? ' big' : ''}${bumped ? ' bump' : ''}`} aria-label={`${target} ${t.min}`}>
+      <span aria-hidden="true">{Math.round(shown)}</span>
+      <small aria-hidden="true">{t.min}</small>
+    </span>
+  );
+}
+
+export function Skeleton({ lines = 3 }: { lines?: number }) {
+  return (
+    <div className="crossing skeleton" aria-hidden="true">
+      <div className="sk-row"><i className="sk sk-title" /><i className="sk sk-num" /></div>
+      <i className="sk sk-strip" />
+      {Array.from({ length: lines }, (_, i) => <i key={i} className="sk sk-line" style={{ width: `${88 - i * 18}%` }} />)}
+    </div>
+  );
+}
+
+const LEG_CLASS: Record<string, string> = { wait: 'wait', ride: 'ride', ciq: 'ciq', bridge: 'bridge', walk: 'walk' };
+/** The signature element: the trip as a strip, each leg sized by its minutes. */
+export function Strip({ option, live }: { option: JourneyOption; live: JourneyLive | undefined }) {
+  const { t, n, zone } = useApp();
+  const mins = live?.[3] ?? [];
+  const total = mins.reduce((a, b) => a + b, 0) || 1;
+  return (
+    <div className="strip" role="img" aria-label={option.legs.map((l, i) => `${t[l.t as 'wait']} ${Math.round(mins[i] ?? 0)} ${t.min}`).join(', ')}>
+      {option.legs.map((l, i) => {
+        const w = ((mins[i] ?? 0) / total) * 100;
+        const label = 'z' in l ? n(zone(l.z)?.name) : t[l.t as 'ride'];
+        return (
+          <span key={i} className={`leg ${LEG_CLASS[l.t]} ${live?.[4]?.[i] === 'l' ? 'live' : ''}`} style={{ flexGrow: Math.max(w, 2) }} title={`${label}: ${Math.round(mins[i] ?? 0)} ${t.min}`}>
+            {w > 14 ? <small>{Math.round(mins[i] ?? 0)}</small> : null}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+export function StripLegend() {
+  const { t } = useApp();
+  return (
+    <p className="strip-legend">
+      {(['wait', 'ride', 'ciq', 'bridge', 'walk'] as const).map((k) => (
+        <span key={k}><i className={`leg ${k}`} />{k === 'ciq' ? t.ciqQueue : t[k]}</span>
+      ))}
+      <span className="legend-src"><i className="leg wait live" />{t.legendLive}</span>
+      <span><i className="leg wait est" />{t.legendEstimate}</span>
+    </p>
+  );
+}
+
+export function ReasonLine({ reason, routes: ids }: { reason: Reason | undefined; routes?: string[] }) {
+  const { t, n, zone, routes } = useApp();
+  if (!reason) return null;
+  if (!('z' in reason)) {
+    // when it runs: each route's first and last bus
+    const hours = (ids ?? []).flatMap((id) => { const r = routes?.routes.find((x) => x.id === id); return r?.hours ? [t.runsHours(id, r.hours[0], r.hours[1])] : []; });
+    return <p className="reason">{reason.t === 'peak_only' ? t.reasonPeakOnly : t.reasonNotRunning}{hours.length ? ` · ${hours.join(' · ')}` : ''}</p>;
+  }
+  const name = n(zone(reason.z)?.name);
+  return <p className="reason">{reason.t === 'ciq' ? t.reasonCiq(name, reason.m) : t.reasonWait(name, reason.m)}</p>;
+}
+
+const SRC: Record<string, string> = { l: 'live', h: 'history', t: 'timetable', d: 'default', e: 'estimate', r: 'road', b: 'benchmark' };
+const CONF: Record<string, string> = { h: 'high', m: 'medium', l: 'low' };
+
+export function Confidence({ live }: { live: JourneyLive | undefined }) {
+  const { t } = useApp();
+  if (!live) return null;
+  const srcs = [...new Set(live[4])].map((s) => t.src[SRC[s]] ?? s).join(', ');
+  const conf = CONF[live[1]];
+  return (
+    <p className={`conf conf-${conf}`}>
+      {t.conf[conf]} · {live[2]} {t.reports} · {srcs}
+    </p>
+  );
+}
+
+export function FavButton({ kind, id }: { kind: 'route' | 'option'; id: string }) {
+  const { isFav, toggleFav, t } = useApp();
+  const on = isFav({ kind, id });
+  return (
+    <button type="button" className={`fav ${on ? 'on' : ''}`} aria-pressed={on} aria-label={on ? t.removeFav : t.addFav} onClick={() => toggleFav({ kind, id })}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.8z" /></svg>
+    </button>
+  );
+}
+
+export function Seg<V extends string>({ value, options, onChange, label }: { value: V; options: { v: V; label: ReactNode }[]; onChange: (v: V) => void; label: string }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.v} type="button" role="radio" aria-checked={value === o.v} className={value === o.v ? 'on' : ''} onClick={() => onChange(o.v)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Small dependency-free line chart; colours come from CSS variables so it follows the theme. */
+export function LineChart({ series, height = 140, unit, label }: { series: { pts: [number, number][]; cls: string; name: string }[]; height?: number; unit: string; label: string }) {
+  const all = series.flatMap((s) => s.pts);
+  if (all.length < 2) return null;
+  const W = 600, H = height, P = 28;
+  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(10, ...ys) * 1.1;
+  const X = (x: number) => P + ((x - x0) / Math.max(1, x1 - x0)) * (W - P - 6);
+  const Y = (y: number) => H - 18 - (y / y1) * (H - 30);
+  const ticks = [0, Math.round(y1 / 2), Math.round(y1)];
+  const days: number[] = [];
+  for (let d = Math.ceil(x0 / 86400) * 86400 - 8 * 3600; d < x1; d += 86400) if (d > x0) days.push(d);
+  return (
+    <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} preserveAspectRatio="none">
+      {ticks.map((v) => (
+        <g key={v}>
+          <line x1={P} x2={W} y1={Y(v)} y2={Y(v)} className="grid" />
+          <text x={2} y={Y(v) + 4} className="tick">{v}</text>
+        </g>
+      ))}
+      {days.map((d) => (
+        <g key={d}>
+          <line x1={X(d)} x2={X(d)} y1={8} y2={H - 18} className="grid day" />
+          <text x={X(d) + 3} y={H - 4} className="tick">{new Date(d * 1000).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'Asia/Singapore' })}</text>
+        </g>
+      ))}
+      {series.map((s) => (
+        <polyline key={s.name} className={`line ${s.cls}`} points={s.pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ')} />
+      ))}
+      <text x={W - 4} y={12} className="tick" textAnchor="end">{unit}</text>
+    </svg>
+  );
+}

@@ -1,0 +1,52 @@
+{
+  "_note": "Hand-maintained network rules. Everything here is verified=false until checked against operator timetables.",
+  "crossings": {
+    "causeway": {
+      "sg_to_jb": { "ciq_dep": "sg_woodlands_dep", "bay_dep": "st_wdl_bay_jb", "bridge": "causeway_sg_jb", "ciq_arr": "my_bsi_arr", "bay_arr": "st_bsi_bay_jb", "bridge_min": 6, "ciq_ride_min": 2 },
+      "jb_to_sg": { "ciq_dep": "my_bsi_dep", "bay_dep": "st_bsi_bay_sg", "bridge": "causeway_jb_sg", "ciq_arr": "sg_woodlands_arr", "bay_arr": "st_wdl_bay_sg", "bridge_min": 6, "ciq_ride_min": 2 }
+    },
+    "second_link": {
+      "sg_to_jb": { "ciq_dep": "sg_tuas_dep", "bay_dep": "st_tuas_bay_jb", "bridge": "second_link_sg_jb", "ciq_arr": "my_ksab_arr", "bay_arr": "st_ksab_bay_jb", "bridge_min": 5, "ciq_ride_min": 2, "connector_bay": "st_ksab_conn" },
+      "jb_to_sg": { "ciq_dep": "my_ksab_dep", "bay_dep": "st_ksab_bay_sg", "bridge": "second_link_jb_sg", "ciq_arr": "sg_tuas_arr", "bay_arr": "st_tuas_bay_sg", "bridge_min": 5, "ciq_ride_min": 2, "connector_bay": "st_ksab_conn" }
+    }
+  },
+  "time_rules": [
+    { "route": "950", "variant": "skip_jb_sentral", "direction": "both", "end_at": "ciq_bay",
+      "when": [ { "dow": [0, 6], "from": "00:00", "to": "24:00" }, { "dow": [1, 2, 3, 4, 5], "from": "17:00", "to": "20:00" } ],
+      "label": { "en": "Ends at JB CIQ (skips JB Sentral)", "ms": "Berakhir di CIQ JB (langkau JB Sentral)", "zh": "终点新山关卡（不经新山中央车站）" } },
+    { "route": "160", "variant": "turn_back_ciq", "direction": "both", "end_at": "ciq_bay", "share": 0.3,
+      "when": [ { "dow": [1, 2, 3, 4, 5], "from": "06:30", "to": "09:30" }, { "dow": [1, 2, 3, 4, 5], "from": "17:00", "to": "20:00" } ],
+      "label": { "en": "Some trips turn back at JB CIQ", "ms": "Sebahagian perjalanan berpatah balik di CIQ JB", "zh": "部分班次在新山关卡折返" } }
+  ],
+  "shared_queues": [
+    { "id": "sq_wdl_to_jb", "stop": "st_wdl_bay_jb", "direction": "sg_to_jb", "routes": ["160", "170", "170X", "950"],
+      "name": { "en": "Woodlands Checkpoint → JB", "ms": "Pusat Pemeriksaan Woodlands → JB", "zh": "兀兰关卡 → 新山" } },
+    { "id": "sq_bsi_to_sg", "stop": "st_bsi_bay_sg", "direction": "jb_to_sg", "routes": ["160", "170", "170X"],
+      "name": { "en": "JB CIQ → Singapore", "ms": "CIQ JB → Singapura", "zh": "新山关卡 → 新加坡" } }
+  ],
+  "transfers": [
+    { "from": "st_ksab_bay_jb", "to": "st_ksab_conn", "walk_min": 3 },
+    { "from": "st_ksab_conn", "to": "my_ksab_dep", "walk_min": 3 },
+    { "from": "st_jb_sentral", "to": "my_bsi_dep", "walk_min": 6 },
+    { "from": "st_bsi_bay_jb", "to": "st_jb_sentral", "walk_min": 6 }
+  ],
+  "areas": [
+    { "id": "sg_north", "side": "SG", "stops": ["st_kranji_mrt", "st_woodlands_int", "st_marsiling", "st_yishun_int"], "name": { "en": "Woodlands / Kranji", "ms": "Woodlands / Kranji", "zh": "兀兰 / 克兰芝" } },
+    { "id": "sg_city", "side": "SG", "stops": ["st_queen_st", "st_newton", "st_marina_sq"], "name": { "en": "City (Queen St / Newton)", "ms": "Bandar (Queen St / Newton)", "zh": "市区（皇后街 / 纽顿）" } },
+    { "id": "sg_west", "side": "SG", "stops": ["st_jth_int", "st_boon_lay_int", "st_tuas_link", "st_buona_vista"], "name": { "en": "Jurong / Boon Lay / Tuas", "ms": "Jurong / Boon Lay / Tuas", "zh": "裕廊 / 文礼 / 大士" } },
+    { "id": "sg_east", "side": "SG", "stops": ["st_changi"], "name": { "en": "Changi", "ms": "Changi", "zh": "樟宜" } },
+    { "id": "sg_south", "side": "SG", "stops": ["st_rws"], "name": { "en": "Sentosa", "ms": "Sentosa", "zh": "圣淘沙" } },
+    { "id": "my_jb_city", "side": "MY", "stops": ["st_jb_sentral", "st_bsi_bay_jb"], "name": { "en": "JB city (JB Sentral)", "ms": "Bandar JB (JB Sentral)", "zh": "新山市区（新山中央车站）" } },
+    { "id": "my_larkin", "side": "MY", "stops": ["st_larkin"], "name": { "en": "Larkin", "ms": "Larkin", "zh": "拉庆" } },
+    { "id": "my_bukit_indah", "side": "MY", "stops": ["st_aeon_bi", "st_perling", "st_sutera", "st_tuta", "st_lima_kedai"], "name": { "en": "Bukit Indah / Perling / Sutera", "ms": "Bukit Indah / Perling / Sutera", "zh": "武吉英达 / 百令 / 士毛月" } },
+    { "id": "my_gelang_patah", "side": "MY", "stops": ["st_gp_terminal", "st_gp_sentral"], "name": { "en": "Gelang Patah", "ms": "Gelang Patah", "zh": "振林山" } },
+    { "id": "my_iskandar", "side": "MY", "stops": ["st_medini", "st_educity", "st_legoland", "st_puteri_harbour", "st_citrine", "st_horizon_hills"], "name": { "en": "Iskandar Puteri / Medini", "ms": "Iskandar Puteri / Medini", "zh": "依斯干达公主城 / 美迪尼" } },
+    { "id": "my_forest_city", "side": "MY", "stops": ["st_forest_city"], "name": { "en": "Forest City", "ms": "Forest City", "zh": "森林城市" } }
+  ],
+  "rts": { "enabled": false, "places": ["rts_woodlands_north", "rts_bukit_chagar"], "label": { "en": "RTS Link: coming soon", "ms": "RTS Link: akan datang", "zh": "RTS 捷运：即将开通" } },
+  "k_anonymity": { "1": 5, "2": 5 },
+  "operators": {
+    "SBS Transit": "#7b3fa0", "SMRT": "#d0262d", "Causeway Link": "#e8a317", "Transtar": "#1f7a8c",
+    "Singapore-Johore Express": "#2b6cb0", "WTS Travel": "#6b7280"
+  }
+}

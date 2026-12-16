@@ -1,0 +1,26 @@
+id,operator,crossing,kind,sg_end,my_end,via_sg,via_my,ride_sg_min,ride_my_min,headway_peak_min,headway_off_min,first,last,peak_only,verified,notes
+160,SBS Transit,causeway,cross_border,st_jth_int,st_jb_sentral,st_kranji_mrt,,55,5,15,20,05:30,23:30,false,false,Some trips turn back at JB CIQ (see time rules)
+170,SBS Transit,causeway,cross_border,st_queen_st,st_larkin,st_newton,,50,20,12,15,05:20,00:00,false,false,
+170X,SBS Transit,causeway,cross_border,st_kranji_mrt,st_jb_sentral,,,18,5,8,12,05:30,23:45,false,false,
+950,SMRT,causeway,cross_border,st_woodlands_int,st_jb_sentral,st_marsiling,,10,5,8,12,05:30,23:30,false,false,Skips JB Sentral at weekends and evening peak (see time rules)
+AC7,Causeway Link,causeway,cross_border,st_yishun_int,st_jb_sentral,,,30,5,20,30,06:00,22:00,false,false,SG terminus unverified
+CW1,Causeway Link,causeway,cross_border,st_kranji_mrt,st_larkin,,,18,20,10,15,05:00,23:30,false,false,
+CW2,Causeway Link,causeway,cross_border,st_queen_st,st_larkin,,,50,20,20,30,06:00,22:30,false,false,
+CW5,Causeway Link,causeway,cross_border,st_newton,st_larkin,,,40,20,20,30,06:00,22:00,false,false,
+SJE,Singapore-Johore Express,causeway,cross_border,st_queen_st,st_larkin,,,50,20,15,20,06:30,23:30,false,false,
+TS1,Transtar,causeway,cross_border,st_changi,st_larkin,,,60,20,60,60,07:00,21:00,false,false,Endpoints unverified
+TS3,Transtar,causeway,cross_border,st_marina_sq,st_jb_sentral,,,45,5,60,60,07:00,21:00,false,false,Endpoints unverified
+TS8,Transtar,causeway,cross_border,st_rws,st_larkin,,,55,20,60,90,08:00,21:00,false,false,Endpoints unverified
+WTS9,WTS Travel,causeway,cross_border,st_woodlands_int,st_larkin,,,12,20,30,45,06:00,22:00,false,false,Crossing unverified: may not use the Causeway
+CW3,Causeway Link,second_link,cross_border,st_jth_int,st_aeon_bi,,st_perling,35,15,15,20,05:30,23:00,false,false,
+CW4,Causeway Link,second_link,cross_border,st_jth_int,st_gp_terminal,,,35,10,20,30,05:30,23:00,false,false,
+CW4S,Causeway Link,second_link,cross_border,st_tuas_link,st_gp_terminal,,,8,10,10,15,05:30,23:30,false,false,
+CW6,Causeway Link,second_link,cross_border,st_boon_lay_int,st_perling,,,25,20,20,30,06:00,22:00,false,false,
+CW7,Causeway Link,second_link,cross_border,st_tuas_link,st_gp_sentral,,,8,12,15,20,05:30,23:30,false,false,
+TS6,Transtar,second_link,cross_border,st_buona_vista,st_sutera,,,40,20,60,60,07:00,21:00,false,false,Endpoints unverified
+CW3L,Causeway Link,second_link,connector,,st_lima_kedai,,,0,12,20,30,06:00,22:00,false,false,Connector from KSAB
+CW3S,Causeway Link,second_link,connector,,st_sutera,,st_tuta,0,18,20,30,06:00,22:00,false,false,Connector from KSAB
+CW4G,Causeway Link,second_link,connector,,st_gp_sentral,,,0,8,15,20,06:00,22:00,false,false,Connector from KSAB
+CW7L,Causeway Link,second_link,connector,,st_legoland,,st_educity,0,15,30,45,08:00,20:00,false,false,Connector from KSAB
+CW7S,Causeway Link,second_link,connector,,st_puteri_harbour,,st_citrine,0,15,20,0,06:30,09:30,true,false,Peak only
+FC1,Causeway Link,second_link,connector,,st_forest_city,,,0,15,30,45,06:00,22:00,false,false,Connector from KSAB

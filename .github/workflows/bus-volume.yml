@@ -1,0 +1,22 @@
+# Monthly: LTA Passenger Volume by Bus Stops -> Supabase (usual crowd per stop and hour).
+# LTA publishes the previous month by the 10th. Secrets: LTA_DATAMALL_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+name: bus-volume
+on:
+  schedule: [{ cron: '0 3 12 * *' }]   # 12th of each month, 11:00 SGT
+  workflow_dispatch:
+    inputs:
+      month: { description: 'YYYYMM (blank = two months ago)', required: false }
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tools/pv-bus.mjs
+        env:
+          LTA_DATAMALL_KEY: ${{ secrets.LTA_DATAMALL_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MONTH: ${{ inputs.month }}

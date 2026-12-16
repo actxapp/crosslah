@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- Link-preview image (1200×630). Render: open in a browser at 1200×630 and screenshot to apps/web/public/og.png.
+     Numbers on the board are an illustration, labelled as such. -->
+<html lang="en"><head><meta charset="utf-8"><title>og</title>
+<style>
+  @font-face { font-family: Archivo; font-weight: 400; src: url(../../node_modules/@fontsource/archivo/files/archivo-latin-400-normal.woff2); }
+  @font-face { font-family: Archivo; font-weight: 600; src: url(../../node_modules/@fontsource/archivo/files/archivo-latin-600-normal.woff2); }
+  @font-face { font-family: Archivo; font-weight: 800; src: url(../../node_modules/@fontsource/archivo/files/archivo-latin-800-normal.woff2); }
+  @font-face { font-family: 'Plus Jakarta Sans'; font-weight: 800; src: url(../../node_modules/@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-800-normal.woff2); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body { font-family: Archivo, system-ui, sans-serif; background: #f6f8fb; color: #0e1b2b; display: grid; grid-template-columns: 1fr 470px; gap: 56px; padding: 64px 72px; position: relative; }
+  body::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 14px; background: repeating-linear-gradient(90deg, #ffb000 0 60px, #1f5fbf 60px 120px); }
+  .left { display: flex; flex-direction: column; justify-content: center; gap: 22px; }
+  .brand { display: flex; align-items: center; gap: 20px; }
+  .brand svg { width: 96px; height: 96px; border-radius: 22px; }
+  .brand b { font: 800 84px/1 'Plus Jakarta Sans', sans-serif; letter-spacing: -0.03em; }
+  h1 { font-size: 44px; line-height: 1.12; font-weight: 800; letter-spacing: -0.02em; max-width: 560px; }
+  .sub { font-size: 28px; font-weight: 600; color: #4a5a6b; max-width: 560px; margin-top: -8px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 10px; }
+  .tags span { font-size: 22px; font-weight: 600; padding: 8px 16px; border-radius: 999px; background: #e4ebf3; color: #253447; }
+  .board { align-self: center; background: #0e1b2b; color: #fff; border-radius: 28px; padding: 26px 26px 18px; box-shadow: 0 20px 50px rgba(14, 27, 43, 0.25); }
+  .row { display: grid; grid-template-columns: 1.3fr repeat(4, 1fr); align-items: center; gap: 4px; padding: 14px 0; border-top: 1px solid #22364d; }
+  .head { border: 0; padding: 0 0 8px; font-size: 17px; font-weight: 600; color: #9fb2c8; }
+  .head span, .row i { text-align: right; }
+  .row b { font-size: 24px; font-weight: 800; line-height: 1.1; }
+  .row small { display: block; font-size: 16px; font-weight: 600; margin-top: 2px; }
+  .row i { font-style: normal; font-size: 40px; font-weight: 800; color: #ffc845; letter-spacing: -0.03em; }
+  .row i.sel { background: #ffc845; color: #0e1b2b; border-radius: 12px; padding: 2px 8px; justify-self: end; }
+  .row i.off { color: #5b6f86; font-size: 30px; }
+  .note { font-size: 15px; color: #9fb2c8; margin-top: 8px; }
+</style></head>
+<body>
+  <div class="left">
+    <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1f5fbf"/><path d="M14 14h36a6 6 0 0 1 6 6v20a6 6 0 0 1-6 6H30l-10 8v-8h-6a6 6 0 0 1-6-6V20a6 6 0 0 1 6-6z" fill="#fff"/><path d="M15 34c3.5-3 7-3 10.5 0s7 3 10.5 0 7-3 10.5 0" fill="none" stroke="#1f5fbf" stroke-width="3.5" stroke-linecap="round"/><path d="M19 25h22m-5-5 5 5-5 5" fill="none" stroke="#ffb000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><b>crosslah</b></div>
+    <h1>Jam or not? Check first lah.</h1>
+    <p class="sub">How long to cross between Singapore and JB, right now</p>
+    <div class="tags"><span>Car · Motorbike · Bus · Walk</span><span>Live cameras</span><span>Official notices</span><span>Weather</span></div>
+  </div>
+  <div class="board">
+    <div class="row head"><span></span><span>Car</span><span>Moto</span><span>Bus</span><span>Walk</span></div>
+    <div class="row"><b>Causeway<small style="color:#ffb27a">Busy</small></b><i>58</i><i>41</i><i class="sel">67</i><i>49</i></div>
+    <div class="row"><b>Second Link<small style="color:#7fe0b0">Smooth</small></b><i>34</i><i>26</i><i>81</i><i class="off">–</i></div>
+    <p class="note">Minutes, checkpoint to checkpoint · illustration</p>
+  </div>
+</body></html>
