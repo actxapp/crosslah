@@ -1,0 +1,33 @@
+{
+  "name": "crosslah",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/web",
+    "workers/edge",
+    "tools/simulator"
+  ],
+  "scripts": {
+    "db:start": "supabase start",
+    "db:reset": "supabase db reset",
+    "dev:web": "npm -w apps/web run dev",
+    "dev:edge": "npm -w workers/edge run dev",
+    "sim": "npm -w tools/simulator run sim --",
+    "sim:history": "npm -w tools/simulator run history --",
+    "network:build": "node tools/build-network-seed.mjs",
+    "test:privacy": "vitest run --root tools/tests",
+    "dev:cron": "node tools/dev-cron.mjs"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "^2",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
+    "supabase": "^2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261208.1": true
+  }
+}

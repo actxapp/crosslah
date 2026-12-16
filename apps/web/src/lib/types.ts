@@ -1,0 +1,139 @@
+import type { Named } from './i18n';
+
+export type Direction = 'sg_to_jb' | 'jb_to_sg';
+export type Crossing = 'causeway' | 'second_link';
+
+export interface ZoneProps {
+  id: string;
+  kind: string;
+  role?: string;
+  place?: string;
+  tier: 1 | 2;
+  crossing?: string;
+  dir: 'both' | Direction;
+  name: Named;
+  lat: number;
+  lng: number;
+  dwell?: number;
+  lta?: string | null;
+  verified: boolean;
+}
+export type Leg =
+  | { t: 'wait'; z: string; route: string; q: string | null; hw: { peak: number; off: number; peak_only: boolean } }
+  | { t: 'ride'; min: number; cam?: string }
+  | { t: 'ciq'; z: string }
+  | { t: 'bridge'; z: string; min: number }
+  | { t: 'walk'; min: number; from?: string };
+
+export interface JourneyOption {
+  id: string;
+  dir: Direction;
+  from: string;
+  to: string;
+  crossing: Crossing;
+  routes: string[];
+  board: string;
+  alight: string;
+  legs: Leg[];
+  headline: string | null;
+}
+export interface Area { id: string; side: 'SG' | 'MY'; name: Named; stops: string[] }
+export interface Camera { id: string; crossing: Crossing; lat: number; lng: number; name: Named; views: { zone: string; direction: Direction; weight: number }[] }
+
+export interface Network {
+  v: string;
+  generated_at: string;
+  zones: GeoJSON.FeatureCollection<GeoJSON.Polygon, ZoneProps>;
+  areas: Area[];
+  shared_queues: { id: string; stop: string; dir: Direction; routes: string[]; name: Named }[];
+  transfers: { from: string; to: string; walk: number }[];
+  options: JourneyOption[];
+  cameras: Camera[];
+  rts: { enabled: boolean; places: string[]; label: Named };
+  k: Record<string, number>;
+}
+
+export interface Call { z: string; role: 'board' | 'stop' | 'ciq' | 'bay' | 'bridge' | 'alight'; ride: number }
+export interface Route {
+  id: string;
+  operator: string;
+  crossing: Crossing;
+  kind: 'cross_border' | 'connector';
+  color: string;
+  hw: [number, number];
+  hours: [string, string];
+  peak_only: boolean;
+  verified: boolean;
+  notes: string | null;
+  patterns: { id: string; dir: Direction; variant: string; rule: { when: { dow: number[]; from: string; to: string }[]; share: number; label: Named } | null; calls: Call[] }[];
+  shared_queues: string[];
+}
+export interface RoutesDoc { v: string; routes: Route[] }
+
+export type Reason = { t: 'ciq' | 'wait'; z: string; m: number } | { t: 'peak_only' | 'not_running' } | null;
+// [total|null, confidence h/m/l, reports, leg minutes, leg sources (one letter per leg: l/h/t/d), reason]
+export type JourneyLive = [number | null, 'h' | 'm' | 'l', number, number[], string, Reason];
+export interface Snapshot {
+  generated_at: string;
+  computed_at: string | null;
+  zones: Record<string, [number | null, number | null, number | null, number | null, number]>;
+  journeys: Record<string, JourneyLive>;
+  /** [hour, minutes, 1 if it rests on the typical-week estimate] for the next 6 hours */
+  best_time: Record<string, [number, number, number?][]>;
+  /** LTA expressway time to the SG checkpoint: route -> [minutes now, usual or null, epoch_s] */
+  road?: Record<string, [number, number | null, number]>;
+  incidents?: { crossing: string; type: string; message: string }[];
+}
+export interface StopsDoc {
+  generated_at: string;
+  stops: Record<string, [number | null, number | null, number | null, number | null, string | null]>;
+  /** LTA Bus Arrival: stop id -> service -> [load SEA|SDA|LSD, minutes to arrival] for the next bus */
+  load?: Record<string, Record<string, ['SEA' | 'SDA' | 'LSD', number | null]>>;
+  /** LTA Bus Arrival, LTA-run routes only: stop id -> direction -> service -> next ≤3 buses [arrival epoch s, load, GPS-tracked 0|1] */
+  next?: Record<string, Partial<Record<Direction, Record<string, NextBus[]>>>>;
+  /** LTA Passenger Volume: stop id -> usual tap-ins per hour (latest month) */
+  volume?: Record<string, { month: string; weekday: number[]; weekend: number[] }>;
+  /** LTA Platform Crowd Density: station code -> l|m|h */
+  mrt?: Record<string, 'l' | 'm' | 'h'>;
+}
+/** [arrival epoch s, load, GPS-tracked 0|1, lat|null, lng|null, wheelchair-accessible 0|1|null] */
+export type NextBus = [number, 'SEA' | 'SDA' | 'LSD', 0 | 1, (number | null)?, (number | null)?, (0 | 1 | null)?];
+export type NoticeKind = 'lta' | 'mrt' | 'flood' | 'lights';
+export interface AdvisoriesDoc {
+  generated_at: string;
+  source: string;
+  /** official notices near the crossings, as published (English) */
+  notices: { id: string; kind: NoticeKind; crossing: Crossing | null; at: string; text: string }[];
+  /** taxis free for hire within 1 km of each SG checkpoint */
+  taxis?: { at: string; causeway: number; second_link: number };
+  /** road-speed batches: "crossing|ROAD NAME" -> [km of road into the checkpoint, km under 20 km/h] */
+  queue?: Record<string, { at: string; roads: Record<string, [number, number]> }>;
+  /** NEA rainfall: heaviest 5-minute total (mm) at the stations near each SG checkpoint */
+  rain?: { at: string; causeway: number | null; second_link: number | null };
+  /** forecasts: NEA 2-hour for Woodlands / Tuas (English), MET Malaysia for Johor Bahru (Malay) */
+  weather?: {
+    sg_at?: string; sg?: { start: string; end: string; causeway: string | null; second_link: string | null } | null;
+    jb_at?: string; jb?: { date: string; am: string; pm: string; night: string }[];
+  };
+}
+export interface CamerasDoc {
+  generated_at: string;
+  source: string;
+  attribution: string;
+  mock?: boolean;
+  frames: { id: string; image: string | null; captured_at: string | null }[];
+  /** camera id -> [permanent image link, captured_at] for the last hour, oldest first */
+  history?: Record<string, [string, string][]>;
+}
+export interface FxDoc { generated_at: string; date: string; myr_per_sgd: number; source: string }
+export type Mode = 'bus' | 'car' | 'moto' | 'walk';
+export interface HistoryDoc {
+  journey: string;
+  generated_at: string;
+  total: [number, number][];
+  /** [dow, hour, minutes, 1 if estimate] */
+  typical: [number, number, number, number?][];
+  ciq: Record<string, [number, number, number | null][]>;
+  /** checkpoint zone -> [dow, hour, usual queue minutes, 1 if estimate] for all 168 hours */
+  ciq_typical?: Record<string, [number, number, number, number][]>;
+}

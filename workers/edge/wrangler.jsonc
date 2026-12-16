@@ -1,0 +1,38 @@
+{
+  // crosslah edge Worker: static PWA, /session (Turnstile), edge-cached /data/* reads,
+  // and one per-minute cron that copies SQL-built JSON into the public Supabase Storage bucket "data".
+  // No R2, KV, D1 or Durable Objects.
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "crosslah",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../../apps/web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/session", "/data/*", "/traffic/*", "/__publish", "/__scheduled"]
+  },
+  // Exactly one Cron Trigger; jobs are dispatched by minute inside scheduled().
+  "triggers": { "crons": ["* * * * *"] },
+  // TomTom: at most 10 calls a minute per visitor IP, counted by Cloudflare (nothing stored by us)
+  "ratelimits": [{ "name": "TOMTOM_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
+  "vars": {
+    "SUPABASE_URL": "https://xjwabfntfdroelxwxugs.supabase.co",
+    "DEV_TOOLS": "true",                 // enables GET /__publish locally
+    "CAMERA_IDS": "2701,2702,2704,4703,4712,4713",
+    "SESSION_TTL_HOURS": "24"
+  },
+  "env": {
+    "production": {
+      "name": "crosslah",
+      "triggers": { "crons": ["* * * * *"] },
+      "ratelimits": [{ "name": "TOMTOM_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
+      "vars": {
+        "SUPABASE_URL": "https://xjwabfntfdroelxwxugs.supabase.co",
+        "DEV_TOOLS": "false",
+        "CAMERA_IDS": "2701,2702,2704,4703,4712,4713",
+        "SESSION_TTL_HOURS": "24"
+      }
+    }
+  }
+  // Secrets (wrangler secret put): SUPABASE_SERVICE_ROLE_KEY, TURNSTILE_SECRET, LTA_DATAMALL_KEY (optional), TOM_TOM_KEY (optional), DATA_GOV_SG_KEY (optional)
+}

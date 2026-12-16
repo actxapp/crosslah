@@ -1,0 +1,12 @@
+{
+  "name": "@crosslah/simulator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sim": "tsx src/sim.ts",
+    "history": "tsx src/history.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.0"
+  }
+}

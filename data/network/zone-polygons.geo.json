@@ -1,0 +1,1491 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sg_kranji_mrt",
+    "type": "feeder_stop",
+    "direction": "both",
+    "crossing": "causeway",
+    "side": "SG",
+    "name": {
+     "en": "Kranji MRT bus stop",
+     "ms": "Hentian bas MRT Kranji",
+     "zh": "克兰芝地铁站巴士站"
+    },
+    "typical_dwell_min": 8,
+    "source": "osm:way/159688366 (station; bus stop offset unverified)",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.762908,
+       1.42517
+      ],
+      [
+       103.76286,
+       1.425475
+      ],
+      [
+       103.76272,
+       1.425751
+      ],
+      [
+       103.762501,
+       1.425969
+      ],
+      [
+       103.762225,
+       1.42611
+      ],
+      [
+       103.76192,
+       1.426158
+      ],
+      [
+       103.761615,
+       1.42611
+      ],
+      [
+       103.761339,
+       1.425969
+      ],
+      [
+       103.76112,
+       1.425751
+      ],
+      [
+       103.76098,
+       1.425475
+      ],
+      [
+       103.760932,
+       1.42517
+      ],
+      [
+       103.76098,
+       1.424865
+      ],
+      [
+       103.76112,
+       1.424589
+      ],
+      [
+       103.761339,
+       1.424371
+      ],
+      [
+       103.761615,
+       1.42423
+      ],
+      [
+       103.76192,
+       1.424182
+      ],
+      [
+       103.762225,
+       1.42423
+      ],
+      [
+       103.762501,
+       1.424371
+      ],
+      [
+       103.76272,
+       1.424589
+      ],
+      [
+       103.76286,
+       1.424865
+      ],
+      [
+       103.762908,
+       1.42517
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sg_woodlands_int",
+    "type": "feeder_stop",
+    "direction": "both",
+    "crossing": "causeway",
+    "side": "SG",
+    "name": {
+     "en": "Woodlands bus interchange",
+     "ms": "Pertukaran bas Woodlands",
+     "zh": "兀兰巴士转换站"
+    },
+    "typical_dwell_min": 8,
+    "source": "osm:way/953974850",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.784651,
+       1.435971
+      ],
+      [
+       103.787529,
+       1.435971
+      ],
+      [
+       103.787529,
+       1.437649
+      ],
+      [
+       103.784651,
+       1.437649
+      ],
+      [
+       103.784651,
+       1.435971
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sg_queen_st",
+    "type": "feeder_stop",
+    "direction": "both",
+    "crossing": "causeway",
+    "side": "SG",
+    "name": {
+     "en": "Queen Street Terminal",
+     "ms": "Terminal Queen Street",
+     "zh": "皇后街巴士终站"
+    },
+    "typical_dwell_min": 10,
+    "source": "osm:node/4426007148",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.857419,
+       1.30345
+      ],
+      [
+       103.857379,
+       1.3037
+      ],
+      [
+       103.857264,
+       1.303925
+      ],
+      [
+       103.857085,
+       1.304104
+      ],
+      [
+       103.85686,
+       1.304219
+      ],
+      [
+       103.85661,
+       1.304258
+      ],
+      [
+       103.85636,
+       1.304219
+      ],
+      [
+       103.856135,
+       1.304104
+      ],
+      [
+       103.855956,
+       1.303925
+      ],
+      [
+       103.855841,
+       1.3037
+      ],
+      [
+       103.855801,
+       1.30345
+      ],
+      [
+       103.855841,
+       1.3032
+      ],
+      [
+       103.855956,
+       1.302975
+      ],
+      [
+       103.856135,
+       1.302796
+      ],
+      [
+       103.85636,
+       1.302681
+      ],
+      [
+       103.85661,
+       1.302642
+      ],
+      [
+       103.85686,
+       1.302681
+      ],
+      [
+       103.857085,
+       1.302796
+      ],
+      [
+       103.857264,
+       1.302975
+      ],
+      [
+       103.857379,
+       1.3032
+      ],
+      [
+       103.857419,
+       1.30345
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sg_woodlands_dep",
+    "type": "ciq_departure",
+    "direction": "sg_to_jb",
+    "crossing": "causeway",
+    "side": "SG",
+    "name": {
+     "en": "Woodlands Checkpoint – departure hall",
+     "ms": "Pusat Pemeriksaan Woodlands – balai berlepas",
+     "zh": "兀兰关卡 – 离境大厅"
+    },
+    "typical_dwell_min": 12,
+    "source": "osm:way/450538616",
+    "notes": "Footprint covers whole bus hall complex; split dep/arr halls once verified.",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.766841,
+       1.443241
+      ],
+      [
+       103.770359,
+       1.443241
+      ],
+      [
+       103.770359,
+       1.448159
+      ],
+      [
+       103.766841,
+       1.448159
+      ],
+      [
+       103.766841,
+       1.443241
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sg_woodlands_arr",
+    "type": "ciq_arrival",
+    "direction": "jb_to_sg",
+    "crossing": "causeway",
+    "side": "SG",
+    "name": {
+     "en": "Woodlands Checkpoint – arrival hall",
+     "ms": "Pusat Pemeriksaan Woodlands – balai ketibaan",
+     "zh": "兀兰关卡 – 入境大厅"
+    },
+    "typical_dwell_min": 15,
+    "source": "osm:way/450538616",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.766841,
+       1.443241
+      ],
+      [
+       103.770359,
+       1.443241
+      ],
+      [
+       103.770359,
+       1.448159
+      ],
+      [
+       103.766841,
+       1.448159
+      ],
+      [
+       103.766841,
+       1.443241
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sg_woodlands_bus_bay",
+    "type": "feeder_stop",
+    "direction": "jb_to_sg",
+    "crossing": "causeway",
+    "side": "SG",
+    "name": {
+     "en": "Woodlands Checkpoint – bus bay",
+     "ms": "Woodlands – petak bas",
+     "zh": "兀兰关卡 – 巴士候车处"
+    },
+    "typical_dwell_min": 10,
+    "source": "osm:node/4668473983",
+    "notes": "Smaller than and inside the hall footprint; device picks the smallest matching zone.",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.769239,
+       1.44701
+      ],
+      [
+       103.769213,
+       1.447177
+      ],
+      [
+       103.769136,
+       1.447327
+      ],
+      [
+       103.769017,
+       1.447446
+      ],
+      [
+       103.768867,
+       1.447523
+      ],
+      [
+       103.7687,
+       1.447549
+      ],
+      [
+       103.768533,
+       1.447523
+      ],
+      [
+       103.768383,
+       1.447446
+      ],
+      [
+       103.768264,
+       1.447327
+      ],
+      [
+       103.768187,
+       1.447177
+      ],
+      [
+       103.768161,
+       1.44701
+      ],
+      [
+       103.768187,
+       1.446843
+      ],
+      [
+       103.768264,
+       1.446693
+      ],
+      [
+       103.768383,
+       1.446574
+      ],
+      [
+       103.768533,
+       1.446497
+      ],
+      [
+       103.7687,
+       1.446471
+      ],
+      [
+       103.768867,
+       1.446497
+      ],
+      [
+       103.769017,
+       1.446574
+      ],
+      [
+       103.769136,
+       1.446693
+      ],
+      [
+       103.769213,
+       1.446843
+      ],
+      [
+       103.769239,
+       1.44701
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "causeway_sg_jb",
+    "type": "bridge_segment",
+    "direction": "sg_to_jb",
+    "crossing": "causeway",
+    "side": "BORDER",
+    "name": {
+     "en": "Causeway (to JB)",
+     "ms": "Tambak Johor (ke JB)",
+     "zh": "新柔长堤（往新山）"
+    },
+    "typical_dwell_min": 6,
+    "source": "osm:way/523631510,way/523631514",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.768986,
+       1.449064
+      ],
+      [
+       103.766586,
+       1.459864
+      ],
+      [
+       103.767814,
+       1.460136
+      ],
+      [
+       103.770214,
+       1.449336
+      ],
+      [
+       103.768986,
+       1.449064
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "causeway_jb_sg",
+    "type": "bridge_segment",
+    "direction": "jb_to_sg",
+    "crossing": "causeway",
+    "side": "BORDER",
+    "name": {
+     "en": "Causeway (to Singapore)",
+     "ms": "Tambak Johor (ke Singapura)",
+     "zh": "新柔长堤（往新加坡）"
+    },
+    "typical_dwell_min": 6,
+    "source": "osm:way/523631510,way/523631514",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.768986,
+       1.449064
+      ],
+      [
+       103.766586,
+       1.459864
+      ],
+      [
+       103.767814,
+       1.460136
+      ],
+      [
+       103.770214,
+       1.449336
+      ],
+      [
+       103.768986,
+       1.449064
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "my_bsi_arr",
+    "type": "ciq_arrival",
+    "direction": "sg_to_jb",
+    "crossing": "causeway",
+    "side": "MY",
+    "name": {
+     "en": "BSI CIQ – arrival hall",
+     "ms": "CIQ BSI – balai ketibaan",
+     "zh": "苏丹依斯干达大厦关卡 – 入境大厅"
+    },
+    "typical_dwell_min": 15,
+    "source": "osm:way/536596463",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.76435,
+       1.463221
+      ],
+      [
+       103.7689,
+       1.463221
+      ],
+      [
+       103.7689,
+       1.466809
+      ],
+      [
+       103.76435,
+       1.466809
+      ],
+      [
+       103.76435,
+       1.463221
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "my_bsi_dep",
+    "type": "ciq_departure",
+    "direction": "jb_to_sg",
+    "crossing": "causeway",
+    "side": "MY",
+    "name": {
+     "en": "BSI CIQ – departure hall",
+     "ms": "CIQ BSI – balai berlepas",
+     "zh": "苏丹依斯干达大厦关卡 – 离境大厅"
+    },
+    "typical_dwell_min": 15,
+    "source": "osm:way/536596463",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.76435,
+       1.463221
+      ],
+      [
+       103.7689,
+       1.463221
+      ],
+      [
+       103.7689,
+       1.466809
+      ],
+      [
+       103.76435,
+       1.466809
+      ],
+      [
+       103.76435,
+       1.463221
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "my_jb_sentral",
+    "type": "feeder_stop",
+    "direction": "both",
+    "crossing": "causeway",
+    "side": "MY",
+    "name": {
+     "en": "JB Sentral",
+     "ms": "JB Sentral",
+     "zh": "新山中央车站"
+    },
+    "typical_dwell_min": 8,
+    "source": "osm:way/201940958",
+    "notes": "Overlaps BSI footprint at the link bridge; smallest-zone rule assigns overlap to JB Sentral.",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.76349,
+       1.462051
+      ],
+      [
+       103.76547,
+       1.462051
+      ],
+      [
+       103.76547,
+       1.464329
+      ],
+      [
+       103.76349,
+       1.464329
+      ],
+      [
+       103.76349,
+       1.462051
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "my_larkin",
+    "type": "feeder_stop",
+    "direction": "both",
+    "crossing": "causeway",
+    "side": "MY",
+    "name": {
+     "en": "Larkin Sentral",
+     "ms": "Larkin Sentral",
+     "zh": "拉庆中央车站"
+    },
+    "typical_dwell_min": 10,
+    "source": "osm:node/8927005073",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.743728,
+       1.49571
+      ],
+      [
+       103.743671,
+       1.496071
+      ],
+      [
+       103.743505,
+       1.496396
+      ],
+      [
+       103.743247,
+       1.496655
+      ],
+      [
+       103.742921,
+       1.496821
+      ],
+      [
+       103.74256,
+       1.496878
+      ],
+      [
+       103.742199,
+       1.496821
+      ],
+      [
+       103.741873,
+       1.496655
+      ],
+      [
+       103.741615,
+       1.496396
+      ],
+      [
+       103.741449,
+       1.496071
+      ],
+      [
+       103.741392,
+       1.49571
+      ],
+      [
+       103.741449,
+       1.495349
+      ],
+      [
+       103.741615,
+       1.495024
+      ],
+      [
+       103.741873,
+       1.494765
+      ],
+      [
+       103.742199,
+       1.494599
+      ],
+      [
+       103.74256,
+       1.494542
+      ],
+      [
+       103.742921,
+       1.494599
+      ],
+      [
+       103.743247,
+       1.494765
+      ],
+      [
+       103.743505,
+       1.495024
+      ],
+      [
+       103.743671,
+       1.495349
+      ],
+      [
+       103.743728,
+       1.49571
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sg_jurong_east_int",
+    "type": "feeder_stop",
+    "direction": "both",
+    "crossing": "second_link",
+    "side": "SG",
+    "name": {
+     "en": "Jurong East bus interchange",
+     "ms": "Pertukaran bas Jurong East",
+     "zh": "裕廊东巴士转换站"
+    },
+    "typical_dwell_min": 10,
+    "source": "osm:way/1125968699",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.739291,
+       1.331081
+      ],
+      [
+       103.741679,
+       1.331081
+      ],
+      [
+       103.741679,
+       1.333309
+      ],
+      [
+       103.739291,
+       1.333309
+      ],
+      [
+       103.739291,
+       1.331081
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sg_tuas_link",
+    "type": "feeder_stop",
+    "direction": "both",
+    "crossing": "second_link",
+    "side": "SG",
+    "name": {
+     "en": "Tuas Link MRT bus stop",
+     "ms": "Hentian bas MRT Tuas Link",
+     "zh": "大士连路地铁站巴士站"
+    },
+    "typical_dwell_min": 10,
+    "source": "osm:node/410480684",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.637889,
+       1.34088
+      ],
+      [
+       103.637849,
+       1.34113
+      ],
+      [
+       103.637734,
+       1.341355
+      ],
+      [
+       103.637555,
+       1.341534
+      ],
+      [
+       103.63733,
+       1.341649
+      ],
+      [
+       103.63708,
+       1.341688
+      ],
+      [
+       103.63683,
+       1.341649
+      ],
+      [
+       103.636605,
+       1.341534
+      ],
+      [
+       103.636426,
+       1.341355
+      ],
+      [
+       103.636311,
+       1.34113
+      ],
+      [
+       103.636271,
+       1.34088
+      ],
+      [
+       103.636311,
+       1.34063
+      ],
+      [
+       103.636426,
+       1.340405
+      ],
+      [
+       103.636605,
+       1.340226
+      ],
+      [
+       103.63683,
+       1.340111
+      ],
+      [
+       103.63708,
+       1.340072
+      ],
+      [
+       103.63733,
+       1.340111
+      ],
+      [
+       103.637555,
+       1.340226
+      ],
+      [
+       103.637734,
+       1.340405
+      ],
+      [
+       103.637849,
+       1.34063
+      ],
+      [
+       103.637889,
+       1.34088
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sg_tuas_dep",
+    "type": "ciq_departure",
+    "direction": "sg_to_jb",
+    "crossing": "second_link",
+    "side": "SG",
+    "name": {
+     "en": "Tuas Checkpoint – departure hall",
+     "ms": "Pusat Pemeriksaan Tuas – balai berlepas",
+     "zh": "大士关卡 – 离境大厅"
+    },
+    "typical_dwell_min": 10,
+    "source": "osm:way/174286639",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.63384,
+       1.345121
+      ],
+      [
+       103.63827,
+       1.345121
+      ],
+      [
+       103.63827,
+       1.351929
+      ],
+      [
+       103.63384,
+       1.351929
+      ],
+      [
+       103.63384,
+       1.345121
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sg_tuas_arr",
+    "type": "ciq_arrival",
+    "direction": "jb_to_sg",
+    "crossing": "second_link",
+    "side": "SG",
+    "name": {
+     "en": "Tuas Checkpoint – arrival hall",
+     "ms": "Pusat Pemeriksaan Tuas – balai ketibaan",
+     "zh": "大士关卡 – 入境大厅"
+    },
+    "typical_dwell_min": 12,
+    "source": "osm:way/174286639",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.63384,
+       1.345121
+      ],
+      [
+       103.63827,
+       1.345121
+      ],
+      [
+       103.63827,
+       1.351929
+      ],
+      [
+       103.63384,
+       1.351929
+      ],
+      [
+       103.63384,
+       1.345121
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "second_link_sg_jb",
+    "type": "bridge_segment",
+    "direction": "sg_to_jb",
+    "crossing": "second_link",
+    "side": "BORDER",
+    "name": {
+     "en": "Second Link (to JB)",
+     "ms": "Laluan Kedua (ke JB)",
+     "zh": "第二通道（往新山）"
+    },
+    "typical_dwell_min": 4,
+    "source": "osm:way/1161929378",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.633176,
+       1.34992
+      ],
+      [
+       103.620176,
+       1.35942
+      ],
+      [
+       103.621024,
+       1.36058
+      ],
+      [
+       103.634024,
+       1.35108
+      ],
+      [
+       103.633176,
+       1.34992
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "second_link_jb_sg",
+    "type": "bridge_segment",
+    "direction": "jb_to_sg",
+    "crossing": "second_link",
+    "side": "BORDER",
+    "name": {
+     "en": "Second Link (to Singapore)",
+     "ms": "Laluan Kedua (ke Singapura)",
+     "zh": "第二通道（往新加坡）"
+    },
+    "typical_dwell_min": 4,
+    "source": "osm:way/1161929378",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.633176,
+       1.34992
+      ],
+      [
+       103.620176,
+       1.35942
+      ],
+      [
+       103.621024,
+       1.36058
+      ],
+      [
+       103.634024,
+       1.35108
+      ],
+      [
+       103.633176,
+       1.34992
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "my_ksab_arr",
+    "type": "ciq_arrival",
+    "direction": "sg_to_jb",
+    "crossing": "second_link",
+    "side": "MY",
+    "name": {
+     "en": "KSAB CIQ (Gelang Patah) – arrival",
+     "ms": "CIQ KSAB (Gelang Patah) – ketibaan",
+     "zh": "苏丹阿布峇卡关卡 – 入境"
+    },
+    "typical_dwell_min": 12,
+    "source": "osm:relation/3577321",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.596891,
+       1.373591
+      ],
+      [
+       103.600509,
+       1.373591
+      ],
+      [
+       103.600509,
+       1.381539
+      ],
+      [
+       103.596891,
+       1.381539
+      ],
+      [
+       103.596891,
+       1.373591
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "my_ksab_dep",
+    "type": "ciq_departure",
+    "direction": "jb_to_sg",
+    "crossing": "second_link",
+    "side": "MY",
+    "name": {
+     "en": "KSAB CIQ (Gelang Patah) – departure",
+     "ms": "CIQ KSAB (Gelang Patah) – berlepas",
+     "zh": "苏丹阿布峇卡关卡 – 离境"
+    },
+    "typical_dwell_min": 12,
+    "source": "osm:relation/3577321",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.596891,
+       1.373591
+      ],
+      [
+       103.600509,
+       1.373591
+      ],
+      [
+       103.600509,
+       1.381539
+      ],
+      [
+       103.596891,
+       1.381539
+      ],
+      [
+       103.596891,
+       1.373591
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "my_gelang_patah",
+    "type": "feeder_stop",
+    "direction": "both",
+    "crossing": "second_link",
+    "side": "MY",
+    "name": {
+     "en": "Gelang Patah bus terminal",
+     "ms": "Terminal bas Gelang Patah",
+     "zh": "士姑来巴士终站"
+    },
+    "typical_dwell_min": 10,
+    "source": "osm:node/9762006272",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.590578,
+       1.44674
+      ],
+      [
+       103.59053,
+       1.447045
+      ],
+      [
+       103.59039,
+       1.447321
+      ],
+      [
+       103.590171,
+       1.447539
+      ],
+      [
+       103.589895,
+       1.44768
+      ],
+      [
+       103.58959,
+       1.447728
+      ],
+      [
+       103.589285,
+       1.44768
+      ],
+      [
+       103.589009,
+       1.447539
+      ],
+      [
+       103.58879,
+       1.447321
+      ],
+      [
+       103.58865,
+       1.447045
+      ],
+      [
+       103.588602,
+       1.44674
+      ],
+      [
+       103.58865,
+       1.446435
+      ],
+      [
+       103.58879,
+       1.446159
+      ],
+      [
+       103.589009,
+       1.445941
+      ],
+      [
+       103.589285,
+       1.4458
+      ],
+      [
+       103.58959,
+       1.445752
+      ],
+      [
+       103.589895,
+       1.4458
+      ],
+      [
+       103.590171,
+       1.445941
+      ],
+      [
+       103.59039,
+       1.446159
+      ],
+      [
+       103.59053,
+       1.446435
+      ],
+      [
+       103.590578,
+       1.44674
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "rts_woodlands_north",
+    "type": "rail_station",
+    "direction": "both",
+    "crossing": "rts",
+    "side": "SG",
+    "name": {
+     "en": "RTS Woodlands North station",
+     "ms": "Stesen RTS Woodlands North",
+     "zh": "RTS 兀兰北站"
+    },
+    "typical_dwell_min": 10,
+    "source": "approx: near osm:node/7218072257 (TEL station bus stop); RTS station footprint not yet in OSM",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.786768,
+       1.448
+      ],
+      [
+       103.786711,
+       1.448361
+      ],
+      [
+       103.786545,
+       1.448686
+      ],
+      [
+       103.786287,
+       1.448945
+      ],
+      [
+       103.785961,
+       1.449111
+      ],
+      [
+       103.7856,
+       1.449168
+      ],
+      [
+       103.785239,
+       1.449111
+      ],
+      [
+       103.784913,
+       1.448945
+      ],
+      [
+       103.784655,
+       1.448686
+      ],
+      [
+       103.784489,
+       1.448361
+      ],
+      [
+       103.784432,
+       1.448
+      ],
+      [
+       103.784489,
+       1.447639
+      ],
+      [
+       103.784655,
+       1.447314
+      ],
+      [
+       103.784913,
+       1.447055
+      ],
+      [
+       103.785239,
+       1.446889
+      ],
+      [
+       103.7856,
+       1.446832
+      ],
+      [
+       103.785961,
+       1.446889
+      ],
+      [
+       103.786287,
+       1.447055
+      ],
+      [
+       103.786545,
+       1.447314
+      ],
+      [
+       103.786711,
+       1.447639
+      ],
+      [
+       103.786768,
+       1.448
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "rts_bukit_chagar",
+    "type": "rail_station",
+    "direction": "both",
+    "crossing": "rts",
+    "side": "MY",
+    "name": {
+     "en": "RTS Bukit Chagar station",
+     "ms": "Stesen RTS Bukit Chagar",
+     "zh": "RTS 武吉查卡站"
+    },
+    "typical_dwell_min": 10,
+    "source": "osm:way/957459196 (construction)",
+    "needs_verification": true
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       103.761201,
+       1.465091
+      ],
+      [
+       103.763139,
+       1.465091
+      ],
+      [
+       103.763139,
+       1.467569
+      ],
+      [
+       103.761201,
+       1.467569
+      ],
+      [
+       103.761201,
+       1.465091
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

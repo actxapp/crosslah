@@ -1,0 +1,16 @@
+node_modules
+.next
+.env
+*.tsbuildinfo
+next-env.d.ts
+test-results
+playwright-report
+.playwright-mcp
+.env
+.env.*
+!.env.example
+.dev.vars
+.wrangler
+dist
+supabase/.temp
+supabase/.branches

@@ -1,0 +1,248 @@
+import { shared } from './once';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { DICTS, type Lang, type Named, type T } from './i18n';
+import type { AdvisoriesDoc, CamerasDoc, Direction, FxDoc, HistoryDoc, Mode, Network, RoutesDoc, Snapshot, StopsDoc, ZoneProps } from './types';
+
+export const DATA_BASE = (import.meta.env.VITE_DATA_BASE as string | undefined) ?? '/data';
+
+// ---------- safe localStorage ----------
+export function lsGet<V>(k: string, d: V): V {
+  try {
+    const v = localStorage.getItem(k);
+    return v === null ? d : (JSON.parse(v) as V);
+  } catch {
+    return d;
+  }
+}
+export function lsSet(k: string, v: unknown) {
+  try {
+    localStorage.setItem(k, JSON.stringify(v));
+  } catch { /* private mode / quota */ }
+}
+
+// ---------- theme ----------
+export type ThemePref = 'light' | 'dark' | 'system';
+function readThemePref(): ThemePref {
+  try {
+    const v = localStorage.getItem('bp.theme');
+    return v === 'light' || v === 'dark' ? v : 'system';
+  } catch {
+    return 'system';
+  }
+}
+function resolveTheme(p: ThemePref): 'light' | 'dark' {
+  if (p !== 'system') return p;
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+function applyTheme(t: 'light' | 'dark') {
+  document.documentElement.dataset.theme = t;
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'dark' ? '#0f1722' : '#f6f8fb');
+}
+
+// ---------- polling while visible ----------
+export async function getJson<V>(path: string): Promise<V> {
+  const res = await fetch(`${DATA_BASE}/${path}`, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`${path} ${res.status}`);
+  return res.json() as Promise<V>;
+}
+type LiveDoc = { snapshot: Snapshot | null; stops: StopsDoc | null; cameras: CamerasDoc | null; advisories: AdvisoriesDoc | null };
+
+/** Polls one published JSON file while the page is visible. `failed` = the last fetch failed. */
+function usePolled<V>(path: string, everyMs: number): [V | null, boolean, number] {
+  const [v, setV] = useState<V | null>(() => lsGet<V | null>(`bp.cache.${path}`, null));
+  const [failed, setFailed] = useState(false);
+  const [polledAt, setPolledAt] = useState(0);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    let busy = false;
+    const tick = async () => {
+      let ok = true;
+      if (document.visibilityState === 'visible') {
+        busy = true;
+        try {
+          const j = await getJson<V>(path);
+          if (!stopped) {
+            setV(j);
+            setFailed(false);
+            if (path !== 'network.json') lsSet(`bp.cache.${path}`, j);
+          }
+        } catch {
+          ok = false; // keep last value; staleness is shown
+          if (!stopped) setFailed(true);
+        } finally {
+          busy = false;
+        }
+      }
+      if (!stopped) setPolledAt(Date.now());
+      // one-off files still retry until they load once
+      const next = everyMs > 0 ? everyMs : ok ? 0 : 30_000;
+      if (!stopped && next > 0) timer = setTimeout(tick, next);
+    };
+    const onVis = () => {
+      // a fetch still in flight will schedule the next one itself; starting another would double the polling
+      if (document.visibilityState === 'visible' && !busy) {
+        clearTimeout(timer);
+        void tick();
+      }
+    };
+    void tick();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [path, everyMs]);
+  return [v, failed, polledAt];
+}
+
+export function useHistory(journey: string) {
+  const [h, setH] = useState<HistoryDoc | null>(null);
+  useEffect(() => {
+    shared(`history/${journey}`, 600_000, () => getJson<HistoryDoc>(`history/${journey}.json`)).then(setH, () => setH(null));
+  }, [journey]);
+  return h;
+}
+
+// ---------- favourites ----------
+export type Fav = { kind: 'route' | 'option'; id: string };
+
+interface Ctx {
+  lang: Lang;
+  setLang: (l: Lang) => void;
+  t: T;
+  n: (x: Named | undefined) => string;
+  themePref: ThemePref;
+  setThemePref: (p: ThemePref) => void;
+  theme: 'light' | 'dark';
+  direction: Direction;
+  setDirection: (d: Direction) => void;
+  network: Network | null;
+  routes: RoutesDoc | null;
+  snapshot: Snapshot | null;
+  stops: StopsDoc | null;
+  cameras: CamerasDoc | null;
+  advisories: AdvisoriesDoc | null;
+  fx: FxDoc | null;
+  /** when the snapshot is next polled (epoch ms), for the refresh countdown */
+  nextPoll: number;
+  mode: Mode;
+  setMode: (m: Mode) => void;
+  zone: (id: string) => ZoneProps | undefined;
+  favs: Fav[];
+  toggleFav: (f: Fav) => void;
+  isFav: (f: Fav) => boolean;
+  now: number;
+  dataDown: boolean;
+}
+const AppCtx = createContext<Ctx | null>(null);
+export const useApp = () => useContext(AppCtx)!;
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [lang, setLangState] = useState<Lang>(() => {
+    const saved = lsGet<Lang | null>('bp.lang', null);
+    if (saved) return saved;
+    const nl = navigator.language.toLowerCase();
+    return nl.startsWith('zh') ? 'zh' : nl.startsWith('ms') ? 'ms' : nl.startsWith('ta') ? 'ta' : 'en';
+  });
+  const [themePref, setThemePrefState] = useState<ThemePref>(readThemePref);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => resolveTheme(readThemePref()));
+  const [direction, setDirState] = useState<Direction>(() => lsGet<Direction>('bp.dir', 'sg_to_jb'));
+  const [favs, setFavs] = useState<Fav[]>(() => lsGet<Fav[]>('bp.favs', []));
+  const [mode, setModeState] = useState<Mode>(() => { const m = lsGet<Mode>('bp.mode', 'bus'); return ['bus', 'car', 'moto', 'walk'].includes(m) ? m : 'bus'; });
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    const i = setInterval(() => setNow(Date.now()), 20_000);
+    return () => clearInterval(i);
+  }, []);
+
+  // live theme: follows the OS while on "system"
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const update = () => {
+      const r = resolveTheme(themePref);
+      setTheme(r);
+      applyTheme(r);
+    };
+    update();
+    mq?.addEventListener('change', update);
+    return () => mq?.removeEventListener('change', update);
+  }, [themePref]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : lang;
+    document.documentElement.dataset.lang = lang;
+  }, [lang]);
+
+  const [network, netFailed] = usePolled<Network>('network.json', 0);
+  const [routes] = usePolled<RoutesDoc>('routes.json', 0);
+  // the four per-minute files arrive as one request (/data/live.json); a part the server could not read keeps its last copy
+  const [live, snapFailed, snapAt] = usePolled<LiveDoc>('live.json', 60_000);
+  const last = useRef<LiveDoc>({ snapshot: null, stops: null, cameras: null, advisories: null });
+  if (live) for (const k of ['snapshot', 'stops', 'cameras', 'advisories'] as const) if (live[k]) (last.current as Record<string, unknown>)[k] = live[k];
+  const { snapshot, stops, cameras, advisories } = last.current;
+  const [fx] = usePolled<FxDoc>('fx.json', 3600_000);
+  // nothing to show: the core files failed and there's no saved copy
+  const dataDown = (!network && netFailed) || (!snapshot && snapFailed);
+
+  const zoneMap = useMemo(() => new Map(network?.zones.features.map((f) => [f.properties.id, f.properties]) ?? []), [network]);
+  const isFav = useCallback((f: Fav) => favs.some((x) => x.kind === f.kind && x.id === f.id), [favs]);
+
+  const value: Ctx = {
+    lang,
+    setLang: (l) => {
+      setLangState(l);
+      lsSet('bp.lang', l);
+    },
+    t: DICTS[lang],
+    n: (x) => (x ? (x as Partial<Record<Lang, string>>)[lang] || x.en : ''),
+    themePref,
+    setThemePref: (p) => {
+      setThemePrefState(p);
+      try {
+        localStorage.setItem('bp.theme', p);
+      } catch { /* ignore */ }
+    },
+    theme,
+    direction,
+    setDirection: (d) => {
+      setDirState(d);
+      lsSet('bp.dir', d);
+    },
+    network,
+    routes,
+    snapshot,
+    stops,
+    cameras,
+    advisories,
+    fx,
+    nextPoll: snapAt ? snapAt + 60_000 : 0,
+    mode,
+    setMode: (m) => {
+      setModeState(m);
+      lsSet('bp.mode', m);
+    },
+    zone: (id) => zoneMap.get(id),
+    favs,
+    toggleFav: (f) => {
+      const next = isFav(f) ? favs.filter((x) => !(x.kind === f.kind && x.id === f.id)) : [...favs, f];
+      setFavs(next);
+      lsSet('bp.favs', next);
+    },
+    isFav,
+    now,
+    dataDown,
+  };
+  return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
+}
+
+/** historical typical level for this weekday+hour (used for greyed-out Tier 2 stops) */
+export function useTypical(): Record<string, number> {
+  const [v, setV] = useState<Record<string, number>>({});
+  useEffect(() => {
+    shared('history/typical', 600_000, () => getJson<{ levels: Record<string, number> }>('history/typical.json')).then((j) => setV(j.levels ?? {}), () => {});
+  }, []);
+  return v;
+}

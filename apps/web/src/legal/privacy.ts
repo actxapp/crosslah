@@ -1,0 +1,125 @@
+// Privacy Notice, in English and Bahasa Malaysia (Malaysia PDPA s.7(3) requires both). Chinese readers see English.
+// Written to match exactly what the app does; if the data flow changes, change this text in the same commit.
+import { OPERATOR, contact } from './operator';
+
+export interface LegalDoc { title: string; sections: { h: string; p: string[] }[] }
+
+export const privacy = (lang: 'en' | 'ms'): LegalDoc => (lang === 'ms' ? ms() : en());
+
+const en = (): LegalDoc => ({
+  title: 'Privacy Notice',
+  sections: [
+    { h: 'Who we are', p: [
+      `crosslah is a volunteer community project, built and run by its developer in their own time. We decide how the data described here is used (the "data controller" under Malaysia's Personal Data Protection Act 2010, and the "organisation" under Singapore's Personal Data Protection Act 2012).`,
+      `Data protection officer and contact for every request in this notice: ${contact()}.`,
+    ] },
+    { h: 'In short', p: [
+      'You can use crosslah without an account and without sharing anything. We never ask for your name, phone number, email, IC or passport number.',
+      'If you choose to share your location, your GPS position stays on your phone. We only receive which checkpoint or bus stop area you were in, when you entered and left, and a random anonymous ID that changes every 24 hours.',
+    ] },
+    { h: 'What we collect', p: [
+      'When you only browse: nothing that identifies you is stored by us. Your settings (language, theme, favourites, direction) and a copy of the latest data are kept in your own browser storage and are not sent to us. Our hosting providers receive your IP address and browser details to deliver the page, as every website does; we do not store them in our database.',
+      'When you turn on location sharing, your phone checks, on the phone, whether you are inside one of our checkpoint or bus stop areas. For each visit to such an area it sends: the area, the time you entered and left, a rough accuracy band (for example "within 30 m"), whether you left walking or in a vehicle, a random visit ID, and a random anonymous ID that changes every 24 hours. Your coordinates, IP address and device identifiers are never part of what is stored.',
+      'Bot check: when you start sharing, Cloudflare Turnstile checks that a person, not a script, is sharing. Cloudflare processes browser and device signals for this under its own privacy policy (https://www.cloudflare.com/privacypolicy/). We only receive pass or fail.',
+    ] },
+    { h: 'ICA posts from Facebook (optional)', p: [
+      'Home has a button to show ICA\'s posts from its official Facebook page. Until you tap it, nothing is loaded from Facebook. When you tap it, your browser loads Meta\'s Page Plugin directly from Facebook: Meta Platforms receives your IP address and browser details, and may set or read its own cookies, under its own privacy policy (https://www.facebook.com/privacy/policy). crosslah receives nothing from this.',
+      'This choice is not remembered: on your next visit nothing loads from Facebook until you tap again. Tap "Hide" to remove the posts.',
+    ] },
+    { h: 'Advertising (Google AdSense)', p: [
+      'crosslah does not show ads yet. To pay for hosting it may show ads from Google AdSense, and this section says how they will work. We will not switch ads on without updating this notice and the date at the top.',
+      'Ads load only after you choose in a short prompt: personalised ads (Google may use cookies or similar identifiers to choose ads based on your activity on other sites) or non-personalised ads (chosen from the page and your rough location from your IP address; Google still uses cookies to limit how often you see an ad and to detect fraud). Until you choose, no ad code is loaded. You can change your choice in Settings.',
+      'Google Ireland Ltd / Google LLC acts under its own privacy policy. See how Google uses information from sites that use its services (https://policies.google.com/technologies/partner-sites) and manage ad personalisation at https://adssettings.google.com.',
+      'Ads are never shown in the location-sharing screens, and location-sharing data is never passed to Google or any advertiser.',
+    ] },
+    { h: 'Why we use it', p: [
+      'Only to estimate queue and waiting times at the checkpoints and bus stops, and to publish statistics about them. Published figures are totals for an area and hour, shown only when at least 5 people contributed.',
+      'We do not use the data for advertising, profiling, or to identify anyone, and we do not sell it. Location-sharing data is never given to advertisers or used to choose ads.',
+    ] },
+    { h: 'Your consent and choices', p: [
+      'Location sharing is off until you turn it on. You can pause it at any time in Settings, and it stops by itself when you close or hide the page.',
+      'Settings > Location sharing > "Get a new anonymous ID" retires your current ID: we delete every visit stored under it straight away and never accept that ID again. You can do this as often as you like.',
+      'Withdrawing consent does not affect totals already published, because they contain no ID.',
+    ] },
+    { h: 'How long we keep it', p: [
+      'Individual visits: 48 hours, then deleted automatically. Retired anonymous IDs: 7 days (only so they cannot be reused), then deleted. Hourly totals per area, which contain no ID: up to 2 years.',
+    ] },
+    { h: 'Who processes it, and where', p: [
+      'Supabase Inc. (database) stores the data in its Singapore region. Cloudflare Inc. (hosting, bot check) serves the app from its global network, so requests may pass through servers outside Malaysia and Singapore. Both act on our instructions under their data processing terms. GitHub Inc. hosts our source code and receives no user data.',
+      'We transfer data outside Malaysia only to places with data protection laws substantially similar to the PDPA or under contractual safeguards, as Malaysia\'s PDPA s.129 and Singapore\'s Transfer Limitation Obligation require.',
+      'We disclose data to authorities only when the law requires it. Because we hold no names or contact details, we cannot link a visit to a person.',
+    ] },
+    { h: 'Security and breaches', p: [
+      'The database cannot be read from the app at all; the only thing the app can do is submit visits through one checked function. Access is encrypted in transit. If a data breach happens that is likely to cause significant harm, we will notify Malaysia\'s Personal Data Protection Commissioner within 72 hours and Singapore\'s PDPC within 3 calendar days, and tell affected users where we can reach them.',
+    ] },
+    { h: 'Your rights', p: [
+      `You may ask to access or correct your personal data, or withdraw consent, by writing to ${contact()}. We reply within 21 days. As we do not know who you are, we may only be able to act on data linked to the anonymous ID on your phone; "Get a new anonymous ID" deletes it immediately without needing to contact us.`,
+      'If you are not satisfied, you may complain to Malaysia\'s Personal Data Protection Commissioner (https://www.pdp.gov.my) or Singapore\'s Personal Data Protection Commission (https://www.pdpc.gov.sg).',
+    ] },
+    { h: 'Children', p: [
+      'If you are under 18, please ask a parent or guardian before turning on location sharing.',
+    ] },
+    { h: 'Changes and language', p: [
+      `Last updated ${OPERATOR.updated}. We will show a notice in the app before any change that affects location sharing. This notice is available in English and Bahasa Malaysia; if they differ, the English version applies to the extent the law allows.`,
+    ] },
+  ],
+});
+
+const ms = (): LegalDoc => ({
+  title: 'Notis Privasi',
+  sections: [
+    { h: 'Siapa kami', p: [
+      `crosslah ialah projek komuniti sukarela, dibina dan dikendalikan oleh pembangunnya pada masa lapang. Kami menentukan cara data yang diterangkan di sini digunakan ("pengawal data" di bawah Akta Perlindungan Data Peribadi 2010 Malaysia, dan "organisasi" di bawah Akta Perlindungan Data Peribadi 2012 Singapura).`,
+      `Pegawai perlindungan data dan hubungan untuk setiap permintaan dalam notis ini: ${contact()}.`,
+    ] },
+    { h: 'Ringkasnya', p: [
+      'Anda boleh menggunakan crosslah tanpa akaun dan tanpa berkongsi apa-apa. Kami tidak pernah meminta nama, nombor telefon, e-mel, nombor kad pengenalan atau pasport anda.',
+      'Jika anda memilih untuk berkongsi lokasi, kedudukan GPS anda kekal di telefon anda. Kami hanya menerima kawasan pusat pemeriksaan atau hentian bas yang anda berada, masa anda masuk dan keluar, dan ID tanpa nama rawak yang bertukar setiap 24 jam.',
+    ] },
+    { h: 'Apa yang kami kumpul', p: [
+      'Apabila anda hanya melayari: tiada apa-apa yang mengenal pasti anda disimpan oleh kami. Tetapan anda (bahasa, tema, kegemaran, arah) dan salinan data terkini disimpan dalam storan pelayar anda sendiri dan tidak dihantar kepada kami. Penyedia hos kami menerima alamat IP dan butiran pelayar anda untuk menghantar halaman, seperti setiap laman web; kami tidak menyimpannya dalam pangkalan data kami.',
+      'Apabila anda menghidupkan perkongsian lokasi, telefon anda menyemak, di dalam telefon, sama ada anda berada di dalam salah satu kawasan pusat pemeriksaan atau hentian bas kami. Bagi setiap lawatan ke kawasan sedemikian ia menghantar: kawasan, masa anda masuk dan keluar, julat ketepatan anggaran (contohnya "dalam 30 m"), sama ada anda keluar berjalan kaki atau dengan kenderaan, ID lawatan rawak, dan ID tanpa nama rawak yang bertukar setiap 24 jam. Koordinat, alamat IP dan pengecam peranti anda tidak pernah disimpan.',
+      'Semakan bot: apabila anda mula berkongsi, Cloudflare Turnstile menyemak bahawa yang berkongsi ialah manusia, bukan skrip. Cloudflare memproses isyarat pelayar dan peranti untuk tujuan ini di bawah dasar privasinya sendiri (https://www.cloudflare.com/privacypolicy/). Kami hanya menerima lulus atau gagal.',
+    ] },
+    { h: 'Siaran ICA dari Facebook (pilihan)', p: [
+      'Laman Utama ada butang untuk menunjukkan siaran ICA dari halaman Facebook rasminya. Selagi anda tidak mengetiknya, tiada apa-apa dimuatkan dari Facebook. Apabila anda mengetiknya, pelayar anda memuatkan Page Plugin Meta terus dari Facebook: Meta Platforms menerima alamat IP dan butiran pelayar anda, dan mungkin menetapkan atau membaca kukinya sendiri, di bawah dasar privasinya sendiri (https://www.facebook.com/privacy/policy). crosslah tidak menerima apa-apa daripada ini.',
+      'Pilihan ini tidak diingati: pada lawatan seterusnya tiada apa-apa dimuatkan dari Facebook sehingga anda mengetik semula. Ketik "Sembunyi" untuk membuang siaran.',
+    ] },
+    { h: 'Pengiklanan (Google AdSense)', p: [
+      'crosslah belum memaparkan iklan. Untuk membayar kos hos, ia mungkin memaparkan iklan daripada Google AdSense, dan bahagian ini menerangkan cara ia akan berfungsi. Kami tidak akan menghidupkan iklan tanpa mengemas kini notis ini dan tarikh di atasnya.',
+      'Iklan dimuatkan hanya selepas anda memilih dalam gesaan ringkas: iklan diperibadikan (Google mungkin menggunakan kuki atau pengecam serupa untuk memilih iklan berdasarkan aktiviti anda di laman lain) atau iklan tidak diperibadikan (dipilih berdasarkan halaman dan lokasi kasar anda daripada alamat IP; Google masih menggunakan kuki untuk mengehadkan kekerapan iklan dan mengesan penipuan). Selagi anda belum memilih, tiada kod iklan dimuatkan. Anda boleh menukar pilihan dalam Tetapan.',
+      'Google Ireland Ltd / Google LLC bertindak di bawah dasar privasinya sendiri. Lihat cara Google menggunakan maklumat daripada laman yang menggunakan perkhidmatannya (https://policies.google.com/technologies/partner-sites) dan urus pemperibadian iklan di https://adssettings.google.com.',
+      'Iklan tidak pernah dipaparkan dalam skrin perkongsian lokasi, dan data perkongsian lokasi tidak pernah dihantar kepada Google atau mana-mana pengiklan.',
+    ] },
+    { h: 'Mengapa kami menggunakannya', p: [
+      'Hanya untuk menganggar masa beratur dan menunggu di pusat pemeriksaan dan hentian bas, dan untuk menerbitkan statistik mengenainya. Angka yang diterbitkan ialah jumlah bagi sesuatu kawasan dan jam, dan hanya ditunjukkan apabila sekurang-kurangnya 5 orang menyumbang.',
+      'Kami tidak menggunakan data untuk pengiklanan, pemprofilan atau untuk mengenal pasti sesiapa, dan kami tidak menjualnya. Data perkongsian lokasi tidak pernah diberikan kepada pengiklan atau digunakan untuk memilih iklan.',
+    ] },
+    { h: 'Persetujuan dan pilihan anda', p: [
+      'Perkongsian lokasi dimatikan sehingga anda menghidupkannya. Anda boleh menjedanya bila-bila masa dalam Tetapan, dan ia berhenti sendiri apabila anda menutup atau menyembunyikan halaman.',
+      'Tetapan > Perkongsian lokasi > "Dapatkan ID tanpa nama baharu" menamatkan ID semasa anda: kami memadam setiap lawatan yang disimpan di bawahnya serta-merta dan tidak akan menerima ID itu lagi. Anda boleh melakukannya seberapa kerap yang anda mahu.',
+      'Menarik balik persetujuan tidak menjejaskan jumlah yang telah diterbitkan, kerana ia tidak mengandungi sebarang ID.',
+    ] },
+    { h: 'Berapa lama kami menyimpannya', p: [
+      'Lawatan individu: 48 jam, kemudian dipadam secara automatik. ID tanpa nama yang ditamatkan: 7 hari (hanya supaya ia tidak boleh digunakan semula), kemudian dipadam. Jumlah setiap jam bagi setiap kawasan, yang tidak mengandungi ID: sehingga 2 tahun.',
+    ] },
+    { h: 'Siapa yang memprosesnya, dan di mana', p: [
+      'Supabase Inc. (pangkalan data) menyimpan data di rantau Singapuranya. Cloudflare Inc. (hos, semakan bot) menyampaikan aplikasi dari rangkaian globalnya, jadi permintaan mungkin melalui pelayan di luar Malaysia dan Singapura. Kedua-duanya bertindak atas arahan kami di bawah terma pemprosesan data mereka. GitHub Inc. menyimpan kod sumber kami dan tidak menerima data pengguna.',
+      'Kami memindahkan data ke luar Malaysia hanya ke tempat yang mempunyai undang-undang perlindungan data yang sebahagian besarnya serupa dengan PDPA atau di bawah perlindungan kontrak, seperti yang dikehendaki oleh seksyen 129 PDPA Malaysia dan Obligasi Had Pemindahan Singapura.',
+      'Kami mendedahkan data kepada pihak berkuasa hanya apabila dikehendaki oleh undang-undang. Oleh kerana kami tidak menyimpan nama atau butiran hubungan, kami tidak dapat mengaitkan lawatan dengan seseorang.',
+    ] },
+    { h: 'Keselamatan dan pelanggaran', p: [
+      'Pangkalan data tidak boleh dibaca dari aplikasi langsung; satu-satunya perkara yang aplikasi boleh lakukan ialah menghantar lawatan melalui satu fungsi yang disemak. Akses disulitkan semasa penghantaran. Jika berlaku pelanggaran data yang mungkin menyebabkan kemudaratan ketara, kami akan memaklumkan Pesuruhjaya Perlindungan Data Peribadi Malaysia dalam tempoh 72 jam dan PDPC Singapura dalam tempoh 3 hari kalendar, dan memberitahu pengguna yang terjejas jika kami dapat menghubungi mereka.',
+    ] },
+    { h: 'Hak anda', p: [
+      `Anda boleh meminta untuk mengakses atau membetulkan data peribadi anda, atau menarik balik persetujuan, dengan menulis kepada ${contact()}. Kami akan menjawab dalam tempoh 21 hari. Oleh kerana kami tidak tahu siapa anda, kami mungkin hanya dapat bertindak atas data yang dikaitkan dengan ID tanpa nama di telefon anda; "Dapatkan ID tanpa nama baharu" memadamnya serta-merta tanpa perlu menghubungi kami.`,
+      'Jika anda tidak berpuas hati, anda boleh membuat aduan kepada Pesuruhjaya Perlindungan Data Peribadi Malaysia (https://www.pdp.gov.my) atau Suruhanjaya Perlindungan Data Peribadi Singapura (https://www.pdpc.gov.sg).',
+    ] },
+    { h: 'Kanak-kanak', p: [
+      'Jika anda berumur bawah 18 tahun, sila minta izin ibu bapa atau penjaga sebelum menghidupkan perkongsian lokasi.',
+    ] },
+    { h: 'Perubahan dan bahasa', p: [
+      `Kemas kini terakhir ${OPERATOR.updated}. Kami akan memaparkan notis dalam aplikasi sebelum sebarang perubahan yang menjejaskan perkongsian lokasi. Notis ini tersedia dalam bahasa Inggeris dan Bahasa Malaysia; jika terdapat perbezaan, versi bahasa Inggeris terpakai setakat yang dibenarkan oleh undang-undang.`,
+    ] },
+  ],
+});

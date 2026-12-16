@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'vitest';
+import { crowdFactor, estimateDrive, incidentDirection, type DriveInputs } from './drive';
+
+const base: DriveInputs = {
+  crossing: 'causeway', direction: 'sg_to_jb', mode: 'car',
+  F: 1, roadNow: 9, slowKmLocal: 0, jbKmh: null, bridge: null,
+};
+
+describe('estimateDrive', () => {
+  it('quiet hour on the Causeway SG→JB reads quiet', () => {
+    const e = estimateDrive(base);
+    expect(e.level).toBe(1);
+  });
+
+  it('Friday-evening peak reaches 120+ min and reads jammed', () => {
+    const e = estimateDrive({ ...base, F: 4, roadNow: 25, slowKmLocal: 2 });
+    expect(e.hi).toBeGreaterThanOrEqual(120);
+    expect(e.level).toBe(3);
+  });
+
+  it('motorbike is quicker than car for the same inputs', () => {
+    const car = estimateDrive({ ...base, F: 3 });
+    const moto = estimateDrive({ ...base, F: 3, mode: 'moto' });
+    expect(moto.road + moto.checkpoints).toBeLessThan(car.road + car.checkpoints);
+  });
+
+  it('all-null inputs still give finite minutes and no live signals', () => {
+    const e = estimateDrive({ ...base, F: null, roadNow: null, slowKmLocal: null });
+    for (const v of [e.lo, e.hi, e.road, e.checkpoints]) expect(Number.isFinite(v) && v > 0).toBe(true);
+    expect(e.live).toEqual([]);
+  });
+
+  it('LTA expressway time counts by how much slower it is than free flow, not its length (AYE to Tuas is ~27 min empty)', () => {
+    const e = estimateDrive({ ...base, crossing: 'second_link', roadNow: 27 });
+    expect(e.road).toBeCloseTo(12, 5);
+    expect(e.level).toBe(1);
+    const slow = estimateDrive({ ...base, crossing: 'second_link', roadNow: 54 });
+    expect(slow.road).toBeCloseTo(24, 5);
+  });
+  it('Second Link JB→SG scales the road by √F', () => {
+    const e = estimateDrive({ ...base, crossing: 'second_link', direction: 'jb_to_sg', F: 4, roadNow: null });
+    expect(e.road).toBeCloseTo(12 * 2, 5);
+  });
+
+  it('slow Causeway bridge buses raise the checkpoint part, clamped at 2.5×', () => {
+    const calm = estimateDrive(base);
+    const slow = estimateDrive({ ...base, bridge: [100, 5] });
+    expect(slow.checkpoints).toBeCloseTo(calm.checkpoints * 2.5, 5);
+    expect(slow.live).toContain('bridge');
+  });
+
+  it('slow JB-side bus speeds raise the Causeway JB→SG road part', () => {
+    const e = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null, jbKmh: [10, 25] });
+    expect(e.road).toBeCloseTo(10 * 2.5, 5);
+    expect(e.live).toContain('jb');
+  });
+});
+
+describe('live conditions', () => {
+  it('rounds the range to the minute, not to 5', () => {
+    const e = estimateDrive(base); // 10 road + 10 checkpoints
+    expect([e.lo, e.hi]).toEqual([16, 27]);
+  });
+
+  it('an accident heading to the checkpoint adds to the SG→JB road, not to JB→SG', () => {
+    const acc = [{ type: 'Accident', message: '(16/12)17:05 Accident on BKE (towards Woodlands) after Mandai Rd Exit.' }];
+    const out = estimateDrive({ ...base, incidents: acc });
+    expect(out.road).toBeCloseTo(10 + 8, 5);
+    expect(out.live).toContain('incident');
+    const back = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null, incidents: acc });
+    expect(back.live).not.toContain('incident');
+  });
+
+  it('on the Causeway itself "towards Johor" is SG→JB and "towards Woodlands Checkpoint" is JB→SG', () => {
+    expect(incidentDirection('Heavy Traffic on Woodlands Causeway (towards Johor).')).toBe('sg_to_jb');
+    expect(incidentDirection('Heavy Traffic on Woodlands Causeway (towards Woodlands Checkpoint).')).toBe('jb_to_sg');
+    expect(incidentDirection('Vehicle breakdown on AYE (towards Tuas) after Tuas West Rd.')).toBe('sg_to_jb');
+    expect(incidentDirection('Roadwork on AYE (towards City) after Tuas Checkpoint.')).toBe('jb_to_sg');
+    expect(incidentDirection('Roadwork on Woodlands Rd.')).toBeNull();
+    expect(incidentDirection("(16/12)17:58 Heavy Traffic on BKE (towards W'lands) at SLE Exit.")).toBe('sg_to_jb'); // LTA's abbreviation
+    expect(incidentDirection('Accident on PIE (towards Tuas) after Jln Ahmad Ibrahim.')).toBe('sg_to_jb');
+  });
+
+  it('an incident with no direction counts half, and incidents together cap at 20 min', () => {
+    const half = estimateDrive({ ...base, incidents: [{ type: 'Accident', message: 'Accident on Woodlands Rd.' }] });
+    expect(half.road).toBeCloseTo(10 + 4, 5);
+    const many = Array.from({ length: 5 }, () => ({ type: 'Road Block', message: 'Road Block on BKE (towards Woodlands).' }));
+    expect(estimateDrive({ ...base, incidents: many }).road).toBeCloseTo(10 + 20, 5);
+  });
+
+  it('rain slows the road part by threshold and shows as live', () => {
+    const at = (mm: number) => estimateDrive({ ...base, rainMm: mm });
+    expect(at(0).road).toBeCloseTo(10, 5);
+    expect(at(0).live).not.toContain('rain');
+    expect(at(0.5).road).toBeCloseTo(10.5, 5);
+    expect(at(3).road).toBeCloseTo(11.2, 5);
+    expect(at(8).road).toBeCloseTo(12, 5);
+    expect(at(8).live).toContain('rain');
+  });
+
+  it('a holiday factor raises the checkpoints fully and the road by its square root', () => {
+    const e = estimateDrive({ ...base, holiday: 1.44 });
+    expect(e.checkpoints).toBeCloseTo(10 * 1.44, 5);
+    expect(e.road).toBeCloseTo(10 * 1.2, 5);
+    expect(e.live).toContain('holiday');
+    expect(estimateDrive({ ...base, holiday: 1 }).live).not.toContain('holiday');
+  });
+
+  it('measured crowd time scales the checkpoints, clamped to 0.6–2.5', () => {
+    expect(estimateDrive({ ...base, crowd: 1.5 }).checkpoints).toBeCloseTo(15, 5);
+    expect(estimateDrive({ ...base, crowd: 9 }).checkpoints).toBeCloseTo(25, 5);
+    expect(estimateDrive({ ...base, crowd: 0.1 }).checkpoints).toBeCloseTo(6, 5);
+    expect(estimateDrive({ ...base, crowd: 1.5 }).live).toContain('crowd');
+  });
+
+  it('the jam level reacts to live conditions, not only to the hour', () => {
+    const calm = estimateDrive(base);
+    const bad = estimateDrive({ ...base, rainMm: 8, crowd: 2, incidents: [{ type: 'Accident', message: 'Accident on BKE (towards Woodlands).' }] });
+    expect(bad.level).toBeGreaterThan(calm.level);
+  });
+});
+
+describe('crowdFactor', () => {
+  const typical = { ciq_a: [[3, 18, 20, 0]] as [number, number, number, number][], ciq_b: [[3, 18, 10, 0]] as [number, number, number, number][] };
+  it('is measured checkpoint minutes ÷ usual minutes over zones with at least 5 people sharing', () => {
+    const zones = { ciq_a: [5, 2, 30, 40, 0], ciq_b: [6, 2, 15, 20, 0] } as Record<string, [number | null, number | null, number | null, number | null, number]>;
+    expect(crowdFactor(zones, typical, 3, 18)).toBeCloseTo(45 / 30, 5);
+  });
+  it('ignores zones with fewer than 5 people and returns null when none qualify', () => {
+    const zones = { ciq_a: [4, 2, 60, 80, 0], ciq_b: [null, null, null, null, 0] } as Record<string, [number | null, number | null, number | null, number | null, number]>;
+    expect(crowdFactor(zones, typical, 3, 18)).toBeNull();
+    expect(crowdFactor(undefined, typical, 3, 18)).toBeNull();
+  });
+});
+
+describe('stages and reasons', () => {
+  it('splits the checkpoint part into SG checkpoint, bridge and JB checkpoint that add up', () => {
+    const e = estimateDrive({ ...base, sgShare: 0.6 });
+    const s = e.stages;
+    expect(s.sg + s.bridge + s.jb).toBeCloseTo(e.checkpoints, 5);
+    expect(s.bridge).toBeCloseTo(3, 5); // quiet Causeway bridge
+    expect(s.sg / (s.sg + s.jb)).toBeCloseTo(0.6, 5);
+  });
+  it('slow buses on the bridge show up in the bridge part', () => {
+    const calm = estimateDrive(base).stages.bridge;
+    expect(estimateDrive({ ...base, bridge: [12, 6] }).stages.bridge).toBeGreaterThan(calm * 1.4);
+  });
+  it('without a share the two checkpoints split evenly', () => {
+    const s = estimateDrive(base).stages;
+    expect(s.sg).toBeCloseTo(s.jb, 5);
+  });
+  it('gives the minutes each live condition adds', () => {
+    const e = estimateDrive({ ...base, rainMm: 8, incidents: [{ type: 'Accident', message: 'Accident on BKE (towards Woodlands).' }] });
+    const r = Object.fromEntries(e.reasons.map((x) => [x.k, x.add]));
+    expect(r.incident).toBeGreaterThan(8); // 8, then made slower by the rain
+    expect(r.rain).toBeGreaterThan(1);
+    expect(e.reasons.map((x) => x.k)).not.toContain('holiday');
+  });
+});
+
+describe('incidentDirection with a capital "Towards"', () => {
+  it('reads the road before the bracket, not the destination', () => {
+    expect(incidentDirection('Accident on AYE (Towards Tuas Checkpoint Link)')).toBe('sg_to_jb');
+    expect(incidentDirection('Accident on Second Link (Towards Johor)')).toBe('sg_to_jb');
+    expect(incidentDirection('Accident on Second Link (Towards AYE)')).toBe('jb_to_sg');
+  });
+});
