@@ -1,8 +1,8 @@
-# Deploy on push to main. No test gates (Phase 1). Secrets live in GitHub encrypted secrets.
-name: deploy
+# Manual fallback only. Normal deploys are done by Cloudflare Workers Builds, connected to this repo (see README).
+# Run this from GitHub → Actions only if you ever deploy from GitHub instead; it needs the GitHub secrets it names.
+name: deploy (manual)
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 concurrency: deploy-production
 jobs:
   deploy:

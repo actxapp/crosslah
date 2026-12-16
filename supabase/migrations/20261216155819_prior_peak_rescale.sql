@@ -1,4 +1,4 @@
--- Smoothing (20261217010000) pulled each peak toward its neighbours, so the busiest hour read ~10% low
+-- Smoothing (20261216145302_smooth_prior_shape) pulled each peak toward its neighbours, so the busiest hour read ~10% low
 -- (weekday JB->SG 7 am 2.7 instead of the known 3.0). After smoothing, the part above normal (factor > 1) is
 -- stretched back so each direction/day type peaks at its known level again. Hours at or below 1 are unchanged.
 create or replace function refresh_prior_shape() returns int

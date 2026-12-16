@@ -11,10 +11,12 @@ const siteUrl = (url: string): Plugin => ({
   transformIndexHtml: (html) => html.replaceAll('__SITE_URL__', url.replace(/\/$/, '')),
 });
 
-// Version stamp: semver from package.json + the git commit the build comes from (GitHub Actions gives GITHUB_SHA).
+// Version stamp: semver from package.json + the git commit the build comes from.
 const VERSION = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 function commit(): string {
-  if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7);
+  // Cloudflare Workers Builds gives WORKERS_CI_COMMIT_SHA, GitHub Actions GITHUB_SHA; otherwise ask git
+  const sha = process.env.WORKERS_CI_COMMIT_SHA || process.env.GITHUB_SHA;
+  if (sha) return sha.slice(0, 7);
   try { return execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'local'; }
 }
 const COMMIT = commit();

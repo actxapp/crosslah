@@ -82,11 +82,20 @@ route patterns, time-rule variants and journey options) and `npm run db:reset`.
 1. Supabase: create 2 free projects (staging, production). Enable pg_cron (Database → Extensions). The migrations create the public Storage bucket `data`.
 2. Cloudflare: create a Turnstile widget. Put the Worker on a custom domain (a free Cloudflare zone): the Cache API that keeps
    `/data/*` reads off Supabase does not work on `*.workers.dev`. Without it, every poll is Supabase egress.
-3. Secrets, never committed:
-   - `wrangler secret put SUPABASE_SERVICE_ROLE_KEY` · `TURNSTILE_SECRET` · `LTA_DATAMALL_KEY` (optional) · `DATA_GOV_SG_KEY` (optional, higher data.gov.sg rate limit; keys expire, data.gov.sg emails reminders; if it lapses the Worker falls back to keyless calls and logs it) · `TOM_TOM_KEY` (optional, live route time; capped at 600 calls a day; each visitor first passes the invisible Turnstile check and gets a 10-minute pass signed with `TURNSTILE_SECRET`, so the real Turnstile keys must be set for TomTom to work), each with `--env production`
-   - GitHub encrypted secrets: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
-   - GitHub variables (public values): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `DATA_BASE_URL` (`/data`), `TURNSTILE_SITE_KEY`
-4. Set `SUPABASE_URL` in `workers/edge/wrangler.jsonc` → `env.production`. Push to `main`: `.github/workflows/deploy.yml` runs `supabase db push` and `wrangler deploy`, with no test gates.
+3. Connect this repo in Cloudflare (Workers & Pages → Create → Import a repository), Worker name `crosslah`:
+   - Root directory: `/` · Build command: `npm -w apps/web run build` ·
+     Deploy command: `npx wrangler deploy --config workers/edge/wrangler.jsonc --env production` · Production branch: `main`
+   - Build variables (public values, built into the page): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
+     `VITE_DATA_BASE` (`/data`), `VITE_TURNSTILE_SITE_KEY`, optional `VITE_SITE_URL` (`https://crosslah.app`)
+4. Worker secrets (Worker → Settings → Variables and Secrets, type Secret, or `wrangler secret put … --env production`):
+   `SUPABASE_SERVICE_ROLE_KEY` · `TURNSTILE_SECRET` · `LTA_DATAMALL_KEY` (optional) · `DATA_GOV_SG_KEY` (optional, higher
+   data.gov.sg rate limit; keys expire, data.gov.sg emails reminders; if it lapses the Worker falls back to keyless calls)
+   · `TOM_TOM_KEY` (optional, live route time; capped at 600 calls a day; each visitor first passes the invisible
+   Turnstile check and gets a 10-minute pass signed with `TURNSTILE_SECRET`, so the real Turnstile keys must be set).
+   Database migrations are not run by the deploy: apply new ones with `supabase db push` (or the Supabase dashboard)
+   before merging code that needs them. `.github/workflows/deploy.yml` is a manual-only fallback that deploys from GitHub.
+   The monthly LTA bus-volume import (`.github/workflows/bus-volume.yml`) runs on GitHub and needs the GitHub secrets
+   `LTA_DATAMALL_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
 5. Seed once per project: `psql "$DB_URL" -f supabase/seed.sql`.
 
 The service-role key exists only as a Worker secret. The browser holds the anon key, which can only call `ingest_visits` and `retire_anon_id`.
