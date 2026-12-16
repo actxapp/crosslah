@@ -3,6 +3,7 @@ import type { Lang } from '../lib/i18n';
 import { useApp, type ThemePref } from '../lib/store';
 import { Seg } from '../ui';
 import { LegalLinks } from './Legal';
+import { APP_COMMIT, APP_VERSION } from '../lib/update';
 import type { ShareStatus } from '../tracker/sharing';
 
 export default function Settings({ share, onShare, onPause, onRenewId }: { share: ShareStatus; onShare: () => void; onPause: () => void; onRenewId: () => Promise<boolean> }) {
@@ -41,6 +42,7 @@ export default function Settings({ share, onShare, onPause, onRenewId }: { share
         <p className="muted small">{t.consentLaw}</p>
       </details>
       <LegalLinks />
+      <p className="muted small app-version">crosslah v{APP_VERSION} · {APP_COMMIT}</p>
     </div>
   );
 }

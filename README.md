@@ -91,6 +91,17 @@ route patterns, time-rule variants and journey options) and `npm run db:reset`.
 
 The service-role key exists only as a Worker secret. The browser holds the anon key, which can only call `ingest_visits` and `retire_anon_id`.
 
+## Versions and updates
+
+- The version is in `apps/web/package.json` (now **1.0.2**). Each build adds the short git commit, e.g. `1.0.2+f5bdcb7`,
+  shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
+- To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
+  in step), merge to `main`; the deploy does the rest.
+- Every open copy of the app checks `/version.json` on open, when it comes back to the screen and every 5 minutes.
+  A different build means it clears its offline copy and reloads onto the new one (forced). If the edge still serves
+  the old page right after a deploy, it waits 2 minutes before trying again instead of reloading in a loop.
+- `apps/web/public/_headers` keeps the page, `version.json` and `sw.js` uncached and the hashed build files cached for a year.
+
 ## Free-tier budget
 
 **Fixed load (doesn't depend on users).** The Worker cron runs 1,440 times/day. It reads the JSON from Postgres (≈ 16 KB snapshot/min + stops,

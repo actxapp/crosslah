@@ -1,3 +1,6 @@
+import { execSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -8,9 +11,32 @@ const siteUrl = (url: string): Plugin => ({
   transformIndexHtml: (html) => html.replaceAll('__SITE_URL__', url.replace(/\/$/, '')),
 });
 
+// Version stamp: semver from package.json + the git commit the build comes from (GitHub Actions gives GITHUB_SHA).
+const VERSION = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
+function commit(): string {
+  if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7);
+  try { return execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'local'; }
+}
+const COMMIT = commit();
+const BUILD_ID = `${VERSION}+${COMMIT}`;
+
+/** Writes dist/version.json (the forced-update check reads it) and stamps the build into sw.js, so a new deploy
+ *  is a new service worker too. */
+const buildStamp = (): Plugin => ({
+  name: 'build-stamp',
+  apply: 'build',
+  closeBundle() {
+    const out = (f: string) => fileURLToPath(new URL(`./dist/${f}`, import.meta.url));
+    writeFileSync(out('version.json'), JSON.stringify({ id: BUILD_ID, version: VERSION, commit: COMMIT, built: new Date().toISOString() }));
+    const sw = out('sw.js');
+    writeFileSync(sw, readFileSync(sw, 'utf8').replaceAll('__BUILD__', BUILD_ID));
+  },
+});
+
 // In dev, /session and /data/* are proxied to `wrangler dev` (port 8787).
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), siteUrl(loadEnv(mode, process.cwd(), 'VITE_').VITE_SITE_URL || 'https://crosslah.app')],
+  define: { __APP_VERSION__: JSON.stringify(VERSION), __APP_COMMIT__: JSON.stringify(COMMIT) },
+  plugins: [react(), buildStamp(), siteUrl(loadEnv(mode, process.cwd(), 'VITE_').VITE_SITE_URL || 'https://crosslah.app')],
   server: {
     proxy: {
       '/session': 'http://127.0.0.1:8787',

@@ -6,6 +6,7 @@ import type { GeoZone } from './tracker/geofence';
 import Home from './views/Home';
 import Plan from './views/Plan';
 import { RouteDetail } from './views/Routes';
+import { APP_COMMIT, APP_VERSION } from './lib/update';
 import Cameras from './views/Cameras';
 import Settings from './views/Settings';
 import Legal from './views/Legal';
@@ -83,6 +84,7 @@ function GearMenu() {
               ))}
             </div>
           </div>
+          <p className="gear-version">crosslah v{APP_VERSION} · {APP_COMMIT}</p>
         </div>
       ) : null}
     </div>

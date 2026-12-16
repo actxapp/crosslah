@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { AppProvider } from './lib/store';
 import App from './App';
 import './styles.css';
+import { startUpdates } from './lib/update';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -18,6 +19,8 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
+if (import.meta.env.PROD) {
+  // updateViaCache 'none': the browser always asks the server for sw.js, so a new deploy is seen at once
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
+  startUpdates();
 }

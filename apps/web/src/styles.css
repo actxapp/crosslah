@@ -768,3 +768,9 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .route-more > .muted:first-child { margin-top: 0; }
 @keyframes route-open { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .route-more { animation: none; } .route-index .route-row .chev { transition: none; } }
+
+/* version line and the forced-update notice */
+.gear-version { margin: 4px 0 0; padding: 8px 14px 2px; border-top: 1px solid var(--line); font-size: 0.75rem; color: var(--ink-2); }
+.app-version { margin-top: 18px; }
+.updating { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; text-align: center;
+  background: color-mix(in srgb, var(--bg, #fff) 88%, transparent); color: var(--ink); font-weight: 600; animation: route-open 0.2s var(--ease) both; }
