@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crowdFactor, estimateDrive, incidentDirection, type DriveInputs } from './drive';
+import { crowdFactor, estimateDrive, incidentDirection, incidentMinutes, queueKm, type DriveInputs } from './drive';
 
 const base: DriveInputs = {
   crossing: 'causeway', direction: 'sg_to_jb', mode: 'car',
@@ -163,5 +163,22 @@ describe('incidentDirection with a capital "Towards"', () => {
     expect(incidentDirection('Accident on AYE (Towards Tuas Checkpoint Link)')).toBe('sg_to_jb');
     expect(incidentDirection('Accident on Second Link (Towards Johor)')).toBe('sg_to_jb');
     expect(incidentDirection('Accident on Second Link (Towards AYE)')).toBe('jb_to_sg');
+  });
+});
+
+describe('night-time realism (17 Dec 2026, 1 am, empty roads read "Busy")', () => {
+  it('does not add minutes for road works: LTA travel times and road speeds already show any effect', () => {
+    const works = [{ type: 'Roadwork', message: "(16/12)23:51 Road Works on BKE (towards W'lands) after SLE. Avoid lane 1." }];
+    expect(incidentMinutes(works, 'sg_to_jb')).toBe(0);
+  });
+  it('ignores incidents on roads that are not on the way to the checkpoint', () => {
+    const off = [{ type: 'Accident', message: 'Accident on Gambas Avenue (towards Woodlands Avenue 9) after Woodlands Avenue 8.' }];
+    expect(incidentMinutes(off, 'sg_to_jb')).toBe(0);
+    const on = [{ type: 'Accident', message: "Accident on BKE (towards W'lands) after Dairy Farm Rd." }];
+    expect(incidentMinutes(on, 'sg_to_jb')).toBe(8);
+  });
+  it('treats the checkpoint service road and a little slow road (traffic lights) as normal', () => {
+    expect(queueKm({ 'WOODLANDS CHECKPOINT SERVICE ROAD': [0.85, 0.66], 'WOODLANDS CENTRE ROAD': [2.31, 0.34], 'BUKIT TIMAH EXPRESSWAY': [2.95, 0.14] })).toBe(0);
+    expect(queueKm({ 'JALAN AHMAD IBRAHIM': [2.8, 0.87], 'TUAS WEST DRIVE': [2.02, 0.31] })).toBeCloseTo(0.58, 2);
   });
 });

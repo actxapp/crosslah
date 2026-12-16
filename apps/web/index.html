@@ -37,23 +37,42 @@
       .splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
         background: #f6f8fb; color: #0e1b2b; font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
       [data-theme='dark'] .splash { background: #0f1722; color: #e8eef5; }
-      .splash svg { border-radius: 20px; animation: splash-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
-      .splash b { font: 800 1.9rem/1 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing: -0.03em; animation: splash-in 0.5s 0.08s cubic-bezier(0.16, 1, 0.3, 1) both; }
-      .splash span { font-size: 0.95rem; opacity: 0.7; animation: splash-in 0.5s 0.16s cubic-bezier(0.16, 1, 0.3, 1) both; }
-      .splash i { width: 120px; height: 3px; border-radius: 2px; margin-top: 10px; background: linear-gradient(90deg, transparent, #ffb000, transparent) 0 0 / 50% 100% no-repeat, rgba(127, 140, 160, 0.25);
-        animation: splash-bar 1.1s ease-in-out infinite; }
+      /* Logo animation: tile pops, the gauge draws green → amber → red, the needle sweeps back from red and settles on
+         green (about 1.4 s), then breathes while the app loads. Markup comes from tools/brand/logo.mjs. */
+      .splash > svg { border-radius: 22px; animation: lg-pop 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      .splash .lg-arc { stroke-dasharray: 1; stroke-dashoffset: 1; animation: lg-draw 0.32s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+      .splash .lg-ag { animation-delay: 0.2s; } .splash .lg-aa { animation-delay: 0.42s; } .splash .lg-ar { animation-delay: 0.64s; }
+      .splash .lg-eg { animation: lg-fade 0.1s 0.2s both; } .splash .lg-er { animation: lg-fade 0.1s 0.94s both; }
+      .splash .lg-deck, .splash .lg-pier { animation: lg-fade 0.3s 0.1s both; }
+      .splash .lg-needle { transform-box: view-box; transform-origin: 32px 40px;
+        animation: lg-sweep 0.62s 0.9s cubic-bezier(0.3, 0, 0.2, 1) both, lg-breathe 1.6s 1.6s ease-in-out infinite alternate; }
+      .splash b { font: 800 2rem/1 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing: -0.03em; margin-top: 4px; animation: splash-in 0.5s 1.05s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      .splash .lg-o { width: 0.86em; height: 0.68em; margin: 0 0.02em; vertical-align: -0.02em; }
+      .splash > span { font-size: 0.95rem; opacity: 0.7; animation: splash-in 0.5s 1.15s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      [data-theme='dark'] .splash .lg-tile { fill: #78aaff; }
+      [data-theme='dark'] .splash .lg-ag { stroke: #1f8a5b; } [data-theme='dark'] .splash .lg-eg { fill: #1f8a5b; }
+      [data-theme='dark'] .splash .lg-aa { stroke: #a87d00; }
+      [data-theme='dark'] .splash .lg-ar { stroke: #c42b2b; }
+      [data-theme='dark'] .splash .lg-er { fill: #c42b2b; }
+      [data-theme='dark'] .splash .lg-needle > :not(:last-child) { fill: #0e1620; stroke: #0e1620; }
+      [data-theme='dark'] .splash .lg-needle > :last-child { fill: #78aaff; }
+      [data-theme='dark'] .splash .o-g { stroke: #3fc489; } [data-theme='dark'] .splash circle.o-g { fill: #3fc489; }
+      [data-theme='dark'] .splash .o-a { stroke: #f2c94c; }
+      [data-theme='dark'] .splash .o-r { stroke: #ff6b6b; } [data-theme='dark'] .splash circle.o-r { fill: #ff6b6b; }
       @keyframes splash-in { from { opacity: 0; transform: translateY(6px); } }
-      @keyframes splash-bar { from { background-position: -60px 0, 0 0; } to { background-position: 180px 0, 0 0; } }
-      @media (prefers-reduced-motion: reduce) { .splash * { animation: none !important; } }
+      @keyframes lg-pop { from { opacity: 0; transform: scale(0.82); } }
+      @keyframes lg-draw { to { stroke-dashoffset: 0; } }
+      @keyframes lg-fade { from { opacity: 0; } }
+      @keyframes lg-sweep { 0% { opacity: 0; transform: rotate(150deg); } 15% { opacity: 1; } 60% { transform: rotate(-9deg); } 80% { transform: rotate(3deg); } 100% { transform: rotate(0deg); } }
+      @keyframes lg-breathe { to { transform: rotate(9deg); } }
+      @media (prefers-reduced-motion: reduce) { .splash *, .splash > svg { animation: none !important; } .splash .lg-arc { stroke-dashoffset: 0; } }
     </style>
   </head>
   <body>
     <div id="root">
       <div class="splash" role="status" aria-label="crosslah is loading">
-        <svg xmlns="http://www.w3.org/2000/svg" width="88" height="88" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1f5fbf"/><path d="M14 14h36a6 6 0 0 1 6 6v20a6 6 0 0 1-6 6H30l-10 8v-8h-6a6 6 0 0 1-6-6V20a6 6 0 0 1 6-6z" fill="#fff"/><path d="M15 34c3.5-3 7-3 10.5 0s7 3 10.5 0 7-3 10.5 0" fill="none" stroke="#1f5fbf" stroke-width="3.5" stroke-linecap="round"/><path d="M19 25h22m-5-5 5 5-5 5" fill="none" stroke="#ffb000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <b>crosslah</b>
+        <!-- logo:splash --><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96" aria-hidden="true"><rect class="lg-tile" width="64" height="64" rx="15" fill="#1f5fbf"/><path class="lg-deck" d="M8 52h48" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.55"/><circle class="lg-pier lg-p1" cx="15" cy="52" r="3.6" fill="#f2b705"/><circle class="lg-pier lg-p2" cx="49" cy="52" r="3.6" fill="#f2b705"/><circle class="lg-eg" cx="15.09" cy="46.16" r="3.25" fill="#3fc489"/><path class="lg-arc lg-ag" pathLength="1" d="M15.09 46.16A18 18 0 0 1 18.21 28.43" fill="none" stroke="#3fc489" stroke-width="6.5"/><path class="lg-arc lg-aa" pathLength="1" d="M19.96 26.62A18 18 0 0 1 44.04 26.62" fill="none" stroke="#f2c94c" stroke-width="6.5"/><path class="lg-arc lg-ar" pathLength="1" d="M45.79 28.43A18 18 0 0 1 48.91 46.16" fill="none" stroke="#ff6b6b" stroke-width="6.5"/><circle class="lg-er" cx="48.91" cy="46.16" r="3.25" fill="#ff6b6b"/><g class="lg-needle"><path d="M19.78 35.55L32.82 37.74L31.18 42.26Z" fill="#ffffff" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round"/><circle cx="32" cy="40" r="4.6" fill="#ffffff"/><circle cx="32" cy="40" r="1.7" fill="#1f5fbf"/></g></svg><b aria-label="crosslah"><span aria-hidden="true">cr<svg class="lg-o" viewBox="11 17 42 33" aria-hidden="true"><circle class="o-g" cx="15.09" cy="46.16" r="4" fill="#1f8a5b"/><path class="o-g" d="M15.09 46.16A18 18 0 0 1 18.21 28.43" fill="none" stroke="#1f8a5b" stroke-width="8"/><path class="o-a" d="M19.96 26.62A18 18 0 0 1 44.04 26.62" fill="none" stroke="#d9a400" stroke-width="8"/><path class="o-r" d="M45.79 28.43A18 18 0 0 1 48.91 46.16" fill="none" stroke="#c42b2b" stroke-width="8"/><circle class="o-r" cx="48.91" cy="46.16" r="4" fill="#c42b2b"/><path d="M19.78 35.55L32.82 37.74L31.18 42.26Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="32" cy="40" r="4.6" fill="currentColor"/></svg>sslah</span></b><!-- /logo:splash -->
         <span>Jam or not? Check first lah.</span>
-        <i></i>
       </div>
     </div>
     <noscript><p style="padding:16px">crosslah needs JavaScript to show live crossing times.</p></noscript>

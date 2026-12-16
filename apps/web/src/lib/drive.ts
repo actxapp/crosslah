@@ -35,7 +35,22 @@ export type DriveEstimate = {
   lo: number; hi: number; road: number; checkpoints: number; level: 1 | 2 | 3; live: string[]; stages: Stages; reasons: Reason[];
 };
 
-const SLOW_MIN_PER_KM = 8;
+// a slow stretch (< 20 km/h) costs ~6 min/km over driving it at normal speed
+const SLOW_MIN_PER_KM = 6;
+/** Slow km that is normal even on an empty night (traffic lights, turns): not a queue. Seen 17 Dec 2026, 1 am. */
+const SLOW_ALLOWANCE_KM = 0.6;
+const EXPRESSWAY = /EXPRESSWAY|\b(BKE|AYE|PIE|KJE|SLE|CTE)\b/i;
+/** the low-speed lane into the booths is always slow; the checkpoint stage already covers it */
+const BOOTH_ROAD = /CHECKPOINT SERVICE ROAD/i;
+
+/** Km of real queue on local roads into the SG checkpoint, from LTA speed bands per road ([km, km under 20 km/h]).
+ *  Expressways are left out (their slow-downs are inside LTA's expressway time), as is the booth lane, and the first
+ *  SLOW_ALLOWANCE_KM is treated as normal. */
+export function queueKm(roads: Record<string, [number, number]>): number {
+  let slow = 0;
+  for (const [road, [, s]] of Object.entries(roads)) if (!EXPRESSWAY.test(road) && !BOOTH_ROAD.test(road)) slow += s;
+  return Math.max(0, Math.round((slow - SLOW_ALLOWANCE_KM) * 100) / 100);
+}
 const A0: Record<Crossing, number> = { causeway: 10, second_link: 12 };
 /** LTA's expressway total to each checkpoint when it is empty (BKE to Woodlands, AYE to Tuas: the AYE total covers the
  *  whole expressway, so it is long even when clear). Lowest seen over the first day of samples, 16 Dec 2026. */
@@ -47,10 +62,16 @@ const C0: Record<Crossing, Record<Direction, number>> = {
   second_link: { sg_to_jb: 8, jb_to_sg: 10 },
 };
 // Minutes an LTA incident adds to the road (cap 20 in total). Guesses, to be checked against camera frames.
+// Road works add nothing: LTA lists lane closures all night, and any real slow-down already shows in LTA's travel
+// times and road speeds, which the estimate reads.
 const INCIDENT_MIN: Record<string, number> = {
   Accident: 8, 'Road Block': 12, Fire: 8, 'Heavy Traffic': 6, 'Reverse Flow': 6, Diversion: 5,
-  Roadwork: 4, 'Vehicle breakdown': 4, Obstacle: 3, Weather: 3, Misc: 3, 'Unattended Vehicle': 2, 'Plant Failure': 2,
+  Roadwork: 0, 'Vehicle breakdown': 4, Obstacle: 3, Weather: 3, Misc: 3, 'Unattended Vehicle': 2, 'Plant Failure': 2,
 };
+/** roads a driver actually uses into either checkpoint; an incident elsewhere nearby does not hold up the crossing */
+const APPROACH = /\b(BKE|AYE|Bukit Timah Expressway|Ayer Rajah Expressway|Woodlands Centre R(oa)?d|Woodlands Checkpoint|Woodlands Causeway|Causeway|Admiralty R(oa)?d West|Woodlands R(oa)?d|Tuas Checkpoint|Second Link|Tuas West (Drive|Dr|Road|Rd)|Jalan Ahmad Ibrahim|Tuas Link)\b/i;
+/** The part of LTA's message naming the road ("Accident on BKE"), before "(towards …)" or the first full stop. */
+const roadPart = (message: string) => message.split(/\(towards|\. /i)[0];
 const INCIDENT_CAP = 20;
 const TO_CHECKPOINT = /woodlands|w'lands|w'land|tuas|checkpoint|johor|malaysia|second link|kranji/i; // LTA writes "W'lands"
 
@@ -69,6 +90,7 @@ export function incidentDirection(message: string): Direction | null {
 export function incidentMinutes(incidents: { type: string; message: string }[] | null | undefined, direction: Direction): number {
   let add = 0;
   for (const inc of incidents ?? []) {
+    if (!APPROACH.test(roadPart(inc.message))) continue;
     const d = incidentDirection(inc.message);
     if (d && d !== direction) continue;
     add += (INCIDENT_MIN[inc.type] ?? 3) * (d ? 1 : 0.5);

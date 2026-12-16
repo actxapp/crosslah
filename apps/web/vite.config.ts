@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { pickCommit } from './src/lib/commit';
 import react from '@vitejs/plugin-react';
 
 /** Link previews (WhatsApp, Messenger, Telegram) need absolute URLs: __SITE_URL__ in index.html becomes VITE_SITE_URL
@@ -14,10 +15,11 @@ const siteUrl = (url: string): Plugin => ({
 // Version stamp: semver from package.json + the git commit the build comes from.
 const VERSION = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 function commit(): string {
-  // Cloudflare Workers Builds gives WORKERS_CI_COMMIT_SHA, GitHub Actions GITHUB_SHA; otherwise ask git
-  const sha = process.env.WORKERS_CI_COMMIT_SHA || process.env.GITHUB_SHA;
-  if (sha) return sha.slice(0, 7);
-  try { return execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'local'; }
+  // Cloudflare Workers Builds / Pages, GitHub Actions; any that is not a real hash is skipped, then git is asked
+  const env = process.env;
+  return pickCommit([env.WORKERS_CI_COMMIT_SHA, env.CF_PAGES_COMMIT_SHA, env.GITHUB_SHA], () => {
+    try { return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString(); } catch { return null; }
+  });
 }
 const COMMIT = commit();
 const BUILD_ID = `${VERSION}+${COMMIT}`;

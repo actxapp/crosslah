@@ -100,9 +100,19 @@ route patterns, time-rule variants and journey options) and `npm run db:reset`.
 
 The service-role key exists only as a Worker secret. The browser holds the anon key, which can only call `ingest_visits` and `retire_anon_id`.
 
+## Brand assets
+
+The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
+
+1. `node tools/brand/logo.mjs` rewrites `apps/web/public/icon.svg`, the splash logo in `apps/web/index.html` and the
+   logo in `tools/brand/og.html`.
+2. Serve the repo root (`python3 -m http.server`) and screenshot, at 1× and exactly these sizes:
+   `tools/brand/icon-180.html` (180×180) → `icon-180.png`, `tools/brand/icon-512.html` (512×512) → `icon-512.png`,
+   `tools/brand/og.html` (1200×630) → `og.png`, all in `apps/web/public/`.
+
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.0.2**). Each build adds the short git commit, e.g. `1.0.2+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.0.5**). Each build adds the short git commit, e.g. `1.0.5+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

@@ -1,3 +1,4 @@
+import { queueKm } from '../lib/drive';
 import { useApp } from '../lib/store';
 import { fmtTime } from '../lib/i18n';
 import type { AdvisoriesDoc, Crossing, Direction, NextBus, StopsDoc } from '../lib/types';
@@ -125,7 +126,7 @@ export function queueRoads(advisories: AdvisoriesDoc | null | undefined, c: Cros
 export function slowLocalKm(advisories: AdvisoriesDoc | null | undefined, c: Crossing, now: number): number | null {
   const { fresh, roads } = queueRoads(advisories, c, now);
   if (!fresh.length) return null;
-  return Object.entries(roads).reduce((sum, [road, [, slow]]) => (/EXPRESSWAY|\b(BKE|AYE|PIE|KJE|SLE|CTE)\b/i.test(road) ? sum : sum + slow), 0);
+  return queueKm(roads);
 }
 
 export function QueueLine({ c }: { c: Crossing }) {
@@ -135,7 +136,7 @@ export function QueueLine({ c }: { c: Crossing }) {
   const complete = fresh.length >= 6; // of 8 batches: before that, "moving" could just mean "not fetched yet"
   if (!Object.keys(roads).length) return null;
   const place = c === 'causeway' ? t.placeWdl : t.placeTuas;
-  const slow = Object.entries(roads).filter(([, [, s]]) => s >= 0.2).sort((a, b) => b[1][1] - a[1][1]);
+  const slow = Object.entries(roads).filter(([road, [, s]]) => s >= 0.2 && !/CHECKPOINT SERVICE ROAD/i.test(road)) // booth lane: always slow.sort((a, b) => b[1][1] - a[1][1]);
   if (!slow.length && !complete) return null;
   const age = Math.round((now - Math.min(...fresh.map((q) => Date.parse(q.at)))) / 60_000);
   return (
