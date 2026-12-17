@@ -137,3 +137,7 @@ export interface HistoryDoc {
   /** checkpoint zone -> [dow, hour, usual queue minutes, 1 if estimate] for all 168 hours */
   ciq_typical?: Record<string, [number, number, number, number][]>;
 }
+
+/** community.json: people who opened crosslah today (one per phone per day) and phones that shared a checkpoint wait
+ *  today; shared_today is -1 for 1–4 ("a few"). */
+export interface CommunityDoc { generated_at: string; people_today: number; shared_today: number }

@@ -1,7 +1,7 @@
 import { shared } from './once';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DICTS, type Lang, type Named, type T } from './i18n';
-import type { AdvisoriesDoc, CamerasDoc, Direction, FxDoc, HistoryDoc, Mode, Network, RoutesDoc, Snapshot, StopsDoc, ZoneProps } from './types';
+import type { AdvisoriesDoc, CamerasDoc, CommunityDoc, Direction, FxDoc, HistoryDoc, Mode, Network, RoutesDoc, Snapshot, StopsDoc, ZoneProps } from './types';
 
 export const DATA_BASE = (import.meta.env.VITE_DATA_BASE as string | undefined) ?? '/data';
 
@@ -45,7 +45,7 @@ export async function getJson<V>(path: string): Promise<V> {
   if (!res.ok) throw new Error(`${path} ${res.status}`);
   return res.json() as Promise<V>;
 }
-type LiveDoc = { snapshot: Snapshot | null; stops: StopsDoc | null; cameras: CamerasDoc | null; advisories: AdvisoriesDoc | null };
+type LiveDoc = { snapshot: Snapshot | null; stops: StopsDoc | null; cameras: CamerasDoc | null; advisories: AdvisoriesDoc | null; community?: CommunityDoc | null };
 
 /** Polls one published JSON file while the page is visible. `failed` = the last fetch failed. */
 function usePolled<V>(path: string, everyMs: number): [V | null, boolean, number] {
@@ -124,6 +124,7 @@ interface Ctx {
   stops: StopsDoc | null;
   cameras: CamerasDoc | null;
   advisories: AdvisoriesDoc | null;
+  community: CommunityDoc | null;
   fx: FxDoc | null;
   /** when the snapshot is next polled (epoch ms), for the refresh countdown */
   nextPoll: number;
@@ -180,9 +181,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [routes] = usePolled<RoutesDoc>('routes.json', 0);
   // the four per-minute files arrive as one request (/data/live.json); a part the server could not read keeps its last copy
   const [live, snapFailed, snapAt] = usePolled<LiveDoc>('live.json', 60_000);
-  const last = useRef<LiveDoc>({ snapshot: null, stops: null, cameras: null, advisories: null });
-  if (live) for (const k of ['snapshot', 'stops', 'cameras', 'advisories'] as const) if (live[k]) (last.current as Record<string, unknown>)[k] = live[k];
+  const last = useRef<LiveDoc>({ snapshot: null, stops: null, cameras: null, advisories: null, community: null });
+  if (live) for (const k of ['snapshot', 'stops', 'cameras', 'advisories', 'community'] as const) if (live[k]) (last.current as Record<string, unknown>)[k] = live[k];
   const { snapshot, stops, cameras, advisories } = last.current;
+  const community = last.current.community ?? null;
   const [fx] = usePolled<FxDoc>('fx.json', 3600_000);
   // nothing to show: the core files failed and there's no saved copy
   const dataDown = (!network && netFailed) || (!snapshot && snapFailed);
@@ -217,6 +219,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     stops,
     cameras,
     advisories,
+    community,
     fx,
     nextPoll: snapAt ? snapAt + 60_000 : 0,
     mode,

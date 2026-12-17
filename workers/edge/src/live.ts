@@ -1,6 +1,6 @@
-// The four files every open page reads each minute, as one response: one Worker request per page per minute
+// The five files every open page reads each minute, as one response: one Worker request per page per minute
 // instead of four. Each part still comes from the edge cache, so Supabase load does not change.
-export const LIVE_PARTS = ['snapshot', 'stops', 'cameras', 'advisories'] as const;
+export const LIVE_PARTS = ['snapshot', 'stops', 'cameras', 'advisories', 'community'] as const;
 
 /** One JSON document from the published bodies, in LIVE_PARTS order. A missing or broken part is null. */
 export function liveBundle(bodies: (string | null)[]): string {

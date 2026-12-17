@@ -19,8 +19,10 @@ const en = (): LegalDoc => ({
     ] },
     { h: 'What we collect', p: [
       'When you only browse: nothing that identifies you is stored by us. Your settings (language, theme, favourites, direction) and a copy of the latest data are kept in your own browser storage and are not sent to us. Our hosting providers receive your IP address and browser details to deliver the page, as every website does; we do not store them in our database.',
+      'Usage counts: each time the app opens it tells us it was opened. Once a day it also sends your language, theme, phone type (iPhone, Android or computer), whether crosslah is on your home screen, how you arrived (for example a link shared on WhatsApp) and whether location sharing is on. Turning location sharing on or off, or your phone blocking it, is counted the same way. We only add these to daily totals: there is no ID and your IP address is not stored, so we cannot tell who you are or link one day to the next.',
+      'Feedback (optional): if you send feedback we store the topic, your message, the app version, your language and, if you tick the box, the screen you were on. A face rating is only added to a running total of ratings and is never stored with your message. Please do not write your name, IC or passport number, phone number, email, car plate or anything else that identifies you or someone else: the message is stored as you wrote it. To have a message removed, write to us with roughly when you sent it and what it said.',
       'When you turn on location sharing, your phone checks, on the phone, whether you are inside one of our checkpoint or bus stop areas. For each visit to such an area it sends: the area, the time you entered and left, a rough accuracy band (for example "within 30 m"), whether you left walking or in a vehicle, a random visit ID, and a random anonymous ID that changes every 24 hours. Your coordinates, IP address and device identifiers are never part of what is stored.',
-      'Bot check: when you start sharing, Cloudflare Turnstile checks that a person, not a script, is sharing. Cloudflare processes browser and device signals for this under its own privacy policy (https://www.cloudflare.com/privacypolicy/). We only receive pass or fail.',
+      'Bot check: when you start sharing or send feedback, Cloudflare Turnstile checks that a person, not a script, is doing it. Cloudflare processes browser and device signals for this under its own privacy policy (https://www.cloudflare.com/privacypolicy/). We only receive pass or fail.',
     ] },
     { h: 'ICA posts from Facebook (optional)', p: [
       'Home has a button to show ICA\'s posts from its official Facebook page. Until you tap it, nothing is loaded from Facebook. When you tap it, your browser loads Meta\'s Page Plugin directly from Facebook: Meta Platforms receives your IP address and browser details, and may set or read its own cookies, under its own privacy policy (https://www.facebook.com/privacy/policy). crosslah receives nothing from this.',
@@ -33,7 +35,8 @@ const en = (): LegalDoc => ({
       'Ads are never shown in the location-sharing screens, and location-sharing data is never passed to Google or any advertiser.',
     ] },
     { h: 'Why we use it', p: [
-      'Only to estimate queue and waiting times at the checkpoints and bus stops, and to publish statistics about them. Published figures are totals for an area and hour, shown only when at least 5 people contributed.',
+      'Only to estimate queue and waiting times at the checkpoints and bus stops, and to publish statistics about them. Published figures are totals for an area and hour, shown only when at least 5 people contributed. The Now screen also shows how many people opened crosslah today and how many phones shared a checkpoint wait today ("a few" when it is fewer than 5).',
+      'Usage totals and feedback are used only to see how crosslah is used and to improve it.',
       'We do not use the data for advertising, profiling, or to identify anyone, and we do not sell it. Location-sharing data is never given to advertisers or used to choose ads.',
     ] },
     { h: 'Your consent and choices', p: [
@@ -43,6 +46,7 @@ const en = (): LegalDoc => ({
     ] },
     { h: 'How long we keep it', p: [
       'Individual visits: 48 hours, then deleted automatically. Retired anonymous IDs: 7 days (only so they cannot be reused), then deleted. Hourly totals per area, which contain no ID: up to 2 years.',
+      'Feedback messages: 2 months, then deleted automatically. Daily usage totals: up to 2 years. Rating totals: for as long as crosslah runs. Neither total contains an ID.',
     ] },
     { h: 'Who processes it, and where', p: [
       'Supabase Inc. (database) stores the data in its Singapore region. Cloudflare Inc. (hosting, bot check) serves the app from its global network, so requests may pass through servers outside Malaysia and Singapore. Both act on our instructions under their data processing terms. GitHub Inc. hosts our source code and receives no user data.',
@@ -78,8 +82,10 @@ const ms = (): LegalDoc => ({
     ] },
     { h: 'Apa yang kami kumpul', p: [
       'Apabila anda hanya melayari: tiada apa-apa yang mengenal pasti anda disimpan oleh kami. Tetapan anda (bahasa, tema, kegemaran, arah) dan salinan data terkini disimpan dalam storan pelayar anda sendiri dan tidak dihantar kepada kami. Penyedia hos kami menerima alamat IP dan butiran pelayar anda untuk menghantar halaman, seperti setiap laman web; kami tidak menyimpannya dalam pangkalan data kami.',
+      'Kiraan penggunaan: setiap kali aplikasi dibuka, ia memberitahu kami bahawa ia dibuka. Sekali sehari ia juga menghantar bahasa, tema, jenis telefon anda (iPhone, Android atau komputer), sama ada crosslah ada di skrin utama anda, cara anda tiba (contohnya pautan yang dikongsi di WhatsApp) dan sama ada perkongsian lokasi dihidupkan. Menghidupkan atau mematikan perkongsian lokasi, atau telefon anda menyekatnya, dikira dengan cara yang sama. Kami hanya menambahnya kepada jumlah harian: tiada ID dan alamat IP anda tidak disimpan, jadi kami tidak dapat mengetahui siapa anda atau mengaitkan satu hari dengan hari lain.',
+      'Maklum balas (pilihan): jika anda menghantar maklum balas, kami menyimpan topik, mesej anda, versi aplikasi, bahasa anda dan, jika anda menanda kotak itu, skrin yang anda gunakan. Penilaian wajah hanya ditambah kepada jumlah keseluruhan penilaian dan tidak pernah disimpan bersama mesej anda. Sila jangan tulis nama, nombor kad pengenalan atau pasport, nombor telefon, e-mel, nombor plat kenderaan atau apa-apa yang boleh mengenal pasti anda atau orang lain: mesej disimpan seperti yang anda tulis. Untuk memadam sesuatu mesej, tulis kepada kami dengan anggaran bila anda menghantarnya dan apa kandungannya.',
       'Apabila anda menghidupkan perkongsian lokasi, telefon anda menyemak, di dalam telefon, sama ada anda berada di dalam salah satu kawasan pusat pemeriksaan atau hentian bas kami. Bagi setiap lawatan ke kawasan sedemikian ia menghantar: kawasan, masa anda masuk dan keluar, julat ketepatan anggaran (contohnya "dalam 30 m"), sama ada anda keluar berjalan kaki atau dengan kenderaan, ID lawatan rawak, dan ID tanpa nama rawak yang bertukar setiap 24 jam. Koordinat, alamat IP dan pengecam peranti anda tidak pernah disimpan.',
-      'Semakan bot: apabila anda mula berkongsi, Cloudflare Turnstile menyemak bahawa yang berkongsi ialah manusia, bukan skrip. Cloudflare memproses isyarat pelayar dan peranti untuk tujuan ini di bawah dasar privasinya sendiri (https://www.cloudflare.com/privacypolicy/). Kami hanya menerima lulus atau gagal.',
+      'Semakan bot: apabila anda mula berkongsi atau menghantar maklum balas, Cloudflare Turnstile menyemak bahawa yang melakukannya ialah manusia, bukan skrip. Cloudflare memproses isyarat pelayar dan peranti untuk tujuan ini di bawah dasar privasinya sendiri (https://www.cloudflare.com/privacypolicy/). Kami hanya menerima lulus atau gagal.',
     ] },
     { h: 'Siaran ICA dari Facebook (pilihan)', p: [
       'Laman Utama ada butang untuk menunjukkan siaran ICA dari halaman Facebook rasminya. Selagi anda tidak mengetiknya, tiada apa-apa dimuatkan dari Facebook. Apabila anda mengetiknya, pelayar anda memuatkan Page Plugin Meta terus dari Facebook: Meta Platforms menerima alamat IP dan butiran pelayar anda, dan mungkin menetapkan atau membaca kukinya sendiri, di bawah dasar privasinya sendiri (https://www.facebook.com/privacy/policy). crosslah tidak menerima apa-apa daripada ini.',
@@ -92,7 +98,8 @@ const ms = (): LegalDoc => ({
       'Iklan tidak pernah dipaparkan dalam skrin perkongsian lokasi, dan data perkongsian lokasi tidak pernah dihantar kepada Google atau mana-mana pengiklan.',
     ] },
     { h: 'Mengapa kami menggunakannya', p: [
-      'Hanya untuk menganggar masa beratur dan menunggu di pusat pemeriksaan dan hentian bas, dan untuk menerbitkan statistik mengenainya. Angka yang diterbitkan ialah jumlah bagi sesuatu kawasan dan jam, dan hanya ditunjukkan apabila sekurang-kurangnya 5 orang menyumbang.',
+      'Hanya untuk menganggar masa beratur dan menunggu di pusat pemeriksaan dan hentian bas, dan untuk menerbitkan statistik mengenainya. Angka yang diterbitkan ialah jumlah bagi sesuatu kawasan dan jam, dan hanya ditunjukkan apabila sekurang-kurangnya 5 orang menyumbang. Skrin Sekarang juga menunjukkan berapa ramai orang membuka crosslah hari ini dan berapa banyak telefon berkongsi masa menunggu di pusat pemeriksaan hari ini ("beberapa" jika kurang daripada 5).',
+      'Jumlah penggunaan dan maklum balas hanya digunakan untuk melihat cara crosslah digunakan dan untuk menambah baiknya.',
       'Kami tidak menggunakan data untuk pengiklanan, pemprofilan atau untuk mengenal pasti sesiapa, dan kami tidak menjualnya. Data perkongsian lokasi tidak pernah diberikan kepada pengiklan atau digunakan untuk memilih iklan.',
     ] },
     { h: 'Persetujuan dan pilihan anda', p: [
@@ -102,6 +109,7 @@ const ms = (): LegalDoc => ({
     ] },
     { h: 'Berapa lama kami menyimpannya', p: [
       'Lawatan individu: 48 jam, kemudian dipadam secara automatik. ID tanpa nama yang ditamatkan: 7 hari (hanya supaya ia tidak boleh digunakan semula), kemudian dipadam. Jumlah setiap jam bagi setiap kawasan, yang tidak mengandungi ID: sehingga 2 tahun.',
+      'Mesej maklum balas: 2 bulan, kemudian dipadam secara automatik. Jumlah penggunaan harian: sehingga 2 tahun. Jumlah penilaian: selagi crosslah beroperasi. Kedua-dua jumlah tidak mengandungi ID.',
     ] },
     { h: 'Siapa yang memprosesnya, dan di mana', p: [
       'Supabase Inc. (pangkalan data) menyimpan data di rantau Singapuranya. Cloudflare Inc. (hos, semakan bot) menyampaikan aplikasi dari rangkaian globalnya, jadi permintaan mungkin melalui pelayan di luar Malaysia dan Singapura. Kedua-duanya bertindak atas arahan kami di bawah terma pemprosesan data mereka. GitHub Inc. menyimpan kod sumber kami dan tidak menerima data pengguna.',

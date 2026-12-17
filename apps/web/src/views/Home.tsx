@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Community from './Community';
 import { useApp, useHistory } from '../lib/store';
 import type { Crossing, Direction, JourneyOption, Mode } from '../lib/types';
 import { crowdFactor, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
@@ -548,7 +549,7 @@ function LiveStrip({ first }: { first: Crossing }) {
   );
 }
 
-export default function Home() {
+export default function Home({ sharing = false, onShare = () => {} }: { sharing?: boolean; onShare?: () => void }) {
   const { snapshot, t, favs, network, routes, n, dataDown, mode, setMode } = useApp();
   const answers: Answers = {
     causeway: { car: useAnswer('causeway', 'car'), moto: useAnswer('causeway', 'moto'), bus: useAnswer('causeway', 'bus'), walk: useAnswer('causeway', 'walk') },
@@ -572,6 +573,7 @@ export default function Home() {
         </>
       )}
       <LiveStrip first={selC} />
+      <Community sharing={sharing} onShare={onShare} />
       <Notices />
       <IcaPosts />
       {mode === 'bus' && (favOptions.length > 0 || favRoutes.length > 0) ? (

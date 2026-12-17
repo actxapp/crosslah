@@ -33,6 +33,7 @@ const en = (): LegalDoc => ({
     ] },
     { h: 'What you must not do', p: [
       'Submit false or automated reports, interfere with the service or its security, scrape or bulk-download our data or pages, or use crosslah in a way that breaks the law. We may block access that does.',
+      'In feedback, do not include other people\'s personal details, or anything abusive, misleading or unlawful. You are responsible for what you write; we may delete any message.',
     ] },
     { h: 'Data and content', p: [
       'Data from third parties is used under their licences, listed on the Credits & licences page. Our own published statistics may be viewed and shared for personal, non-commercial use with credit to crosslah. The app, its design and text are ours.',
@@ -82,6 +83,7 @@ const ms = (): LegalDoc => ({
     ] },
     { h: 'Perkara yang tidak boleh dilakukan', p: [
       'Menghantar laporan palsu atau automatik, mengganggu perkhidmatan atau keselamatannya, mengikis atau memuat turun data atau halaman kami secara pukal, atau menggunakan crosslah dengan cara yang melanggar undang-undang. Kami boleh menyekat akses sedemikian.',
+      'Dalam maklum balas, jangan masukkan butiran peribadi orang lain, atau apa-apa yang kesat, mengelirukan atau menyalahi undang-undang. Anda bertanggungjawab atas apa yang anda tulis; kami boleh memadam mana-mana mesej.',
     ] },
     { h: 'Data dan kandungan', p: [
       'Data daripada pihak ketiga digunakan di bawah lesen mereka, yang disenaraikan di halaman Penghargaan & lesen. Statistik terbitan kami sendiri boleh dilihat dan dikongsi untuk kegunaan peribadi bukan komersial dengan penghargaan kepada crosslah. Aplikasi, reka bentuk dan teksnya adalah milik kami.',

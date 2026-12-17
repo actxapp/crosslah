@@ -7,6 +7,7 @@
 // GPS writes go browser -> Supabase RPC directly.
 
 import { LIVE_PARTS, liveBundle } from './live';
+import { feedbackInput, helloItems } from './usage';
 import { readVehicles } from './gtfsrt';
 import { bridgeMinutes, type BridgeRow } from './bridge';
 import { handleTomTom, sameOrigin, signPass, verifyPass } from './tomtom';
@@ -27,6 +28,8 @@ export interface Env {
   TOM_TOM_KEY?: string; // secret: live TomTom traffic for each visitor, never stored
   TOMTOM_DAILY_CAP?: string; // calls per Singapore day (default 600: TomTom's free tier is 20,000 Routing requests a month)
   TOMTOM_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // Cloudflare Rate Limiting: 10/min per IP
+  HELLO_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // usage counts: 20/min per IP
+  FEEDBACK_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // feedback: 2/min per IP
 }
 
 const LTA = 'https://datamall2.mytransport.sg/ltaodataservice';
@@ -449,7 +452,7 @@ async function publishAdvisories(env: Env, m: number) {
 // ---------- cron dispatch ----------
 async function runCron(env: Env, when: Date, force = false) {
   const m = when.getUTCMinutes();
-  const jobs: Promise<unknown>[] = [copy(env, 'build_snapshot', 'snapshot.json', 30)];
+  const jobs: Promise<unknown>[] = [copy(env, 'build_snapshot', 'snapshot.json', 30), copy(env, 'build_community', 'community.json', 30)];
   if (force || m % 3 === 0) jobs.push(copy(env, 'build_stops', 'stops.json', 30));
   jobs.push(publishCameras(env));
   if (force || m === 11) jobs.push(publishFx(env)); // hourly; BNM publishes the noon rate once a day
@@ -477,7 +480,7 @@ async function runCron(env: Env, when: Date, force = false) {
 }
 
 // ---------- reads: edge-cached proxy to the public bucket ----------
-const TTL: [RegExp, number][] = [[/^(snapshot|stops)\.json$/, 60], [/^(cameras|advisories)\.json$/, 60], [/^fx\.json$/, 3600], [/^history\/[a-z0-9_]+\.json$/, 600], [/^(network|routes)\.json$/, 3600]];
+const TTL: [RegExp, number][] = [[/^(snapshot|stops|community)\.json$/, 60], [/^(cameras|advisories)\.json$/, 60], [/^fx\.json$/, 3600], [/^history\/[a-z0-9_]+\.json$/, 600], [/^(network|routes)\.json$/, 3600]];
 
 async function serveData(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const key = url.pathname.slice('/data/'.length);
@@ -521,19 +524,51 @@ async function sha256hex(s: string) {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Checks the Turnstile token in the JSON body; a Response to send back when it fails, else null. */
-async function turnstileFails(req: Request, env: Env): Promise<Response | null> {
-  let turnstile = '';
-  try {
-    turnstile = ((await req.json()) as { turnstile?: string }).turnstile ?? '';
-  } catch { /* empty */ }
-  if (!turnstile) return Response.json({ error: 'turnstile_required' }, { status: 400 });
+/** Checks a Turnstile token with Cloudflare; a Response to send back when it fails, else null. */
+async function turnstileCheck(env: Env, turnstile: unknown): Promise<Response | null> {
+  if (typeof turnstile !== 'string' || !turnstile) return Response.json({ error: 'turnstile_required' }, { status: 400 });
   const form = new FormData();
   form.append('secret', env.TURNSTILE_SECRET);
   form.append('response', turnstile);
   // remoteip deliberately not sent: we never handle client IPs
   const v = (await (await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form })).json()) as { success: boolean };
   return v.success ? null : Response.json({ error: 'turnstile_failed' }, { status: 403 });
+}
+
+/** Checks the Turnstile token in the JSON body; a Response to send back when it fails, else null. */
+async function turnstileFails(req: Request, env: Env): Promise<Response | null> {
+  let turnstile: unknown = '';
+  try {
+    turnstile = ((await req.json()) as { turnstile?: unknown }).turnstile;
+  } catch { /* empty */ }
+  return turnstileCheck(env, turnstile);
+}
+
+// ---------- usage counts and feedback (usage.ts checks every value) ----------
+const ip = (req: Request) => req.headers.get('cf-connecting-ip') ?? 'local';
+const allowed = async (lim: Env['HELLO_LIMIT'], req: Request) => (lim ? (await lim.limit({ key: ip(req) })).success : true);
+
+/** POST /hello: adds 1 to today's totals. No ID and no IP are stored; the IP only feeds the rate limit. */
+async function hello(req: Request, env: Env): Promise<Response> {
+  if (!sameOrigin(req) || !(await allowed(env.HELLO_LIMIT, req))) return new Response(null, { status: 204 });
+  let items: [string, string][] | null = null;
+  try { items = helloItems(await req.json()); } catch { /* not JSON */ }
+  if (items) await rpc(env, 'count_usage', { p_items: items });
+  return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+}
+
+/** POST /feedback {turnstile, topic, rating?, body?, version, lang, screen}: Turnstile first, then 2 a minute per IP. */
+async function feedback(req: Request, env: Env): Promise<Response> {
+  if (!sameOrigin(req)) return new Response(null, { status: 404 });
+  if (!(await allowed(env.FEEDBACK_LIMIT, req))) return Response.json({ error: 'too_many' }, { status: 429 });
+  let body: Record<string, unknown> = {};
+  try { body = (await req.json()) as Record<string, unknown>; } catch { /* empty */ }
+  const fail = await turnstileCheck(env, body.turnstile);
+  if (fail) return fail;
+  const row = feedbackInput(body);
+  if (!row) return Response.json({ error: 'invalid' }, { status: 400 });
+  await rpc(env, 'submit_feedback', row);
+  return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
 }
 
 async function createSession(req: Request, env: Env): Promise<Response> {
@@ -587,6 +622,12 @@ export default {
     if (url.pathname === '/data/live.json' && req.method === 'GET') return serveLive(req, url, env, ctx);
     if (url.pathname.startsWith('/data/') && req.method === 'GET') return serveData(req, url, env, ctx);
     if (url.pathname === '/traffic/tomtom' && req.method === 'GET') return tomtom(req, env);
+    if (url.pathname === '/hello' && req.method === 'POST') {
+      try { return await hello(req, env); } catch (e) { console.error(String(e)); return new Response(null, { status: 204 }); }
+    }
+    if (url.pathname === '/feedback' && req.method === 'POST') {
+      try { return await feedback(req, env); } catch (e) { console.error(String(e)); return Response.json({ error: 'unavailable' }, { status: 503 }); }
+    }
     if (url.pathname === '/traffic/pass' && req.method === 'POST') {
       try { return await trafficPass(req, env); } catch { return new Response(null, { status: 503 }); }
     }

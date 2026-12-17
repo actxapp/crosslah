@@ -33,6 +33,8 @@ export type Stages = { sg: number; bridge: number; jb: number };
 export type Reason = { k: string; add: number };
 export type DriveEstimate = {
   lo: number; hi: number; road: number; checkpoints: number; level: 1 | 2 | 3; live: string[]; stages: Stages; reasons: Reason[];
+  /** total ÷ the same trip at the quietest hour with no live slow-downs; level comes from it */
+  ratio: number;
 };
 
 // a slow stretch (< 20 km/h) costs ~6 min/km over driving it at normal speed
@@ -162,7 +164,7 @@ export function estimateDrive(i: DriveInputs): DriveEstimate {
     if (Math.abs(add) >= 1) reasons.push({ k, add });
   }
   reasons.sort((a, b) => Math.abs(b.add) - Math.abs(a.add));
-  return { lo, hi, road, checkpoints, level: ratio < 1.6 ? 1 : ratio < 2.6 ? 2 : 3, live, stages, reasons };
+  return { lo, hi, road, checkpoints, level: ratio < 1.6 ? 1 : ratio < 2.6 ? 2 : 3, live, stages, reasons, ratio };
 }
 
 type ZoneNow = [number | null, number | null, number | null, number | null, number];

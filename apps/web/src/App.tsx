@@ -11,6 +11,9 @@ import Cameras from './views/Cameras';
 import Settings from './views/Settings';
 import Legal from './views/Legal';
 import How from './views/How';
+import Brand from './Brand';
+import Feedback, { type Screen } from './views/Feedback';
+import { sendHello, sendShareEvent } from './lib/hello';
 
 const DAY_MS = 86400_000;
 const MapView = lazy(() => import('./views/MapView'));
@@ -34,7 +37,7 @@ const TABS = [
   ['#/cameras', 'cameras', 'M4 7h3l2-2h6l2 2h3v12H4z M12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],
 ] as const;
 // Everything that is not a tab lives behind the gear: settings, how we estimate, legal pages.
-const MENU = [['#/settings', 'settings'], ['#/how', 'howLink'], ['#/privacy', 'privacyLink'], ['#/terms', 'termsLink'], ['#/credits', 'creditsLink']] as const;
+const MENU = [['#/settings', 'settings'], ['#/feedback', 'feedbackLink'], ['#/how', 'howLink'], ['#/privacy', 'privacyLink'], ['#/terms', 'termsLink'], ['#/credits', 'creditsLink']] as const;
 
 const LANGS = [['en', 'English'], ['ms', 'Melayu'], ['zh', '中文'], ['ta', 'தமிழ்']] as const;
 
@@ -91,9 +94,22 @@ function GearMenu() {
   );
 }
 
+/** Which screen a hash is, for feedback ("the screen I was on"). */
+const screenOf = (h: string): Screen =>
+  h === '#/' || h === '' ? 'now' : h.startsWith('#/plan') || h === '#/trends' ? 'plan' : h.startsWith('#/map') || h.startsWith('#/routes') ? 'map'
+    : h === '#/cameras' ? 'cameras' : h === '#/settings' ? 'settings' : h === '#/how' ? 'how' : 'other';
+
 export default function App() {
-  const { t, direction, setDirection, network } = useApp();
+  const { t, direction, setDirection, network, lang, themePref } = useApp();
   const hash = useHash();
+  // the screen before Feedback was opened
+  const fromScreen = useRef<Screen>('now');
+  if (hash !== '#/feedback') fromScreen.current = screenOf(hash);
+  // usage count: once per open, no ID (lib/hello.ts)
+  useEffect(() => {
+    sendHello({ lang, theme: themePref, sharing: lsGet('bp.consent', false) && !lsGet('bp.paused', false) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const other: Direction = direction === 'sg_to_jb' ? 'jb_to_sg' : 'sg_to_jb';
   const [share, setShare] = useState<ShareStatus>({ state: 'off', zone: null, pending: 0 });
   // First-visit prompt: shown until answered; after "Not now" it may ask again after a week.
@@ -118,18 +134,24 @@ export default function App() {
   useEffect(() => { sharing.current?.setDirection(direction); }, [direction]);
 
   const startShare = () => {
+    sendShareEvent('share_on');
     lsSet('bp.consent', true);
     lsSet('bp.paused', false);
     void sharing.current?.start();
   };
   const accept = () => {
+    sendShareEvent('share_on');
     lsSet('bp.consent', true);
     lsSet('bp.paused', false);
     setConsentOpen(false);
     void sharing.current?.start();
   };
   const later = () => { lsSet('bp.askedAt', Date.now()); setConsentOpen(false); };
-  const pause = () => { lsSet('bp.paused', true); sharing.current?.pause(); };
+  const pause = () => { sendShareEvent('share_off'); lsSet('bp.paused', true); sharing.current?.pause(); };
+  // "Help by sharing my wait" on Now: straight on for someone who agreed before, else the consent sheet
+  const askShare = () => (lsGet('bp.consent', false) ? startShare() : setConsentOpen(true));
+  const denied = share.state === 'denied';
+  useEffect(() => { if (denied) sendShareEvent('share_denied'); }, [denied]);
   const renewId = () => sharing.current?.renewId() ?? Promise.resolve(false);
 
   let view;
@@ -140,17 +162,15 @@ export default function App() {
   else if (hash === '#/cameras') view = <Cameras />;
   else if (hash === '#/privacy' || hash === '#/terms' || hash === '#/credits') view = <Legal page={hash.slice(2) as 'privacy' | 'terms' | 'credits'} />;
   else if (hash === '#/how') view = <How />;
+  else if (hash === '#/feedback') view = <Feedback from={fromScreen.current} />;
   else if (hash === '#/check') view = <Suspense fallback={<div className="view" />}><Check /></Suspense>;
   else if (hash === '#/settings') view = <Settings share={share} onShare={startShare} onPause={pause} onRenewId={renewId} />;
-  else view = <Home />;
+  else view = <Home sharing={share.state === 'on' || share.state === 'verifying'} onShare={askShare} />;
 
   return (
     <div className="app">
       <header className="top">
-        <a href="#/" className="brand" aria-label={t.appName}>
-          <img src="/icon.svg" alt="" width="28" height="28" />
-          <span className="wordmark" aria-hidden="true">crosslah</span>
-        </a>
+        <Brand home={hash === '#/' || hash === ''} />
         <button type="button" className="dir-pill" onClick={() => setDirection(other)} aria-label={`${t[direction]}. ${t.swapDir}`}>
           <span key={direction} className="dir-label">{t[direction]}</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>

@@ -3,13 +3,16 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { pickCommit } from './src/lib/commit';
+import { versionImage } from './build/og';
 import react from '@vitejs/plugin-react';
 
 /** Link previews (WhatsApp, Messenger, Telegram) need absolute URLs: __SITE_URL__ in index.html becomes VITE_SITE_URL
- *  (default https://crosslah.app). */
+ *  (default https://crosslah.app). The card gets ?v=<hash of og.png> so a new card is fetched again, not served from
+ *  the chat app's cache. */
 const siteUrl = (url: string): Plugin => ({
   name: 'site-url',
-  transformIndexHtml: (html) => html.replaceAll('__SITE_URL__', url.replace(/\/$/, '')),
+  transformIndexHtml: (html) =>
+    versionImage(html.replaceAll('__SITE_URL__', url.replace(/\/$/, '')), '/og.png', readFileSync(new URL('./public/og.png', import.meta.url))),
 });
 
 // Version stamp: semver from package.json + the git commit the build comes from.
