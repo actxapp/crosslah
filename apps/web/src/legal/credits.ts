@@ -15,6 +15,7 @@ export const credits = (): LegalDoc => ({
       'Flood alerts are issued by PUB, Singapore\'s National Water Agency, and published through LTA DataMall.',
       'Route lines derived from OpenStreetMap data (© OpenStreetMap contributors, Open Database Licence, https://www.openstreetmap.org/copyright), routed with OSRM (https://project-osrm.org), using LTA bus route stop sequences for services 160, 170, 170X and 950. Changed: simplified to about 10 m.',
       'Live road traffic for car trips: TomTom Routing API (https://developer.tomtom.com), © TomTom. Fetched for each visitor when the page opens, shown only to that visitor and never stored. Our server makes the request, so your location and device details are not sent to TomTom.',
+      'Road alerts: contains information from Traffic Incidents, accessed from LTA DataMall (https://datamall.lta.gov.sg), made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence). Changed: only incidents within about 4 km of each checkpoint are kept, for 24 hours.',
       'Traffic camera images and the one-hour camera replay: contains information from Traffic Images, accessed from data.gov.sg (https://data.gov.sg), made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence). Images are shown from their published links; crosslah does not store or alter them.',
       'Rain near the checkpoints: contains information from Realtime Weather Readings across Singapore (rainfall, by the National Environment Agency), accessed from data.gov.sg (https://data.gov.sg), made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence). Changed: only the heaviest 5-minute total at the stations near each checkpoint is used, to adjust the driving estimate.',
       'Weather near the checkpoints: contains information from the 2-hour Weather Forecast (National Environment Agency), accessed from data.gov.sg (https://data.gov.sg), made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence). Changed: only the forecasts for Woodlands and Tuas are used.',
@@ -29,6 +30,7 @@ export const credits = (): LegalDoc => ({
     ] },
     { h: 'Exchange rate (Malaysia)', p: [
       'SGD/MYR rate: Bank Negara Malaysia exchange rates (daily 12:00 middle rate), from data.gov.my (https://data.gov.my/data-catalogue/exchangerates_daily_1200), licensed under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: only the SGD rate is shown, with a converter.',
+      'Malaysian pump prices: Ministry of Finance Malaysia weekly fuel prices, from data.gov.my (https://data.gov.my/data-catalogue/fuelprice), licensed under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: only the latest RON97, diesel and RON95 prices are shown.',
     ] },
     { h: 'Maps', p: [
       'Map data © OpenStreetMap contributors, available under the Open Database License (https://www.openstreetmap.org/copyright).',

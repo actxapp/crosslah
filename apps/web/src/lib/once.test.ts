@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { shared, withTimeout } from './once';
+import { inFlight, shared, withTimeout } from './once';
 
 describe('shared', () => {
   it('runs one fetch for many callers within the ttl', async () => {
@@ -25,5 +25,19 @@ describe('withTimeout', () => {
   });
   it('rejects when the promise never settles', async () => {
     await expect(withTimeout(new Promise(() => {}), 20)).rejects.toThrow('timeout');
+  });
+});
+
+describe('inFlight', () => {
+  it('shares a call while it runs, then calls again (nothing is kept after it ends)', async () => {
+    let n = 0;
+    const fn = () => new Promise<number>((r) => setTimeout(() => r(++n), 5));
+    const [a, b] = await Promise.all([inFlight('k', fn), inFlight('k', fn)]);
+    expect([a, b]).toEqual([1, 1]);
+    expect(await inFlight('k', fn)).toBe(2);
+  });
+  it('lets the next caller try again after a failure', async () => {
+    await expect(inFlight('f', () => Promise.reject(new Error('x')))).rejects.toThrow('x');
+    expect(await inFlight('f', async () => 'ok')).toBe('ok');
   });
 });

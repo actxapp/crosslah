@@ -1,3 +1,6 @@
+import Cross from './Cross';
+import { worstWindow } from '../lib/peak';
+import { nextLongWeekend } from '../lib/holidays';
 import { useMemo, useState } from 'react';
 import distance from '@turf/distance';
 import { lsGet, lsSet, useApp } from '../lib/store';
@@ -12,16 +15,16 @@ import { Seg, Updated } from '../ui';
 import Trends from './Trends';
 
 /** The Plan tab: plan a trip, or look at the usual week (trends). Each has its own address so Back works. */
-export default function Plan({ sub }: { sub: 'trip' | 'trends' }) {
+export default function Plan({ sub }: { sub: 'trip' | 'trends' | 'cross' }) {
   const { t } = useApp();
   return (
     <>
       <div className="plan-switch">
         <h1 className="sr-only">{t.plan}</h1>
-        <Seg<'trip' | 'trends'> label={t.plan} value={sub} onChange={(v) => { location.hash = v === 'trip' ? '#/plan' : '#/plan/trends'; }}
-          options={[{ v: 'trip', label: t.planTrip }, { v: 'trends', label: t.trends }]} />
+        <Seg<'trip' | 'trends' | 'cross'> label={t.plan} value={sub} onChange={(v) => { location.hash = v === 'trip' ? '#/plan' : `#/plan/${v}`; }}
+          options={[{ v: 'trip', label: t.planTrip }, { v: 'trends', label: t.trends }, { v: 'cross', label: t.planCross }]} />
       </div>
-      {sub === 'trip' ? <PlanTrip /> : <Trends />}
+      {sub === 'trip' ? <PlanTrip /> : sub === 'trends' ? <Trends /> : <Cross />}
     </>
   );
 }
@@ -109,6 +112,10 @@ function PlanTrip() {
 
 const FIRST_HR = 5; // bars from 5 am to midnight
 
+const LOC = { en: 'en-SG', ms: 'ms-MY', zh: 'zh-CN', ta: 'ta-SG' } as const;
+/** "25 Dec" for a Singapore date string */
+const dm = (d: string, lang: keyof typeof LOC) => new Date(`${d}T12:00:00+08:00`).toLocaleDateString(LOC[lang], { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' });
+
 /** D: the usual day, hour by hour, with the current hour marked. It does not recommend a time to go: until enough
  *  people share their location these are reference figures, not a forecast to rely on. On Now (compact) the crossing and mode come from the board, so their switches are left out. */
 export function BestTime({ crossing, compact }: { crossing?: Crossing; compact?: boolean } = {}) {
@@ -133,6 +140,11 @@ export function BestTime({ crossing, compact }: { crossing?: Crossing; compact?:
   const days = [0, 1, 2, 3].map((o) => o === 0 ? t.planToday
     : new Date(now + o * 86400_000).toLocaleDateString(lang === 'zh' ? 'zh-CN' : lang === 'ms' ? 'ms-MY' : lang === 'ta' ? 'ta-SG' : 'en-SG', { weekday: 'short', timeZone: 'Asia/Singapore' }));
   const bars = series.slice(FIRST_HR).map((m, i) => ({ hr: FIRST_HR + i, m }));
+  // one line: the usual worst stretch of the week (an ordinary week, no holiday or rain) and the next long weekend
+  const plain = () => ({ holiday: 1, rainMm: 0 });
+  const week = mode === 'car' || mode === 'moto' ? [0, 1, 2, 3, 4, 5, 6].map((d) => driveHourly(h?.ciq_typical, d, c, direction, mode, plain)) : null;
+  const worst = week ? worstWindow(week) : null;
+  const longWk = nextLongWeekend(now);
   const nowIdx = offset === 0 && hour >= FIRST_HR ? hour - FIRST_HR : -1;
   return (
     <section className={`best${compact ? ' compact' : ''}`} aria-labelledby="best-h">
@@ -168,6 +180,13 @@ export function BestTime({ crossing, compact }: { crossing?: Crossing; compact?:
       <div className="hour-axis" aria-hidden="true">
         {[6, 12, 18, 23].map((hr) => <span key={hr} style={{ left: `${((hr - FIRST_HR + 0.5) / bars.length) * 100}%` }}>{hourLabel(hr, lang)}</span>)}
       </div>
+      {worst || longWk ? (
+        <p className="peak-line small">
+          {worst ? t.usuallyWorst(new Date(Date.UTC(2023, 0, 1 + worst.dow)).toLocaleDateString(LOC[lang], { weekday: 'short', timeZone: 'UTC' }), `${hourLabel(worst.from, lang)}–${hourLabel(worst.to % 24, lang)}`) : null}
+          {worst && longWk ? ' · ' : null}
+          {longWk ? t.nextLong(`${dm(longWk.from, lang)}–${dm(longWk.to, lang)}`) : null}
+        </p>
+      ) : null}
       <p className="muted small">{t.planNote}</p>
     </section>
   );

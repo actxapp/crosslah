@@ -27,28 +27,6 @@ export default function Settings({ share, onShare, onPause, onRenewId }: { share
     <div className="view settings">
       <h1 className="view-h">{t.settings}</h1>
 
-      <section className="set-card" aria-labelledby="set-share">
-        <div className="set-row">
-          <div className="set-row-text">
-            <h2 id="set-share">{t.locSharing}</h2>
-            <span className={`set-state${on ? ' on' : ''}`} role="status">{status}</span>
-          </div>
-          <Switch on={on} busy={busy} label={t.locSharing} describedBy="set-share-note" onChange={(v) => (v ? onShare() : onPause())} />
-        </div>
-        <p id="set-share-note" className="muted small">{t.helpShareNote}</p>
-        {share.state === 'denied' ? <p className="banner" role="alert">{t.denied}</p> : null}
-        {share.pending ? <p className="muted small">{share.pending} {t.pending}</p> : null}
-        <details className="fold">
-          <summary>{t.firstMore}</summary>
-          <ul className="muted small bullets">{t.consentBody.map((p) => <li key={p}>{p}</li>)}</ul>
-          <h3 className="chart-h">{t.newId}</h3>
-          <p className="muted small">{t.newIdNote}</p>
-          <button className="btn ghost" type="button" onClick={doRenew} disabled={renew === 'busy'}>{renew === 'busy' ? '…' : t.newId}</button>
-          <p className="small" role="status">{renew === 'done' ? t.newIdDone : renew === 'fail' ? t.newIdFail : ''}</p>
-          <p className="muted small">{t.consentLaw}</p>
-        </details>
-      </section>
-
       <section aria-labelledby="set-look">
         <h2 id="set-look" className="set-h">{t.appearanceH}</h2>
         <div className="set-card">
@@ -65,11 +43,37 @@ export default function Settings({ share, onShare, onPause, onRenewId }: { share
         </div>
       </section>
 
+      <section aria-labelledby="set-priv">
+        <h2 id="set-priv" className="set-h">{t.privacyH}</h2>
+        <div className="set-card">
+          <div className="set-row">
+            <div className="set-row-text">
+              <span id="set-share" className="set-row-label">{t.locSharing}</span>
+              <span className={`set-state${on ? ' on' : ''}`} role="status">{status}</span>
+            </div>
+            <Switch on={on} busy={busy} label={t.locSharing} describedBy="set-share-note" onChange={(v) => (v ? onShare() : onPause())} />
+          </div>
+          <p id="set-share-note" className="muted small">{t.helpShareNote}</p>
+          {share.state === 'denied' ? <p className="banner" role="alert">{t.denied}</p> : null}
+          {share.pending ? <p className="muted small">{share.pending} {t.pending}</p> : null}
+          <details className="fold">
+            <summary>{t.firstMore}</summary>
+            <ul className="muted small bullets">{t.consentBody.map((p) => <li key={p}>{p}</li>)}</ul>
+            <h3 className="chart-h">{t.newId}</h3>
+            <p className="muted small">{t.newIdNote}</p>
+            <button className="btn ghost" type="button" onClick={doRenew} disabled={renew === 'busy'}>{renew === 'busy' ? '…' : t.newId}</button>
+            <p className="small" role="status">{renew === 'done' ? t.newIdDone : renew === 'fail' ? t.newIdFail : ''}</p>
+            <p className="muted small">{t.consentLaw}</p>
+          </details>
+        </div>
+      </section>
+
       <section aria-labelledby="set-help">
         <h2 id="set-help" className="set-h">{t.helpH}</h2>
         <ul className="set-card set-list">
           <Row href="#/feedback">{t.feedbackLink}</Row>
           <Row href="#/how">{t.howLink}</Row>
+          <Row href="#/alerts">{t.alertsH}</Row>
         </ul>
       </section>
 

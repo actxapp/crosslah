@@ -2,14 +2,15 @@ import { useState } from 'react';
 import Community from './Community';
 import { useApp, useHistory } from '../lib/store';
 import type { Crossing, Direction, JourneyOption, Mode } from '../lib/types';
-import { crowdFactor, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
+import { alertsFor } from '../lib/alerts';
+import { checkpointJams, crowdFactor, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
 import { adjustBus, busCrossing, walkParts, WALK_MIN } from '../lib/bus';
 import { usualTotal } from '../lib/journey';
 import { wxAt, wxKind, wxRainMm } from '../lib/weather';
 import { dayHoliday, holidayFactor } from '../lib/holidays';
 import { busCkptHourly, driveHourly, pullSeries, walkHourly, type Series } from '../lib/forecast';
 import { fmtTime, hourLabel } from '../lib/i18n';
-import { useTomTom } from '../lib/tomtom';
+import { TT_FRESH_MS, useTomTom, type TomTom } from '../lib/tomtom';
 import { Confidence, FavButton, Level, Minutes, ReasonLine, Seg, Skeleton, Strip, StripLegend, Updated } from '../ui';
 import { CamViewer } from './Cameras';
 import { camerasFor } from '../lib/cameras';
@@ -120,7 +121,8 @@ function StopLine({ o }: { o: JourneyOption }) {
 // on the Causeway. Nobody measures car queues inside the checkpoints: it stays an estimate.
 const BRIDGE: Record<Direction, string> = { sg_to_jb: 'cw_bus_sg_jb', jb_to_sg: 'cw_bus_jb_sg' };
 
-export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction) {
+/** ttDelay: this visitor's TomTom delay, for their own card only (the header gauge stays on LTA data, the same for all). */
+export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDelay?: number | null) {
   const app = useApp();
   const { snapshot, advisories, now } = app;
   const direction = dir ?? app.direction;
@@ -147,6 +149,8 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction) {
     holiday: holidayFactor(now, direction),
     crowd: crowdFactor(snapshot?.zones, h?.ciq_typical, sg.getUTCDay(), sg.getUTCHours()),
     sgShare: usualNow > 0 ? usualSg / usualNow : null,
+    jams: checkpointJams(snapshot?.incidents?.filter((i) => i.crossing === c), advisories?.notices?.filter((n) => n.crossing === c), c, direction, now),
+    ttDelay,
   });
   return { ...est, ready: !!h };
 }
@@ -160,7 +164,7 @@ function FxCard() {
   const r = fx.myr_per_sgd;
   const a = Number(amt.replace(/,/g, ''));
   const out = Number.isFinite(a) ? (sgdFirst ? a * r : a / r) : null;
-  const date = new Date(`${fx.date}T12:00:00+08:00`).toLocaleDateString(lang === 'zh' ? 'zh-CN' : lang === 'ms' ? 'ms-MY' : lang === 'ta' ? 'ta-SG' : 'en-SG', { day: 'numeric', month: 'short', year: 'numeric' });
+  const date = new Date(`${fx.date}T12:00:00+08:00`).toLocaleDateString(lang === 'zh' ? 'zh-CN' : lang === 'ms' ? 'ms-MY' : lang === 'ta' ? 'ta-SG' : 'en-SG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Singapore' });
   return (
     <section className="fx" aria-labelledby="h-fx">
       <h2 id="h-fx" className="section-h">{t.fxH}</h2>
@@ -175,6 +179,13 @@ function FxCard() {
         <output aria-live="polite">{out == null ? '–' : `${sgdFirst ? 'RM' : 'S$'} ${out.toLocaleString('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</output>
       </div>
       <p className="muted small">{t.fxNote(date)}</p>
+      {fx.fuel ? (
+        <p className="fuel small">
+          {t.fuelH(new Date(`${fx.fuel.date}T12:00:00+08:00`).toLocaleDateString(lang === 'zh' ? 'zh-CN' : lang === 'ms' ? 'ms-MY' : lang === 'ta' ? 'ta-SG' : 'en-SG', { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' }))}{' '}
+          <span>RON97 RM{fx.fuel.ron97.toFixed(2)}</span> · <span>{t.diesel} RM{fx.fuel.diesel.toFixed(2)}</span> · <span>RON95 RM{fx.fuel.ron95.toFixed(2)}</span>
+          <span className="muted"> {t.ron95Note}</span>
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -187,6 +198,9 @@ export type Answer = {
   c: Crossing; m: number | null; lo: number | null; hi: number | null; level: 0 | 1 | 2 | 3;
   road: number | null; checkpoints: number | null; live: string[]; series: Series; hour: number;
   parts: Parts | null; reasons: Reason[];
+  /** car and motorbike: the part running furthest over its quiet time, and this visitor's TomTom reading */
+  slowest?: 'road' | 'sg' | 'bridge' | 'jb' | null;
+  tt?: TomTom | null;
   /** bus: minutes between the two checkpoint queues now (bay wait + ride over), and left out of the door-to-door trip */
   bus?: { between: number; outside: number };
 };
@@ -204,10 +218,12 @@ export function useHourAdj(c: Crossing, offset: number) {
   };
 }
 
-export function useAnswer(c: Crossing, mode: Mode): Answer {
+/** tt: this visitor's TomTom reading for the card they are looking at (used only while under 10 minutes old). */
+export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null): Answer {
   const { snapshot, network, direction, now, stops, advisories } = useApp();
   const h = useHistory(`${c}_${direction}`);
-  const drive = useDriveEstimate(c, mode);
+  const fresh = tt && now - Date.parse(tt.at) < TT_FRESH_MS ? tt : null;
+  const drive = useDriveEstimate(c, mode, undefined, mode === 'car' || mode === 'moto' ? fresh?.delay : null);
   const adj = useHourAdj(c, 0);
   const sg = new Date(now + 8 * 3600_000);
   const dow = sg.getUTCDay(), hour = sg.getUTCHours();
@@ -216,7 +232,7 @@ export function useAnswer(c: Crossing, mode: Mode): Answer {
     const series = pullSeries(driveHourly(h?.ciq_typical, dow, c, direction, mode, adj), hour, drive.road + drive.checkpoints);
     const st = drive.stages, out = direction === 'sg_to_jb';
     const parts = { to: drive.road, first: out ? st.sg : st.jb, bridge: st.bridge, second: out ? st.jb : st.sg, onward: 0 };
-    return { c, m, lo: drive.lo, hi: drive.hi, level: drive.ready ? drive.level : 0, road: drive.road, checkpoints: drive.checkpoints, live: drive.live, series, hour, parts, reasons: drive.reasons };
+    return { c, m, lo: drive.lo, hi: drive.hi, level: drive.ready ? drive.level : 0, road: drive.road, checkpoints: drive.checkpoints, live: drive.live, series, hour, parts, reasons: drive.reasons, slowest: drive.ready ? drive.slowest : null, tt: fresh };
   }
   const head = network?.options.find((o) => o.headline === `${c}_${direction}`);
   if (mode === 'walk') {
@@ -349,12 +365,14 @@ function StageLine({ a, mode }: { a: Answer; mode: Mode }) {
   const buses = a.c === 'causeway' && mode !== 'walk' ? busesOnBridge(stops, direction, now).length : 0;
   const out = direction === 'sg_to_jb';
   const [from, to] = out ? [t.stageSg, t.stageJb] : [t.stageJb, t.stageSg];
-  const slow = a.level >= 2;
+  // the bottleneck when we know it (car), else both checkpoints once the trip is busy
+  const first = out ? 'sg' : 'jb', second = out ? 'jb' : 'sg';
+  const slowAt = (k: string) => (a.slowest !== undefined ? a.slowest === k : a.level >= 2 && (k === first || k === second));
   const segs = [
-    { k: 'to', cls: 'road', label: bus ? t.stBusTo : t.stRoad, m: p.to },
-    { k: 'first', cls: `ckpt${slow ? ' slow' : ''}`, label: out ? t.stSgCiq : t.stJbCiq, m: p.first },
-    { k: 'bridge', cls: 'bridge', label: walk ? t.stWalk : t.stageBridge, m: p.bridge },
-    { k: 'second', cls: `ckpt${slow ? ' slow' : ''}`, label: out ? t.stJbCiq : t.stSgCiq, m: p.second },
+    { k: 'to', cls: `road${slowAt('road') ? ' slow' : ''}`, label: bus ? t.stBusTo : t.stRoad, m: p.to },
+    { k: 'first', cls: `ckpt${slowAt(first) ? ' slow' : ''}`, label: out ? t.stSgCiq : t.stJbCiq, m: p.first },
+    { k: 'bridge', cls: `bridge${slowAt('bridge') ? ' slow' : ''}`, label: walk ? t.stWalk : t.stageBridge, m: p.bridge },
+    { k: 'second', cls: `ckpt${slowAt(second) ? ' slow' : ''}`, label: out ? t.stJbCiq : t.stSgCiq, m: p.second },
     { k: 'onward', cls: 'onward', label: t.stOnward, m: p.onward },
   ].filter((x) => (x.k !== 'onward' && x.k !== 'to') || x.m >= 1);
   return (
@@ -372,6 +390,7 @@ function StageLine({ a, mode }: { a: Answer; mode: Mode }) {
           <div key={x.k} className={`n-${x.cls.split(' ')[0]}${x.cls.includes('slow') ? ' slow' : ''}`}><dt>{x.label}</dt><dd>{Math.round(x.m)}</dd></div>
         ))}
       </dl>
+      {a.slowest ? <p className="slowest">{t.slowestAt({ road: t.stageRoad, sg: t.stSgCiq, bridge: t.stageBridge, jb: t.stJbCiq }[a.slowest])}</p> : null}
       {buses ? <p className="muted small">{t.busesOnBridge(buses)}</p> : null}
     </div>
   );
@@ -401,20 +420,48 @@ function WalkDetails() {
   );
 }
 
+/** The checkpoint you are heading for, by name: the links carry nothing about you, and the maps app finds your start. */
+const DEST: Record<Crossing, Record<Direction, string>> = {
+  causeway: { sg_to_jb: 'Woodlands Checkpoint, Singapore', jb_to_sg: 'Bangunan Sultan Iskandar, Johor Bahru' },
+  second_link: { sg_to_jb: 'Tuas Checkpoint, Singapore', jb_to_sg: 'Kompleks Sultan Abu Bakar, Gelang Patah' },
+};
+function NavLinks({ c }: { c: Crossing }) {
+  const { t, direction } = useApp();
+  const q = encodeURIComponent(DEST[c][direction]);
+  return (
+    <p className="nav-links">
+      {t.navTo}{' '}
+      <a href={`https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=driving`} target="_blank" rel="noopener noreferrer">Google Maps</a>
+      {' · '}
+      <a href={`https://waze.com/ul?q=${q}&navigate=yes`} target="_blank" rel="noopener noreferrer">Waze</a>
+    </p>
+  );
+}
+
+/** One line when LTA lists road alerts near this checkpoint now; the list is on its own page. */
+function AlertsLine({ c }: { c: Crossing }) {
+  const { t, advisories, now } = useApp();
+  const n = alertsFor(advisories, c, now).open.length;
+  return n ? <p><a className="link-btn" href="#/alerts">{t.alertsLink(n)}</a></p> : null;
+}
+
 function DriveDetails({ a }: { a: Answer }) {
   const { t, direction, snapshot, mode } = useApp();
-  const tt = useTomTom(a.c, direction); // one call per view; switching car/motorbike does not call again
+  const tt = a.tt; // the same call the card's estimate used
   const jb = direction === 'jb_to_sg' && a.c === 'causeway' ? snapshot?.road?.jb_ciq_bus_kmh : undefined;
   return (
     <>
       {tt ? <p className="tomtom">{t.tomtomLine(tt.minutes, tt.delay)} <span className="muted small">· {t.tomtomNote} © TomTom</span></p> : null}
       <RoadLine c={a.c} />
+      <AlertsLine c={a.c} />
       <QueueLine c={a.c} />
       {jb ? <div className="road"><p className={jb[1] != null && jb[0] < jb[1] * 0.6 ? 'worse' : ''}>{t.jbSpeed(Math.round(jb[0]))}</p></div> : null}
       {a.c === 'causeway' ? <CausewayBuses /> : null}
       <TaxiLine c={a.c} />
       <p className="muted small">{a.live.length ? t.driveLive(a.live.map((k) => t.liveSig[k]).join(', ')) : t.driveTypical} {mode === 'moto' ? t.motoNote : ''}</p>
+      <NavLinks c={a.c} />
       <p className="muted small">{t.driveNote}</p>
+      <p><a className="link-btn" href="#/plan/cross">{t.crossLink}</a></p>
     </>
   );
 }
@@ -430,6 +477,7 @@ function BusDetails({ c }: { c: Crossing }) {
       <p className="sub">{head.routes.join(' + ')} · {n(network?.areas.find((x) => x.id === head.from)?.name)} → {n(network?.areas.find((x) => x.id === head.to)?.name)}</p>
       <Strip option={head} live={live} />
       <StripLegend />
+      <p><a className="link-btn" href="#/plan/cross">{t.crossLink}</a></p>
       <div className="ciqs">
         {ciqs.map(({ z, i }, k) => {
           const zl = snapshot?.zones[z];
@@ -549,16 +597,37 @@ function LiveStrip({ first }: { first: Crossing }) {
   );
 }
 
+/** One quiet line: the other direction right now (car or motorbike, LTA data), with a tap to switch to it. */
+function OtherWay() {
+  const { t, direction, setDirection, mode } = useApp();
+  const other: Direction = direction === 'sg_to_jb' ? 'jb_to_sg' : 'sg_to_jb';
+  const m: Mode = mode === 'moto' ? 'moto' : 'car';
+  const cw = useDriveEstimate('causeway', m, other), sl = useDriveEstimate('second_link', m, other);
+  if (!cw.ready || !sl.ready || (mode !== 'car' && mode !== 'moto')) return null;
+  const min = (e: typeof cw) => Math.max(1, Math.round(e.road + e.checkpoints));
+  return (
+    <p className="other-way small">
+      <button type="button" className="link-btn" onClick={() => setDirection(other)}>{t[other]}</button>
+      {' '}{t.causeway} {min(cw)} · {t.second_link} {min(sl)} {t.min}
+    </p>
+  );
+}
+
 export default function Home({ sharing = false, onShare = () => {} }: { sharing?: boolean; onShare?: () => void }) {
-  const { snapshot, t, favs, network, routes, n, dataDown, mode, setMode } = useApp();
+  const { snapshot, t, favs, network, routes, n, dataDown, mode, setMode, direction } = useApp();
   const answers: Answers = {
     causeway: { car: useAnswer('causeway', 'car'), moto: useAnswer('causeway', 'moto'), bus: useAnswer('causeway', 'bus'), walk: useAnswer('causeway', 'walk') },
     second_link: { car: useAnswer('second_link', 'car'), moto: useAnswer('second_link', 'moto'), bus: useAnswer('second_link', 'bus'), walk: useAnswer('second_link', 'walk') },
   };
   const [pick, setPick] = useState<Crossing | null>(null);
-  const loading = (!network || !snapshot) && !dataDown;
   const auto: Crossing = (answers.second_link[mode].m ?? 1e9) < (answers.causeway[mode].m ?? 1e9) ? 'second_link' : 'causeway';
   const selC = pick ?? auto;
+  // TomTom only for the card being looked at, and only for car or motorbike: one call per visit, not one per card
+  const loading = (!network || !snapshot) && !dataDown;
+  // wait for the data: until then the auto-picked card is a placeholder and the call would be wasted
+  const tt = useTomTom(selC, direction, !loading && (mode === 'car' || mode === 'moto'));
+  const selA = useAnswer(selC, mode, tt);
+  const shown: Answers = { ...answers, [selC]: { ...answers[selC], [mode]: selA } };
   const favOptions = favs.filter((f) => f.kind === 'option').map((f) => network?.options.find((o) => o.id === f.id)).filter(Boolean) as JourneyOption[];
   const favRoutes = favs.filter((f) => f.kind === 'route').map((f) => routes?.routes.find((r) => r.id === f.id)).filter(Boolean);
   return (
@@ -567,8 +636,9 @@ export default function Home({ sharing = false, onShare = () => {} }: { sharing?
       {dataDown ? <p className="banner" role="status">{t.dataDown}</p> : null}
       {loading ? <><Skeleton /><Skeleton /></> : (
         <>
-          <Board answers={answers} sel={{ c: selC, m: mode }} onPick={(c, m) => { setPick(c); setMode(m); }} />
-          <Selected a={answers[selC][mode]} mode={mode} />
+          <Board answers={shown} sel={{ c: selC, m: mode }} onPick={(c, m) => { setPick(c); setMode(m); }} />
+          <OtherWay />
+          <Selected a={selA} mode={mode} />
           <BestTime crossing={selC} compact />
         </>
       )}

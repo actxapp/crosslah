@@ -43,3 +43,12 @@ export function dayHoliday(now: number, offset: number, direction: Direction): (
   const start = Date.parse(`${sgDay(now + offset * DAY)}T00:00:00+08:00`);
   return (hr) => holidayFactor(start + hr * 3600_000, direction);
 }
+
+/** The next public-holiday break of 3 days or more (weekend included) that has not ended, starting within 6 weeks. */
+export function nextLongWeekend(now: number): { from: string; to: string; days: number } | null {
+  const today = sgDay(now), limit = shift(today, 42);
+  const next = BLOCKS.map(([a, b]) => ({ from: a, to: b, days: Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY) + 1 }))
+    .filter((x) => x.days >= 3 && x.to >= today && x.from <= limit)
+    .sort((x, y) => x.from.localeCompare(y.from));
+  return next[0] ?? null;
+}

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Crossing, Direction } from './types';
 import { turnstileToken } from '../tracker/sharing';
+import { inFlight } from './once';
 
 export type TomTom = { minutes: number; delay: number; at: string };
 
@@ -27,15 +28,33 @@ async function call(trip: string, signal: AbortSignal, renew = false): Promise<T
   return j && typeof j.minutes === 'number' ? j : null;
 }
 
-/** One live TomTom call per visit (per crossing + direction), through our Worker. Held only while shown, never stored. */
+/** TomTom readings this old are not used in an estimate any more */
+export const TT_FRESH_MS = 10 * 60_000;
+
+/** A live TomTom reading for one crossing + direction for this visitor, through our Worker; read again every 10 minutes
+ *  while the page is shown. Never cached: only a call already in flight is shared, so two cards do not make two calls. */
 export function useTomTom(c: Crossing, d: Direction, on = true, nonce = 0): TomTom | null {
   const [v, setV] = useState<TomTom | null>(null);
+  const [tick, setTick] = useState(0);
+  const lastAt = useRef(0);
+  // a new trip starts blank; a refresh of the same trip keeps the last reading on screen until the new one lands
+  useEffect(() => { setV(null); }, [c, d, on]);
   useEffect(() => {
-    setV(null);
     if (!on) return;
-    const ctl = new AbortController();
-    call(`${c}_${d}`, ctl.signal).then((x) => { if (!ctl.signal.aborted) setV(x); }, () => {});
-    return () => ctl.abort();
-  }, [c, d, on, nonce]);
+    // checked each minute, so a tab coming back after a while refreshes soon, and a new trip restarts the 10 minutes
+    const due = () => { if (document.visibilityState === 'visible' && Date.now() - lastAt.current >= TT_FRESH_MS - 60_000) setTick((x) => x + 1); };
+    const id = setInterval(due, 60_000);
+    document.addEventListener('visibilitychange', due);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', due); };
+  }, [on]);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    const key = `${c}_${d}`;
+    lastAt.current = Date.now();
+    const p = inFlight(`tomtom/${key}`, () => call(key, new AbortController().signal)).catch(() => null);
+    p.then((x) => { if (live) setV(x); });
+    return () => { live = false; };
+  }, [c, d, on, nonce, tick]);
   return v;
 }

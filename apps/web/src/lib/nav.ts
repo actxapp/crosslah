@@ -2,7 +2,7 @@
 import type { Screen } from '../views/Feedback';
 
 /** Pages reached from Settings: they keep the Settings tab lit and show a back link. */
-export const SETTINGS_SUB = ['#/feedback', '#/how', '#/privacy', '#/terms', '#/credits'];
+export const SETTINGS_SUB = ['#/feedback', '#/how', '#/alerts', '#/privacy', '#/terms', '#/credits'];
 
 /** Which tab a hash belongs to (0-4), or 5 for a page below a tab; page transitions slide by this order. */
 export function tabIndex(h: string): number {

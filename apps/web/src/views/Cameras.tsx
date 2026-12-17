@@ -153,7 +153,10 @@ export default function Cameras() {
       {open ? <CamViewer id={open} onClose={() => setOpen(null)} /> : null}
       <section className="note">
         <h2 className="section-h">{t.myCams}</h2>
-        <p><a href="https://www.jalanow.com/" target="_blank" rel="noopener noreferrer">jalanow.com ↗</a></p>
+        <p className="cam-out">
+          <a href="https://itrafik.mbjb.gov.my/itrafik/list_cctv" target="_blank" rel="noopener noreferrer">MBJB i-Trafik ↗</a>
+          <a href="https://www.jalanow.com/" target="_blank" rel="noopener noreferrer">jalanow.com ↗</a>
+        </p>
         <p className="muted small">{t.myCamsNote}</p>
       </section>
     </div>

@@ -108,6 +108,10 @@ export interface AdvisoriesDoc {
   taxis?: { at: string; causeway: number; second_link: number };
   /** road-speed batches: "crossing|ROAD NAME" -> [km of road into the checkpoint, km under 20 km/h] */
   queue?: Record<string, { at: string; roads: Record<string, [number, number]> }>;
+  /** LTA incidents near the checkpoints over the last day (lib/alerts.ts) */
+  alerts?: import('./alerts').Alert[];
+  /** when LTA last answered for the alerts list */
+  alerts_at?: string;
   /** NEA rainfall: heaviest 5-minute total (mm) at the stations near each SG checkpoint */
   rain?: { at: string; causeway: number | null; second_link: number | null };
   /** forecasts: NEA 2-hour for Woodlands / Tuas (English), MET Malaysia for Johor Bahru (Malay) */
@@ -125,7 +129,11 @@ export interface CamerasDoc {
   /** camera id -> [permanent image link, captured_at] for the last hour, oldest first */
   history?: Record<string, [string, string][]>;
 }
-export interface FxDoc { generated_at: string; date: string; myr_per_sgd: number; source: string }
+export interface FxDoc {
+  generated_at: string; date: string; myr_per_sgd: number; source: string;
+  /** Malaysian pump prices for the week from `date`, RM per litre (Ministry of Finance via data.gov.my) */
+  fuel?: { date: string; ron95: number; ron97: number; diesel: number } | null;
+}
 export type Mode = 'bus' | 'car' | 'moto' | 'walk';
 export interface HistoryDoc {
   journey: string;

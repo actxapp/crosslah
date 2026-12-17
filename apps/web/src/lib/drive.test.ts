@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crowdFactor, estimateDrive, incidentDirection, incidentMinutes, queueKm, type DriveInputs } from './drive';
+import { checkpointJams, crowdFactor, estimateDrive, incidentDirection, incidentMinutes, queueKm, type DriveInputs } from './drive';
 
 const base: DriveInputs = {
   crossing: 'causeway', direction: 'sg_to_jb', mode: 'car',
@@ -42,17 +42,25 @@ describe('estimateDrive', () => {
     expect(e.road).toBeCloseTo(12 * 2, 5);
   });
 
-  it('slow Causeway bridge buses raise the checkpoint part, clamped at 2.5×', () => {
+  it('slow Causeway bridge buses raise the bridge and the far checkpoint (its queue backs onto the bridge), clamped at 2.5×', () => {
     const calm = estimateDrive(base);
     const slow = estimateDrive({ ...base, bridge: [100, 5] });
-    expect(slow.checkpoints).toBeCloseTo(calm.checkpoints * 2.5, 5);
+    expect(slow.stages.jb).toBeCloseTo(calm.stages.jb * 2.5, 5);
+    expect(slow.stages.sg).toBeCloseTo(calm.stages.sg, 5);
     expect(slow.live).toContain('bridge');
   });
 
-  it('slow JB-side bus speeds raise the Causeway JB→SG road part', () => {
+  it('slow JB-side bus speeds are the queue into the JB checkpoint (JB→SG), not the road', () => {
+    const calm = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null });
     const e = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null, jbKmh: [10, 25] });
-    expect(e.road).toBeCloseTo(10 * 2.5, 5);
+    expect(e.road).toBeCloseTo(10, 5);
+    expect(e.stages.jb).toBeCloseTo(calm.stages.jb + 10 * 1.5, 5);
+    expect(e.slowest).toBe('jb');
     expect(e.live).toContain('jb');
+  });
+  it('JB-side buses faster than usual shorten the road a little, never the checkpoint', () => {
+    const e = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null, jbKmh: [40, 25] });
+    expect(e.road).toBeCloseTo(8, 5);
   });
 });
 
@@ -180,5 +188,106 @@ describe('night-time realism (17 Dec 2026, 1 am, empty roads read "Busy")', () =
   it('treats the checkpoint service road and a little slow road (traffic lights) as normal', () => {
     expect(queueKm({ 'WOODLANDS CHECKPOINT SERVICE ROAD': [0.85, 0.66], 'WOODLANDS CENTRE ROAD': [2.31, 0.34], 'BUKIT TIMAH EXPRESSWAY': [2.95, 0.14] })).toBe(0);
     expect(queueKm({ 'JALAN AHMAD IBRAHIM': [2.8, 0.87], 'TUAS WEST DRIVE': [2.02, 0.31] })).toBeCloseTo(0.58, 2);
+  });
+});
+
+describe('bottleneck: which checkpoint is jammed (Woodlands, 18 Dec 2026, 1 am: SG side jammed, bridge clear)', () => {
+  const now = Date.parse('2026-12-17T17:00:00Z');
+  const atCheckpoint = { type: 'Heavy Traffic', message: "(18/12)00:28 Heavy Traffic on BKE (towards W'lands) at Woodlands Checkpoint Exit." };
+  it('reads LTA heavy traffic at the checkpoint as an SG checkpoint jam, for SG→JB only', () => {
+    expect(checkpointJams([atCheckpoint], [], 'causeway', 'sg_to_jb', now)).toEqual({ sg: 2, jb: 0 });
+    expect(checkpointJams([atCheckpoint], [], 'causeway', 'jb_to_sg', now)).toEqual({ sg: 0, jb: 0 });
+    expect(checkpointJams([atCheckpoint], [], 'second_link', 'sg_to_jb', now)).toEqual({ sg: 0, jb: 0 });
+  });
+  it('heavy traffic on the bridge towards Johor is the JB checkpoint backing up; towards Woodlands is the SG one', () => {
+    const toJohor = { type: 'Heavy Traffic', message: 'Heavy Traffic on Woodlands Causeway (towards Johor).' };
+    const toSg = { type: 'Heavy Traffic', message: 'Heavy Traffic on Woodlands Causeway (towards Woodlands Checkpoint).' };
+    expect(checkpointJams([toJohor], [], 'causeway', 'sg_to_jb', now)).toEqual({ sg: 0, jb: 2 });
+    expect(checkpointJams([toSg], [], 'causeway', 'jb_to_sg', now)).toEqual({ sg: 2, jb: 0 });
+  });
+  it('an LTA notice about heavy traffic entering the checkpoint is a lighter SG jam while under 4 hours old', () => {
+    const n = { text: '17/12/2026 16:25-Bus services 170 and 170X have been diverted ... due to heavy traffic entering Woodlands Checkpoint.', at: '2026-12-17T15:00:00Z' };
+    expect(checkpointJams([], [n], 'causeway', 'sg_to_jb', now)).toEqual({ sg: 1, jb: 0 });
+    expect(checkpointJams([], [{ ...n, at: '2026-12-17T08:26:14Z' }], 'causeway', 'sg_to_jb', now)).toEqual({ sg: 0, jb: 0 });
+  });
+  it('a jammed SG checkpoint makes the trip read jammed, with the SG checkpoint as the slowest part', () => {
+    const e = estimateDrive({ ...base, F: 1.25, incidents: [atCheckpoint], jams: { sg: 2, jb: 0 }, bridge: [1, null] });
+    expect(e.level).toBe(3);
+    expect(e.lo).toBeGreaterThanOrEqual(45);
+    expect(e.slowest).toBe('sg');
+    expect(e.live).toContain('jam');
+    expect(e.reasons[0].k).toBe('jam');
+  });
+  it('a checkpoint jam is not also counted as a road incident', () => {
+    const e = estimateDrive({ ...base, incidents: [atCheckpoint], jams: { sg: 2, jb: 0 } });
+    expect(e.road).toBeCloseTo(10, 5);
+    expect(e.live).not.toContain('incident');
+  });
+  it('slow bridge buses name the far (JB) checkpoint as the slowest part', () => {
+    const e = estimateDrive({ ...base, bridge: [15, 3] });
+    expect(e.slowest).toBe('jb');
+  });
+  it('bridge buses without a usual figure are left out (they are not the same measure as a quiet crossing)', () => {
+    const e = estimateDrive({ ...base, bridge: [1, null] });
+    expect(e.live).not.toContain('bridge');
+    expect(e.stages.jb).toBeCloseTo(estimateDrive(base).stages.jb, 5);
+  });
+  it('"towards Tuas Checkpoint" alone is a slow road, not a checkpoint jam', () => {
+    const inc = [{ type: 'Heavy Traffic', message: 'Heavy Traffic on AYE (towards Tuas Checkpoint) after Jalan Ahmad Ibrahim Exit.' }];
+    expect(checkpointJams(inc, [], 'second_link', 'sg_to_jb', now)).toEqual({ sg: 0, jb: 0 });
+    const e = estimateDrive({ ...base, crossing: 'second_link', roadNow: 27, incidents: inc, jams: { sg: 0, jb: 0 } });
+    expect(e.live).toContain('incident');
+  });
+  it('heavy traffic that is not a jam for this trip still adds road minutes', () => {
+    const noDir = [{ type: 'Heavy Traffic', message: 'Heavy Traffic on Woodlands Causeway.' }];
+    const e = estimateDrive({ ...base, incidents: noDir, jams: checkpointJams(noDir, [], 'causeway', 'sg_to_jb', now) });
+    expect(e.road).toBeCloseTo(10 + 3, 5);
+  });
+  it('a motorbike still takes at least the jam time at a jammed checkpoint', () => {
+    const e = estimateDrive({ ...base, mode: 'moto', jams: { sg: 2, jb: 0 } });
+    expect(e.stages.sg).toBeGreaterThanOrEqual(45);
+  });
+  it('on a quiet night nothing is the slowest part', () => {
+    expect(estimateDrive(base).slowest).toBeNull();
+  });
+});
+
+describe('TomTom delay for this visitor', () => {
+  it('raises the road to at least the quiet road plus the delay', () => {
+    const e = estimateDrive({ ...base, ttDelay: 15 });
+    expect(e.road).toBeCloseTo(10 + 15, 5);
+    expect(e.live).toContain('tomtom');
+    expect(e.reasons.find((r) => r.k === 'tomtom')?.add).toBeCloseTo(15, 5);
+  });
+  it('does not count the same checkpoint queue twice when LTA reports the jam', () => {
+    const jam = estimateDrive({ ...base, jams: { sg: 2, jb: 0 } });
+    const both = estimateDrive({ ...base, jams: { sg: 2, jb: 0 }, ttDelay: 35 });
+    expect(both.road + both.checkpoints).toBeLessThanOrEqual(jam.road + jam.checkpoints + 2);
+  });
+  it('adds nothing when LTA already shows a slower road', () => {
+    const e = estimateDrive({ ...base, roadNow: 27, ttDelay: 3 });
+    expect(e.road).toBeCloseTo(30, 5);
+    expect(e.live).not.toContain('tomtom');
+  });
+  it('a 1-minute delay on a quiet motorbike trip adds about 1 minute, not the car-to-bike gap', () => {
+    const quiet = estimateDrive({ ...base, mode: 'moto' });
+    const e = estimateDrive({ ...base, mode: 'moto', ttDelay: 1 });
+    expect(e.road + e.checkpoints - (quiet.road + quiet.checkpoints)).toBeCloseTo(1, 5);
+  });
+  it('adds no more than the delay when LTA shows the road faster than usual', () => {
+    const fast = estimateDrive({ ...base, roadNow: 7.2 });
+    const e = estimateDrive({ ...base, roadNow: 7.2, ttDelay: 1 });
+    expect(e.road - fast.road).toBeLessThanOrEqual(1 + 1e-9);
+  });
+});
+
+describe('jam reason', () => {
+  it('counts the whole jam, not jam minus the incident minutes it replaces', () => {
+    const inc = [{ type: 'Heavy Traffic', message: '(18/12)01:00 Heavy Traffic on BKE (towards Woodlands Checkpoint) at Woodlands Checkpoint.' }];
+    const jams = checkpointJams(inc as never, [], 'causeway', 'sg_to_jb', Date.now());
+    const e = estimateDrive({ ...base, incidents: inc as never, jams });
+    const none = estimateDrive({ ...base, incidents: inc as never, jams: { sg: 0, jb: 0 } });
+    const r = e.reasons.find((x) => x.k === 'jam');
+    expect(r?.add).toBeCloseTo(e.road + e.checkpoints - (none.road + none.checkpoints), 5);
   });
 });

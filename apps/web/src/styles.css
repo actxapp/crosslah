@@ -906,3 +906,45 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 @media (prefers-reduced-motion: reduce) {
   .fb-done svg circle, .fb-done svg path, .comm-thanks svg path { stroke-dashoffset: 0; }
 }
+
+/* ================= v1.0.8: the bottleneck on the stage line ================= */
+.stage-bar .seg.slow { background: var(--stage-slow); }
+.stage-nums div.slow { border-color: var(--stage-slow); }
+.stage .slowest { margin: 10px 0 0; font-size: 0.85rem; font-weight: 700; color: var(--stage-slow); }
+
+/* Settings: location sharing sits with the other groups as a plain row, with a smaller switch */
+.set-row-label { font-size: 1rem; font-weight: 600; }
+.set-state { font-weight: 400; font-size: 0.85rem; }
+.switch { width: 44px; height: 26px; border-radius: 13px; }
+.switch::after { content: ''; position: absolute; inset: -9px -4px; } /* keeps a 44 px tap target */
+.switch i { width: 20px; height: 20px; }
+.switch[aria-checked='true'] i { transform: translateX(18px); }
+.switch:active:not(:disabled) i { width: 24px; }
+.switch[aria-checked='true']:active:not(:disabled) i { transform: translateX(14px); }
+.switch.busy i { transform: translateX(9px); }
+
+/* road alerts page (views/Alerts.tsx) */
+.alerts .pills { margin: 4px 0 4px; }
+.alert-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.alert-row { padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--busy); font-size: 0.9rem; }
+.alert-row .nk { font-weight: 700; }
+.alert-row time { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.alert-row p { margin: 4px 0 0; line-height: 1.4; }
+.alert-row.cat-accident, .alert-row.cat-heavy { border-left-color: var(--jam, #d64545); }
+.alert-row.cat-works, .alert-row.cat-other { border-left-color: var(--line); }
+.alert-row.closed { opacity: 0.7; border-left-color: var(--line); }
+
+/* before you cross (views/Cross.tsx) */
+.cross .pills { margin: 4px 0 12px; }
+.cross-group { margin-bottom: 12px; }
+.cross-group h3 { margin: 0 0 8px; font-size: 1rem; }
+.cross-group ul { margin: 0; padding-left: 1.1em; display: grid; gap: 8px; line-height: 1.45; }
+.cross-group li.note { list-style: none; margin-left: -1.1em; color: var(--ink-2); font-size: 0.9rem; }
+.cross-group .src { font-size: 0.8rem; white-space: nowrap; }
+.fx .fuel { margin: 8px 0 0; line-height: 1.5; }
+.fx .fuel span { white-space: nowrap; }
+.other-way { margin: 6px 4px 0; color: var(--ink-2); }
+.other-way .link-btn { font-weight: 600; }
+.nav-links a { font-weight: 600; }
+.best .peak-line { margin: 8px 0 0; font-weight: 600; color: var(--ink-2); }
+.cam-out { display: flex; gap: 16px; flex-wrap: wrap; }

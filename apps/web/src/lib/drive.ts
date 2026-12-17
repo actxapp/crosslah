@@ -26,6 +26,10 @@ export type DriveInputs = {
   crowd?: number | null;
   /** share of the usual checkpoint queue now that is on the Singapore side (0–1); default half */
   sgShare?: number | null;
+  /** checkpoint jams LTA reports for this trip, 0 none, 1 likely, 2 reported (see checkpointJams) */
+  jams?: { sg: 0 | 1 | 2; jb: 0 | 1 | 2 } | null;
+  /** TomTom's traffic delay for this visitor's trip, minutes (fetched per visitor, never stored) */
+  ttDelay?: number | null;
 };
 /** checkpoint part split by place: Singapore checkpoint, the bridge between them, Johor checkpoint (minutes) */
 export type Stages = { sg: number; bridge: number; jb: number };
@@ -35,6 +39,8 @@ export type DriveEstimate = {
   lo: number; hi: number; road: number; checkpoints: number; level: 1 | 2 | 3; live: string[]; stages: Stages; reasons: Reason[];
   /** total ÷ the same trip at the quietest hour with no live slow-downs; level comes from it */
   ratio: number;
+  /** the part running furthest over its quiet time (5 min or more), else null */
+  slowest: 'road' | keyof Stages | null;
 };
 
 // a slow stretch (< 20 km/h) costs ~6 min/km over driving it at normal speed
@@ -89,15 +95,58 @@ export function incidentDirection(message: string): Direction | null {
 }
 
 /** Minutes LTA incidents add for a trip in `direction` (no direction given: half), capped. */
-export function incidentMinutes(incidents: { type: string; message: string }[] | null | undefined, direction: Direction): number {
+export function incidentMinutes(incidents: { type: string; message: string }[] | null | undefined, direction: Direction, jamsAt: Crossing | null = null): number {
   let add = 0;
   for (const inc of incidents ?? []) {
-    if (!APPROACH.test(roadPart(inc.message))) continue;
+    // a checkpoint jam is counted at the checkpoint (checkpointJams), not on the road
+    if ((jamsAt && jamOf(inc, jamsAt, direction)) || !APPROACH.test(roadPart(inc.message))) continue;
     const d = incidentDirection(inc.message);
     if (d && d !== direction) continue;
     add += (INCIDENT_MIN[inc.type] ?? 3) * (d ? 1 : 0.5);
   }
   return Math.min(INCIDENT_CAP, add);
+}
+
+// ---------- which checkpoint is the bottleneck ----------
+/** Minutes a jammed checkpoint takes at least: [none, likely (an LTA notice), reported (an LTA incident)].
+ *  Calibration guesses from the LTA camera at Woodlands Checkpoint on 18 Dec 2026, 1 am (queue back onto BKE). */
+const JAM_FLOOR: Record<Crossing, [number, number, number]> = { causeway: [0, 25, 45], second_link: [0, 15, 30] };
+const ON_BRIDGE = /\b(Woodlands Causeway|Causeway|Second Link)\b/i;
+const CHECKPOINT: Record<Crossing, RegExp> = { causeway: /\b(Woodlands|W'lands?) Checkpoint\b/i, second_link: /\bTuas Checkpoint\b/i };
+const BRIDGE_NAME: Record<Crossing, RegExp> = { causeway: /causeway/i, second_link: /second link/i };
+
+/** Where LTA's message says the incident is: without its "(towards …)" destination. */
+const placePart = (message: string) => message.replace(/\(towards[^)]*\)/gi, '');
+
+/** Which checkpoint a "Heavy Traffic" incident shows jammed for this trip, else null (then it is a slow road).
+ *  On the bridge: the checkpoint at its far end is backing up. At the SG checkpoint on the way in: the SG side. */
+function jamOf(inc: { type: string; message: string }, c: Crossing, direction: Direction): 'sg' | 'jb' | null {
+  if (inc.type !== 'Heavy Traffic' || incidentDirection(inc.message) !== direction) return null;
+  const road = roadPart(inc.message);
+  if (ON_BRIDGE.test(road)) return BRIDGE_NAME[c].test(road) ? (direction === 'sg_to_jb' ? 'jb' : 'sg') : null;
+  return direction === 'sg_to_jb' && CHECKPOINT[c].test(placePart(inc.message)) ? 'sg' : null;
+}
+
+/** How jammed each checkpoint is for this trip, from LTA. Heavy traffic on the way into the SG checkpoint: the SG side.
+ *  Heavy traffic on the bridge: the checkpoint at its far end is backing up. A notice of heavy traffic entering the
+ *  checkpoint (under 4 hours old): likely. LTA only covers Singapore roads, so a JB jam shows only via the bridge. */
+export function checkpointJams(
+  incidents: { type: string; message: string }[] | null | undefined,
+  notices: { text: string; at: string }[] | null | undefined,
+  c: Crossing, direction: Direction, now: number,
+): { sg: 0 | 1 | 2; jb: 0 | 1 | 2 } {
+  const out = { sg: 0 as 0 | 1 | 2, jb: 0 as 0 | 1 | 2 };
+  for (const inc of incidents ?? []) {
+    const side = jamOf(inc, c, direction);
+    if (side) out[side] = 2;
+  }
+  if (direction === 'sg_to_jb' && !out.sg) {
+    for (const n of notices ?? []) {
+      const age = now - Date.parse(n.at);
+      if (age >= 0 && age < 4 * 3600_000 && /heavy traffic/i.test(n.text) && /entering/i.test(n.text) && CHECKPOINT[c].test(n.text)) out.sg = 1;
+    }
+  }
+  return out;
 }
 
 /** Road factor for the heaviest 5-minute rainfall near the checkpoint. */
@@ -109,41 +158,64 @@ const ok = (x: number | null | undefined): x is number => x != null && Number.is
 function parts(i: DriveInputs, live: string[]) {
   const F = ok(i.F) ? i.F : 1;
   let road: number;
+  let jbQueue = 0;
   if (i.direction === 'sg_to_jb') {
     if (ok(i.roadNow)) live.push('road');
     road = ok(i.roadNow) ? A0[i.crossing] * clamp(i.roadNow / FREE[i.crossing], 0.8, 4) : A0[i.crossing] * Math.sqrt(F);
     if (ok(i.slowKmLocal)) { road += SLOW_MIN_PER_KM * i.slowKmLocal; live.push('queue'); }
   } else if (i.crossing === 'causeway' && i.jbKmh && ok(i.jbKmh[0])) {
-    road = A0.causeway * clamp((i.jbKmh[1] ?? 25) / i.jbKmh[0], 0.8, 4);
+    // BAS.MY buses heading into JB CIQ: slower than usual means a queue into the JB checkpoint (added there below)
+    const r = clamp((i.jbKmh[1] ?? 25) / i.jbKmh[0], 0.8, 4);
+    road = A0.causeway * Math.min(r, 1);
+    jbQueue = A0.causeway * (r - 1 > 0 ? r - 1 : 0);
     live.push('jb');
   } else {
     road = A0[i.crossing] * Math.sqrt(F);
   }
-  let L = 1;
-  if (i.crossing === 'causeway' && i.bridge && ok(i.bridge[0]) && ok(i.bridge[1])) {
-    L = clamp((i.bridge[0] / i.bridge[1]) ** 0.6, 0.7, 2.5);
-    live.push('bridge');
-  }
-  const add = incidentMinutes(i.incidents, i.direction);
+  const add = incidentMinutes(i.incidents, i.direction, i.jams ? i.crossing : null);
   if (add > 0) { road += add; live.push('incident'); }
   if (ok(i.rainMm) && rainFactor(i.rainMm) > 1) { road *= rainFactor(i.rainMm); live.push('rain'); }
   const H = ok(i.holiday) ? i.holiday : 1;
   if (H > 1) { road *= Math.sqrt(H); live.push('holiday'); }
   let Q = 1;
   if (ok(i.crowd)) { Q = clamp(i.crowd, 0.6, 2.5); live.push('crowd'); }
-  let checkpoints = C0[i.crossing][i.direction] * F ** 1.3 * L * H * Q;
-  let bridge = B0[i.crossing] * L * H;
-  if (i.mode === 'moto') { road *= 0.8; checkpoints *= 0.6; bridge *= 0.8; }
-  bridge = Math.min(bridge, checkpoints * 0.6);
+  const cp = C0[i.crossing][i.direction] * F ** 1.3 * H * Q;
+  let bridge = Math.min(B0[i.crossing] * H, cp * 0.6);
   const share = i.sgShare != null && Number.isFinite(i.sgShare) ? clamp(i.sgShare, 0, 1) : 0.5;
-  const rest = checkpoints - bridge;
-  return { road, checkpoints, stages: { sg: rest * share, bridge, jb: rest * (1 - share) } };
+  let sg = (cp - bridge) * share, jb = (cp - bridge) * (1 - share) + jbQueue;
+  // slow buses on the bridge: the far checkpoint's queue is backing onto it
+  if (i.crossing === 'causeway' && i.bridge && ok(i.bridge[0]) && ok(i.bridge[1])) {
+    const L = clamp((i.bridge[0] / i.bridge[1]) ** 0.6, 0.7, 2.5);
+    bridge *= L;
+    if (i.direction === 'sg_to_jb') jb *= L; else sg *= L;
+    live.push('bridge');
+  }
+  if (i.mode === 'moto') { road *= 0.8; sg *= 0.6; jb *= 0.6; bridge *= 0.8; }
+  // a checkpoint LTA reports as jammed takes at least its jam time (motorbikes queue there too)
+  const jams = i.jams;
+  if (jams && (jams.sg || jams.jb)) {
+    sg = Math.max(sg, JAM_FLOOR[i.crossing][jams.sg]);
+    jb = Math.max(jb, JAM_FLOOR[i.crossing][jams.jb]);
+    live.push('jam');
+  }
+  // TomTom's trip runs through both checkpoints, so its delay covers any checkpoint slow-down we already count:
+  // the road takes at least quiet + that delay, less what the checkpoints already run over their quiet time
+  if (ok(i.ttDelay)) {
+    // quiet road and checkpoints for this vehicle, so a bike's shorter quiet times are not read as delay
+    const moto = i.mode === 'moto';
+    const c0 = C0[i.crossing][i.direction], b0 = Math.min(B0[i.crossing], c0 * 0.6);
+    const quietCp = moto ? (c0 - b0) * 0.6 + b0 * 0.8 : c0;
+    const over = Math.max(0, sg + bridge + jb - quietCp);
+    const floor = Math.min(road, A0[i.crossing] * (moto ? 0.8 : 1)) + i.ttDelay - over;
+    if (floor > road) { road = floor; live.push('tomtom'); }
+  }
+  return { road, checkpoints: sg + bridge + jb, stages: { sg, bridge, jb } };
 }
 
 // what each live condition adds: the estimate with it, minus the estimate without it
 const WITHOUT: Record<string, Partial<DriveInputs>> = {
   incident: { incidents: null }, rain: { rainMm: null }, holiday: { holiday: null }, crowd: { crowd: null },
-  bridge: { bridge: null }, queue: { slowKmLocal: null }, jb: { jbKmh: null },
+  bridge: { bridge: null }, queue: { slowKmLocal: null }, jb: { jbKmh: null }, jam: { jams: { sg: 0, jb: 0 } }, tomtom: { ttDelay: null },
 };
 
 export function estimateDrive(i: DriveInputs): DriveEstimate {
@@ -164,7 +236,11 @@ export function estimateDrive(i: DriveInputs): DriveEstimate {
     if (Math.abs(add) >= 1) reasons.push({ k, add });
   }
   reasons.sort((a, b) => Math.abs(b.add) - Math.abs(a.add));
-  return { lo, hi, road, checkpoints, level: ratio < 1.6 ? 1 : ratio < 2.6 ? 2 : 3, live, stages, reasons, ratio };
+  const over: [DriveEstimate['slowest'], number][] = [
+    ['road', road - quiet.road], ['sg', stages.sg - quiet.stages.sg], ['bridge', stages.bridge - quiet.stages.bridge], ['jb', stages.jb - quiet.stages.jb],
+  ];
+  const top = over.reduce((a, b) => (b[1] > a[1] ? b : a));
+  return { lo, hi, road, checkpoints, level: ratio < 1.6 ? 1 : ratio < 2.6 ? 2 : 3, live, stages, reasons, ratio, slowest: top[1] >= 5 ? top[0] : null };
 }
 
 type ZoneNow = [number | null, number | null, number | null, number | null, number];

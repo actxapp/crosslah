@@ -8,6 +8,8 @@
 
 import { LIVE_PARTS, liveBundle } from './live';
 import { handleFeedback, handleHello } from './usage';
+import { mergeAlerts, type Alert, type Incident } from './alerts';
+import { fuelRow } from './fuel';
 import { readVehicles } from './gtfsrt';
 import { bridgeMinutes, type BridgeRow } from './bridge';
 import { handleTomTom, sameOrigin, signPass, verifyPass } from './tomtom';
@@ -161,9 +163,12 @@ async function publishFx(env: Env) {
   if (!res.ok) throw new Error(`fx ${res.status}`);
   const [row] = (await res.json()) as { date: string; sgd: number | null }[];
   if (!row?.sgd || !(row.sgd > 1 && row.sgd < 10)) throw new Error('fx: no SGD rate');
+  // weekly pump prices; optional: the rate is published without them if data.gov.my does not answer
+  const fuel = await fetch('https://api.data.gov.my/data-catalogue/?id=fuelprice&sort=-date&limit=1&filter=level@series_type&include=date,ron95,ron97,diesel,series_type')
+    .then((r) => (r.ok ? r.json() : null)).then(fuelRow).catch(() => null);
   await publish(env, 'fx.json', JSON.stringify({
-    generated_at: new Date().toISOString(), date: row.date, myr_per_sgd: row.sgd,
-    source: 'Bank Negara Malaysia exchange rates (12:00 middle rate) via data.gov.my, CC BY 4.0',
+    generated_at: new Date().toISOString(), date: row.date, myr_per_sgd: row.sgd, fuel,
+    source: 'Bank Negara Malaysia exchange rates (12:00 middle rate); Ministry of Finance weekly fuel prices; both via data.gov.my, CC BY 4.0',
   }), 3600);
 }
 
@@ -187,13 +192,21 @@ function km(lat1: number, lng1: number, lat2: number, lng2: number) {
   return Math.hypot(x, y) * 6371;
 }
 
+type LtaIncident = { Type: string; Latitude: number; Longitude: number; Message: string };
+/** Incidents within 4 km of a checkpoint. Only the type and LTA's own message are kept, never the coordinates. */
+function nearIncidents(incs: LtaIncident[]): Incident[] {
+  return incs.flatMap((i) => {
+    const near = CHECKPOINTS.find(([, la, ln]) => km(i.Latitude, i.Longitude, la, ln) <= 4);
+    return near ? [{ crossing: near[0], type: i.Type, message: i.Message }] : [];
+  });
+}
+
 async function pollRoads(env: Env) {
   if (!env.LTA_DATAMALL_KEY) return;
   type Seg = { Name: string; FarEndPoint: string; EstTime: number };
-  type Inc = { Type: string; Latitude: number; Longitude: number; Message: string };
   const [segs, incs] = await Promise.all([
     ltaAll<Seg>(env, 'EstTravelTimes'),
-    ltaAll<Inc>(env, 'TrafficIncidents').catch(() => [] as Inc[]),
+    ltaAll<LtaIncident>(env, 'TrafficIncidents').catch(() => [] as LtaIncident[]),
   ]);
   // Sum the expressway segments heading to each checkpoint: BKE towards Woodlands, AYE towards Tuas.
   const sum = (name: string, far: RegExp) => {
@@ -201,11 +214,7 @@ async function pollRoads(env: Env) {
     return s.length ? s.reduce((a, x) => a + x.EstTime, 0) : undefined;
   };
   const routes = { bke_woodlands: sum('BKE', /WOODLANDS/i), aye_tuas: sum('AYE', /TUAS/i) };
-  // Only the incident type and LTA's own message are kept, never its coordinates.
-  const incidents = incs.flatMap((i) => {
-    const near = CHECKPOINTS.find(([, la, ln]) => km(i.Latitude, i.Longitude, la, ln) <= 4);
-    return near ? [{ crossing: near[0], type: i.Type, message: i.Message }] : [];
-  }).slice(0, 8);
+  const incidents = nearIncidents(incs).slice(0, 8);
   await rpc(env, 'ingest_road', { p: { routes, incidents } });
 }
 
@@ -292,6 +301,10 @@ type AdvDoc = {
   taxis?: { at: string; causeway: number; second_link: number };
   queue?: Record<string, QueueChunk>;
   rain?: Rain;
+  /** LTA incidents near the checkpoints over the last day (alerts.ts) */
+  alerts?: Alert[];
+  /** when LTA last answered TrafficIncidents; the app treats open alerts as unknown 30 min after it */
+  alerts_at?: string;
   /** forecasts: NEA 2-hour (Woodlands, Tuas) and MET Malaysia for Johor Bahru; `at` = when we fetched them */
   weather?: { sg_at?: string; sg?: SgForecast | null; jb_at?: string; jb?: JbDay[] };
 };
@@ -429,7 +442,7 @@ async function publishAdvisories(env: Env, m: number) {
   const prev = await fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/advisories.json`)
     .then((r) => (r.ok ? (r.json() as Promise<AdvDoc>) : null)).catch(() => null);
   const k = Math.floor(m / 2) % QUEUE_CHUNKS;
-  const [notices, taxis, chunk, rain, weather] = await Promise.all([
+  const [notices, taxis, chunk, rain, weather, alerts] = await Promise.all([
     // one odd LTA record must not stop the whole advisories file: keep the last notices instead
     fetchNotices(env).catch((e) => { console.error(String(e)); return prev?.notices ?? []; }),
     taxisNear(env).catch(() => prev?.taxis),
@@ -437,14 +450,18 @@ async function publishAdvisories(env: Env, m: number) {
     // NEA rainfall, keyless; one request per run. Keep the last reading if it fails (the app ignores stale ones).
     dgs(env, RAIN_URL).then((r) => (r.ok ? r.json() : null)).then((j) => rainNear(j as never) ?? prev?.rain).catch(() => prev?.rain),
     weatherNow(env, prev?.weather),
+    // if LTA does not answer, keep yesterday's list as it was rather than closing every alert
+    ltaAll<LtaIncident>(env, 'TrafficIncidents')
+      .then((incs) => ({ list: mergeAlerts(prev?.alerts ?? [], nearIncidents(incs), Date.now()), at: new Date().toISOString() }))
+      .catch((e) => { console.error(String(e)); return { list: prev?.alerts ?? [], at: prev?.alerts_at }; }),
   ]);
   const queue: Record<string, QueueChunk> = {};
   for (const [key, c] of Object.entries(prev?.queue ?? {})) if (Date.now() - Date.parse(c.at) < 45 * 60_000) queue[key] = c;
   if (chunk) queue[k] = chunk;
   const doc: AdvDoc = {
     generated_at: new Date().toISOString(),
-    source: 'LTA DataMall: Train Service Alerts, Faulty Traffic Lights, Taxi Availability, Traffic Speed Bands; PUB Flood Alerts via LTA DataMall; NEA rainfall and 2-hour forecast via data.gov.sg; MET Malaysia forecast via data.gov.my',
-    notices, taxis, queue, rain, weather,
+    source: 'LTA DataMall: Traffic Incidents, Train Service Alerts, Faulty Traffic Lights, Taxi Availability, Traffic Speed Bands; PUB Flood Alerts via LTA DataMall; NEA rainfall and 2-hour forecast via data.gov.sg; MET Malaysia forecast via data.gov.my',
+    notices, taxis, queue, rain, weather, alerts: alerts.list, alerts_at: alerts.at,
   };
   await publish(env, 'advisories.json', JSON.stringify(doc), 60);
 }
