@@ -1,10 +1,16 @@
+// Settings tab: location sharing (a real switch), appearance, help and feedback, and the about pages.
 import { useState } from 'react';
 import type { Lang } from '../lib/i18n';
 import { useApp, type ThemePref } from '../lib/store';
-import { Seg } from '../ui';
-import { LegalLinks } from './Legal';
+import { Pills, Switch } from '../ui';
 import { APP_COMMIT, APP_VERSION } from '../lib/update';
 import type { ShareStatus } from '../tracker/sharing';
+
+const CHEV = <svg className="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>;
+
+function Row({ href, children }: { href: string; children: string }) {
+  return <li><a className="set-link" href={href}>{children}{CHEV}</a></li>;
+}
 
 export default function Settings({ share, onShare, onPause, onRenewId }: { share: ShareStatus; onShare: () => void; onPause: () => void; onRenewId: () => Promise<boolean> }) {
   const { t, themePref, setThemePref, lang, setLang } = useApp();
@@ -13,35 +19,69 @@ export default function Settings({ share, onShare, onPause, onRenewId }: { share
     setRenew('busy');
     setRenew((await onRenewId().catch(() => false)) ? 'done' : 'fail');
   };
+  const on = share.state === 'on';
+  const busy = share.state === 'verifying';
+  const status = on ? t.sharing : share.state === 'paused' ? t.paused : busy ? '…' : t.shareOff;
+
   return (
-    <div className="view">
+    <div className="view settings">
       <h1 className="view-h">{t.settings}</h1>
-      <section>
-        <h2 className="section-h">{t.theme}</h2>
-        <Seg<ThemePref> label={t.theme} value={themePref} onChange={setThemePref}
-          options={[{ v: 'system', label: t.themeSystem }, { v: 'light', label: t.themeLight }, { v: 'dark', label: t.themeDark }]} />
-      </section>
-      <section>
-        <h2 className="section-h">{t.language}</h2>
-        <Seg<Lang> label={t.language} value={lang} onChange={setLang}
-          options={[{ v: 'en', label: 'English' }, { v: 'ms', label: 'Bahasa Melayu' }, { v: 'zh', label: '中文' }, { v: 'ta', label: 'தமிழ்' }]} />
-      </section>
-      <details className="fold">
-        <summary>{t.locSharing} <span className="muted">{share.state === 'on' ? t.sharing : share.state === 'paused' ? t.paused : t.shareOff}</span></summary>
+
+      <section className="set-card" aria-labelledby="set-share">
+        <div className="set-row">
+          <div className="set-row-text">
+            <h2 id="set-share">{t.locSharing}</h2>
+            <span className={`set-state${on ? ' on' : ''}`} role="status">{status}</span>
+          </div>
+          <Switch on={on} busy={busy} label={t.locSharing} describedBy="set-share-note" onChange={(v) => (v ? onShare() : onPause())} />
+        </div>
+        <p id="set-share-note" className="muted small">{t.helpShareNote}</p>
+        {share.state === 'denied' ? <p className="banner" role="alert">{t.denied}</p> : null}
         {share.pending ? <p className="muted small">{share.pending} {t.pending}</p> : null}
-        <div className="row">
-          {share.state === 'on' ? <button className="btn" type="button" onClick={onPause}>{t.pause}</button> : <button className="btn" type="button" onClick={onShare}>{t.share}</button>}
-        </div>
-        <h3 className="chart-h">{t.newId}</h3>
-        <p className="muted small">{t.newIdNote}</p>
-        <div className="row">
+        <details className="fold">
+          <summary>{t.firstMore}</summary>
+          <ul className="muted small bullets">{t.consentBody.map((p) => <li key={p}>{p}</li>)}</ul>
+          <h3 className="chart-h">{t.newId}</h3>
+          <p className="muted small">{t.newIdNote}</p>
           <button className="btn ghost" type="button" onClick={doRenew} disabled={renew === 'busy'}>{renew === 'busy' ? '…' : t.newId}</button>
+          <p className="small" role="status">{renew === 'done' ? t.newIdDone : renew === 'fail' ? t.newIdFail : ''}</p>
+          <p className="muted small">{t.consentLaw}</p>
+        </details>
+      </section>
+
+      <section aria-labelledby="set-look">
+        <h2 id="set-look" className="set-h">{t.appearanceH}</h2>
+        <div className="set-card">
+          <div className="set-field">
+            <span id="set-theme">{t.theme}</span>
+            <Pills<ThemePref> label={t.theme} value={themePref} onChange={setThemePref}
+              options={[{ v: 'system', label: t.themeSystem }, { v: 'light', label: t.themeLight }, { v: 'dark', label: t.themeDark }]} />
+          </div>
+          <div className="set-field">
+            <span id="set-lang">{t.language}</span>
+            <Pills<Lang> label={t.language} value={lang} onChange={setLang}
+              options={[{ v: 'en', label: 'English', lang: 'en' }, { v: 'ms', label: 'Melayu', lang: 'ms' }, { v: 'zh', label: '中文', lang: 'zh' }, { v: 'ta', label: 'தமிழ்', lang: 'ta' }]} />
+          </div>
         </div>
-        <p className="small" role="status">{renew === 'done' ? t.newIdDone : renew === 'fail' ? t.newIdFail : ''}</p>
-        <ul className="muted small bullets">{t.consentBody.map((p) => <li key={p}>{p}</li>)}</ul>
-        <p className="muted small">{t.consentLaw}</p>
-      </details>
-      <LegalLinks />
+      </section>
+
+      <section aria-labelledby="set-help">
+        <h2 id="set-help" className="set-h">{t.helpH}</h2>
+        <ul className="set-card set-list">
+          <Row href="#/feedback">{t.feedbackLink}</Row>
+          <Row href="#/how">{t.howLink}</Row>
+        </ul>
+      </section>
+
+      <section aria-labelledby="set-about">
+        <h2 id="set-about" className="set-h">{t.aboutH}</h2>
+        <ul className="set-card set-list">
+          <Row href="#/privacy">{t.privacyLink}</Row>
+          <Row href="#/terms">{t.termsLink}</Row>
+          <Row href="#/credits">{t.creditsLink}</Row>
+        </ul>
+      </section>
+
       <p className="muted small app-version">crosslah v{APP_VERSION} · {APP_COMMIT}</p>
     </div>
   );

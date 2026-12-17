@@ -20,3 +20,10 @@ export function overall(ratios: (number | null | undefined)[]): { ratio: number;
   const ratio = ok.reduce((a, b) => a + b, 0) / ok.length;
   return { ratio, level: ratio < 1.6 ? 1 : ratio < 2.6 ? 2 : 3 };
 }
+
+/** The needle may say "now" only on live data: a snapshot made in the last 10 minutes, and live data not down. */
+export function liveNow(generatedAt: string | null | undefined, now: number, dataDown: boolean): boolean {
+  if (dataDown || !generatedAt) return false;
+  const t = Date.parse(generatedAt);
+  return Number.isFinite(t) && now - t < 10 * 60_000;
+}

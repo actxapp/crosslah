@@ -7,7 +7,7 @@
 // GPS writes go browser -> Supabase RPC directly.
 
 import { LIVE_PARTS, liveBundle } from './live';
-import { feedbackInput, helloItems } from './usage';
+import { handleFeedback, handleHello } from './usage';
 import { readVehicles } from './gtfsrt';
 import { bridgeMinutes, type BridgeRow } from './bridge';
 import { handleTomTom, sameOrigin, signPass, verifyPass } from './tomtom';
@@ -549,27 +549,17 @@ const ip = (req: Request) => req.headers.get('cf-connecting-ip') ?? 'local';
 const allowed = async (lim: Env['HELLO_LIMIT'], req: Request) => (lim ? (await lim.limit({ key: ip(req) })).success : true);
 
 /** POST /hello: adds 1 to today's totals. No ID and no IP are stored; the IP only feeds the rate limit. */
-async function hello(req: Request, env: Env): Promise<Response> {
-  if (!sameOrigin(req) || !(await allowed(env.HELLO_LIMIT, req))) return new Response(null, { status: 204 });
-  let items: [string, string][] | null = null;
-  try { items = helloItems(await req.json()); } catch { /* not JSON */ }
-  if (items) await rpc(env, 'count_usage', { p_items: items });
-  return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
-}
+const hello = (req: Request, env: Env) =>
+  handleHello(req, { sameOrigin, limit: (r) => allowed(env.HELLO_LIMIT, r), count: async (items) => { await rpc(env, 'count_usage', { p_items: items }); } });
 
-/** POST /feedback {turnstile, topic, rating?, body?, version, lang, screen}: Turnstile first, then 2 a minute per IP. */
-async function feedback(req: Request, env: Env): Promise<Response> {
-  if (!sameOrigin(req)) return new Response(null, { status: 404 });
-  if (!(await allowed(env.FEEDBACK_LIMIT, req))) return Response.json({ error: 'too_many' }, { status: 429 });
-  let body: Record<string, unknown> = {};
-  try { body = (await req.json()) as Record<string, unknown>; } catch { /* empty */ }
-  const fail = await turnstileCheck(env, body.turnstile);
-  if (fail) return fail;
-  const row = feedbackInput(body);
-  if (!row) return Response.json({ error: 'invalid' }, { status: 400 });
-  await rpc(env, 'submit_feedback', row);
-  return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
-}
+/** POST /feedback: see handleFeedback (usage.ts). */
+const feedback = (req: Request, env: Env) =>
+  handleFeedback(req, {
+    sameOrigin,
+    limit: (r) => allowed(env.FEEDBACK_LIMIT, r),
+    verify: (token) => turnstileCheck(env, token),
+    submit: async (row) => { await rpc(env, 'submit_feedback', row); },
+  });
 
 async function createSession(req: Request, env: Env): Promise<Response> {
   const fail = await turnstileFails(req, env);

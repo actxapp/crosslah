@@ -1,6 +1,7 @@
 // Browser glue: watchPosition (foreground only, after opt-in) -> Geofence -> VisitQueue -> Supabase RPC.
 import { Geofence, type Direction, type GeoZone } from './geofence';
 import { VisitQueue, peekAnon, rpcSender } from './visits';
+import { withTimeout } from '../lib/once';
 
 export type ShareState = 'off' | 'verifying' | 'on' | 'paused' | 'denied' | 'unsupported' | 'error';
 export interface ShareStatus { state: ShareState; zone: string | null; pending: number }
@@ -32,14 +33,17 @@ export async function turnstileToken(): Promise<string> {
   host.style.cssText = 'position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:60';
   document.body.appendChild(host);
   try {
-    return await new Promise<string>((res, rej) => {
+    // a challenge that expires, times out or is never answered must not leave the caller waiting for ever
+    return await withTimeout(new Promise<string>((res, rej) => {
       window.turnstile!.render(host, {
         sitekey: TURNSTILE_KEY,
         callback: (t: string) => res(t),
         'error-callback': () => rej(new Error('turnstile')),
+        'expired-callback': () => rej(new Error('turnstile expired')),
+        'timeout-callback': () => rej(new Error('turnstile timeout')),
         appearance: 'interaction-only',
       });
-    });
+    }), 60_000);
   } finally {
     setTimeout(() => host.remove(), 500);
   }
@@ -69,6 +73,9 @@ export class Sharing {
   private token: string | null = null;
   status: ShareStatus = { state: 'off', zone: null, pending: 0 };
   onChange: (s: ShareStatus) => void = () => {};
+  /** the first location fix after start(): the phone has really let us share */
+  onGranted: () => void = () => {};
+  private fixed = false;
 
   constructor(zones: GeoZone[], dir: Direction) {
     this.geo = new Geofence(zones, dir);
@@ -94,6 +101,7 @@ export class Sharing {
   async start() {
     if (!('geolocation' in navigator)) return this.emit({ state: 'unsupported' });
     this.wanted = true;
+    this.fixed = false;
     this.emit({ state: 'verifying' });
     if (!(await this.ensureSession())) { this.wanted = false; return this.emit({ state: 'error' }); }
     this.emit({ state: 'on' });
@@ -140,6 +148,7 @@ export class Sharing {
     this.geo.resume(Date.now());
     this.watchId = navigator.geolocation.watchPosition(
       (pos) => {
+        if (!this.fixed) { this.fixed = true; this.onGranted(); }
         const evs = this.geo.onFix({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy, ts: pos.timestamp || Date.now(), speed: pos.coords.speed });
         this.queue.add(evs, Date.now());
         void this.queue.flush(Date.now());

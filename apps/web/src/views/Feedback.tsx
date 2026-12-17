@@ -40,7 +40,7 @@ export default function Feedback({ from }: { from: Screen }) {
     return (
       <div className="view fb">
         <div className="fb-done" role="status">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M16.5 9l-6 6-3-3" /></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength={1} /><path d="M16.5 9l-6 6-3-3" pathLength={1} /></svg>
           <h1>{t.fbSentH}</h1>
           <p>{t.fbSentBody}</p>
           <a className="btn" href="#/">{t.fbDone}</a>

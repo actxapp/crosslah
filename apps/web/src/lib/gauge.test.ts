@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { estimateDrive } from './drive';
-import { gaugeAngle, overall } from './gauge';
+import { gaugeAngle, liveNow, overall } from './gauge';
 
 describe('gaugeAngle', () => {
   it('starts on green at a quiet ratio and never goes below it', () => {
@@ -43,5 +43,18 @@ describe('estimateDrive ratio', () => {
     const busy = estimateDrive({ crossing: 'causeway', direction: 'sg_to_jb', mode: 'car', F: 2.5, roadNow: null, slowKmLocal: null, jbKmh: null, bridge: null });
     expect(busy.ratio).toBeGreaterThan(1.6);
     expect(busy.level).toBe(busy.ratio < 2.6 ? 2 : 3);
+  });
+});
+
+describe('liveNow', () => {
+  const now = Date.parse('2026-12-18T02:00:00Z');
+  it('is live when the snapshot is recent', () => {
+    expect(liveNow('2026-12-18T01:57:00Z', now, false)).toBe(true);
+  });
+  it('is not live without a snapshot, when it is old, or when live data is down', () => {
+    expect(liveNow(null, now, false)).toBe(false);
+    expect(liveNow('2026-12-18T01:40:00Z', now, false)).toBe(false);
+    expect(liveNow('2026-12-18T01:59:00Z', now, true)).toBe(false);
+    expect(liveNow('not a date', now, false)).toBe(false);
   });
 });

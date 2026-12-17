@@ -59,7 +59,7 @@ button, select { font: inherit; color: inherit; }
 .small { font-size: 0.85rem; }
 
 .app { min-height: 100dvh; display: flex; flex-direction: column; }
-main { flex: 1; padding-bottom: 84px; }
+main { flex: 1; padding-bottom: 84px; overflow-x: clip; }
 
 /* top bar */
 .top {
@@ -528,7 +528,7 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .dir-label { animation: dir-in 0.3s var(--ease); white-space: nowrap; }
 @keyframes dir-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .top-actions { margin-left: 4px; }
-.tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
+.tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
 .tabs a { font-size: 0.75rem; min-height: 52px; justify-content: center; border-radius: 14px; padding: 6px 2px; text-align: center; line-height: 1.15; transition: background-color 0.2s var(--ease), color 0.2s var(--ease); }
 .tabs a[aria-current='page'] { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .tabs a[aria-current='page']::before { content: none; }
@@ -669,21 +669,6 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .sel-range { margin: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sel-range strong { color: var(--ink); font-size: 1.1rem; }
 .best.compact h2 { margin: 0; font-size: 1.3rem; line-height: 1.25; font-weight: 800; }
-
-.gear { position: relative; margin-left: 6px; }
-.gear-btn { width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--line); background: var(--surface); }
-.gear-btn[aria-expanded='true'] { background: var(--surface-2); }
-.gear-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; width: min(280px, calc(100vw - 24px)); padding: 6px; border-radius: 18px; background: var(--surface); box-shadow: 0 12px 32px rgba(14, 27, 43, 0.18), 0 2px 6px rgba(14, 27, 43, 0.08);
-  transform-origin: top right; animation: menu-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both; }
-[data-theme='dark'] .gear-menu { outline: 1px solid var(--line); }
-@keyframes menu-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
-.gear-menu ul { list-style: none; margin: 0; padding: 0; }
-.gear-menu a { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 12px; border-radius: 12px; color: var(--ink); text-decoration: none; font-weight: 600; }
-.gear-menu a:hover { background: var(--surface-2); }
-.gear-menu a svg { width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.gear-theme { display: grid; gap: 8px; margin-top: 4px; padding: 12px; border-top: 1px solid var(--line); color: var(--ink); font-weight: 600; }
-.gear-theme .chips { flex-wrap: nowrap; gap: 6px; }
-.gear-theme .chips button { flex: 1; min-height: 40px; padding: 0 8px; font-size: 0.9rem; }
 
 /* ICA's Facebook posts: nothing from Facebook loads until the visitor taps */
 .ica { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
@@ -834,3 +819,90 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .fb-done h1 { margin: 0; }
 .fb-done p { margin: 0; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .comm-stats i { animation: none; } }
+
+/* ================= v1.0.7: settings tab, page transitions, interactions ================= */
+/* pages: each view slides in from the side of the tab it came from (App.tsx: page-fwd / page-back) */
+.page-fwd { animation: page-in-r 0.3s var(--ease) backwards; }
+.page-back { animation: page-in-l 0.3s var(--ease) backwards; }
+@keyframes page-in-r { from { opacity: 0; transform: translateX(18px); } }
+@keyframes page-in-l { from { opacity: 0; transform: translateX(-18px); } }
+.back-bar { padding-bottom: 0; }
+.back-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px 0 6px; margin-left: -6px; border-radius: 22px;
+  color: var(--accent-text, var(--accent)); font-weight: 600; text-decoration: none; }
+.back-link svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s var(--ease); }
+
+/* settings */
+.settings .view-h { margin-bottom: 14px; }
+.set-h { font-size: 0.85rem; font-weight: 700; color: var(--ink-2); margin: 24px 4px 8px; }
+.set-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card, 16px); padding: 14px 16px; margin: 0; }
+.set-card > p { margin: 8px 0 0; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.set-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.set-row-text h2 { margin: 0; font-size: 1.05rem; }
+.set-state { font-size: 0.9rem; color: var(--ink-2); font-weight: 600; transition: color 0.2s var(--ease); }
+.set-state.on { color: var(--ok-ink); }
+.set-card .fold { margin-top: 12px; padding-top: 12px; }
+.set-card .fold[open] > :not(summary) { animation: open-in 0.25s var(--ease) both; }
+.set-field { display: flex; flex-direction: column; gap: 8px; }
+.set-field + .set-field { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.set-field > span { font-weight: 600; }
+.set-list { list-style: none; padding: 4px; }
+.set-list li + li { border-top: 1px solid var(--line); }
+.set-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 12px; border-radius: 12px;
+  color: var(--ink); font-weight: 600; text-decoration: none; }
+.set-link .chev { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s var(--ease); }
+.settings .app-version { text-align: center; margin: 24px 0 8px; }
+
+/* pill switch (ui.tsx Pills): equal segments, a mark that slides under the chosen one */
+.pills { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding: 4px; border-radius: 14px; background: var(--surface-2); isolation: isolate; }
+.pills-mark { position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / var(--n)); border-radius: 10px; background: var(--surface);
+  box-shadow: var(--shadow); transform: translateX(calc(var(--i) * 100%)); transition: transform 0.32s cubic-bezier(0.34, 1.3, 0.5, 1); }
+[data-theme='dark'] .pills-mark { outline: 1px solid var(--line); }
+.pills button { min-height: 40px; padding: 0 6px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); font: inherit; font-weight: 600; font-size: 0.9rem;
+  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.2s var(--ease), transform 0.12s var(--ease); -webkit-tap-highlight-color: transparent; }
+.pills button[aria-checked='true'] { color: var(--ink); }
+
+/* on/off switch (ui.tsx Switch) */
+.switch { position: relative; flex: none; width: 56px; height: 34px; padding: 0; border: 0; border-radius: 17px; background: var(--line); cursor: pointer;
+  transition: background-color 0.25s var(--ease); -webkit-tap-highlight-color: transparent; }
+.switch i { position: absolute; top: 3px; left: 3px; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(14, 27, 43, 0.3);
+  transition: transform 0.3s cubic-bezier(0.34, 1.4, 0.5, 1), width 0.15s var(--ease); }
+.switch[aria-checked='true'] { background: var(--ok); }
+.switch[aria-checked='true'] i { transform: translateX(22px); }
+.switch:active:not(:disabled) i { width: 34px; }
+.switch[aria-checked='true']:active:not(:disabled) i { transform: translateX(16px); }
+.switch.busy { cursor: progress; background: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.switch.busy i { transform: translateX(11px); }
+
+/* press feedback for everything tappable that lacked it */
+.chips button, .comm-links a, .comm-links button, .fb-faces button, .set-link, .back-link, .route-row, .legal-links a, .dir-pill, .brand, .link-btn, .ica-show, .fb-send, .comm-ask .btn {
+  transition: transform 0.12s var(--ease), background-color 0.2s var(--ease), color 0.2s var(--ease), border-color 0.2s var(--ease); -webkit-tap-highlight-color: transparent; }
+.chips button:active, .comm-links a:active, .comm-links button:active, .fb-faces button:active, .pills button:active, .back-link:active, .route-row:active,
+.legal-links a:active, .dir-pill:active, .brand:active, .link-btn:active { transform: scale(0.95); }
+.set-link:active { transform: scale(0.98); background: var(--surface-2); }
+.set-link:active .chev { transform: translateX(3px); }
+.back-link:active svg { transform: translateX(-3px); }
+@media (hover: hover) {
+  .chips button:hover, .comm-links a:hover, .comm-links button:hover, .fb-faces button:hover { background: var(--surface-2); }
+  .chips button[aria-pressed='true']:hover { background: var(--ink); }
+  .set-link:hover { background: var(--surface-2); }
+  .set-link:hover .chev { transform: translateX(3px); }
+  .back-link:hover { background: var(--surface-2); }
+  .pills button:hover:not([aria-checked='true']) { color: var(--ink); }
+}
+:where(button, a, input, textarea, [role='switch']):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* small moments */
+.fb .chips button[aria-pressed='true'], .fb-faces button[aria-pressed='true'] svg { animation: pop 0.35s var(--ease); }
+.fb-done svg circle, .fb-done svg path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 0.5s var(--ease) 0.1s forwards; }
+.fb-done svg path { animation-delay: 0.45s; animation-duration: 0.3s; }
+.fb-done > :not(svg) { animation: rise 0.4s var(--ease) 0.3s both; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.comm-stats strong { animation: count-in 0.5s var(--ease) both; }
+.comm-thanks, .comm-ask { animation: chip-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.comm-thanks svg path { stroke-dasharray: 30; stroke-dashoffset: 30; animation: tick 0.4s var(--ease) 0.15s forwards; }
+@keyframes tick { to { stroke-dashoffset: 0; } }
+.banner[role='alert'] { animation: open-in 0.25s var(--ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  .fb-done svg circle, .fb-done svg path, .comm-thanks svg path { stroke-dashoffset: 0; }
+}

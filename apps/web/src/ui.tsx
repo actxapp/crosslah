@@ -194,6 +194,29 @@ export function Seg<V extends string>({ value, options, onChange, label }: { val
   );
 }
 
+/** Pill switch in the app's look: equal segments, a mark that slides to the chosen one. */
+export function Pills<V extends string>({ value, options, onChange, label }: { value: V; options: { v: V; label: ReactNode; lang?: string }[]; onChange: (v: V) => void; label: string }) {
+  const i = Math.max(0, options.findIndex((o) => o.v === value));
+  return (
+    <div className="pills" role="radiogroup" aria-label={label} style={{ ['--n' as string]: options.length, ['--i' as string]: i }}>
+      <span className="pills-mark" aria-hidden="true" />
+      {options.map((o) => (
+        <button key={o.v} type="button" role="radio" lang={o.lang} aria-checked={value === o.v} onClick={() => onChange(o.v)}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** On/off switch. `busy` while the change is in progress (the knob waits half way). */
+export function Switch({ on, busy, onChange, label, describedBy }: { on: boolean; busy?: boolean; onChange: (on: boolean) => void; label: string; describedBy?: string }) {
+  return (
+    <button type="button" role="switch" className={`switch${busy ? ' busy' : ''}`} aria-checked={on} aria-busy={busy || undefined} aria-label={label} aria-describedby={describedBy}
+      disabled={busy} onClick={() => onChange(!on)}>
+      <i aria-hidden="true" />
+    </button>
+  );
+}
+
 /** Small dependency-free line chart; colours come from CSS variables so it follows the theme. */
 export function LineChart({ series, height = 140, unit, label }: { series: { pts: [number, number][]; cls: string; name: string }[]; height?: number; unit: string; label: string }) {
   const all = series.flatMap((s) => s.pts);

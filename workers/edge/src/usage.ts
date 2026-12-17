@@ -54,3 +54,54 @@ export function feedbackInput(body: unknown): FeedbackRow | null {
     p_screen: typeof body.screen === 'string' && SCREENS.includes(body.screen) ? body.screen : null,
   };
 }
+
+// ---------- the two routes, with what they need passed in (index.ts wires them to Supabase, Turnstile and the rate limits) ----------
+
+export type HelloDeps = {
+  sameOrigin: (req: Request) => boolean;
+  /** true while this IP is under its rate limit */
+  limit: (req: Request) => Promise<boolean>;
+  count: (items: [string, string][]) => Promise<void>;
+};
+
+const noStore = { 'cache-control': 'no-store' };
+
+/** POST /hello. A 2xx means "counted" (or "never countable"), so the phone marks today as sent; anything else, it tries again on its next open. */
+export async function handleHello(req: Request, d: HelloDeps): Promise<Response> {
+  if (!d.sameOrigin(req)) return new Response(null, { status: 204 });
+  if (!(await d.limit(req))) return new Response(null, { status: 429, headers: noStore });
+  let items: [string, string][] | null = null;
+  try { items = helloItems(await req.json()); } catch { /* not JSON */ }
+  if (!items) return new Response(null, { status: 204, headers: noStore });
+  try {
+    await d.count(items);
+  } catch (e) {
+    console.error('hello: count failed', e);
+    return new Response(null, { status: 503, headers: noStore });
+  }
+  return new Response(null, { status: 204, headers: noStore });
+}
+
+export type FeedbackDeps = {
+  sameOrigin: (req: Request) => boolean;
+  limit: (req: Request) => Promise<boolean>;
+  /** a Response to send back when the Turnstile token fails, else null */
+  verify: (token: string) => Promise<Response | null>;
+  submit: (row: FeedbackRow) => Promise<void>;
+};
+
+/** POST /feedback {turnstile, topic, rating?, body?, version, lang, screen}: a token must be there, then 2 a minute per IP, then Turnstile checks it. */
+export async function handleFeedback(req: Request, d: FeedbackDeps): Promise<Response> {
+  if (!d.sameOrigin(req)) return new Response(null, { status: 404 });
+  let parsed: unknown = null;
+  try { parsed = await req.json(); } catch { /* empty */ }
+  const body = isObj(parsed) ? parsed : {};
+  if (typeof body.turnstile !== 'string' || !body.turnstile) return Response.json({ error: 'turnstile_required' }, { status: 400 });
+  if (!(await d.limit(req))) return Response.json({ error: 'too_many' }, { status: 429 });
+  const fail = await d.verify(body.turnstile);
+  if (fail) return fail;
+  const row = feedbackInput(body);
+  if (!row) return Response.json({ error: 'invalid' }, { status: 400 });
+  await d.submit(row);
+  return Response.json({ ok: true }, { headers: noStore });
+}

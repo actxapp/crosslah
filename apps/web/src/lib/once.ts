@@ -10,3 +10,11 @@ export function shared<T>(key: string, ttlMs: number, fetcher: () => Promise<T>,
   p.catch(() => { if (memo.get(key)?.p === p) memo.delete(key); });
   return p;
 }
+
+/** The promise's value, or a rejection with "timeout" after ms: for steps that may never answer (a Turnstile challenge). */
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((res, rej) => {
+    const id = setTimeout(() => rej(new Error('timeout')), ms);
+    p.then((v) => { clearTimeout(id); res(v); }, (e) => { clearTimeout(id); rej(e); });
+  });
+}

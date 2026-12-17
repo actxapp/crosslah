@@ -48,9 +48,9 @@ export default function Community({ sharing, onShare }: { sharing: boolean; onSh
           <>
             <h2 id="h-comm" className="sr-only">{t.truerH}</h2>
             <div className="comm-stats">
-              <p><strong>{community!.people_today.toLocaleString('en-SG')}</strong><span>{t.peopleTodayL}</span></p>
+              <p><strong key={community!.people_today}>{community!.people_today.toLocaleString('en-SG')}</strong><span>{t.peopleTodayL}</span></p>
               {shared !== 0 ? (
-                <p className="live"><strong><i aria-hidden="true" />{shared < 0 ? t.aFew : shared.toLocaleString('en-SG')}</strong><span>{t.sharedTodayL}</span></p>
+                <p className="live"><strong key={shared}><i aria-hidden="true" />{shared < 0 ? t.aFew : shared.toLocaleString('en-SG')}</strong><span>{t.sharedTodayL}</span></p>
               ) : null}
             </div>
             <p><b>{t.truerH}</b> {t.truerBody}</p>

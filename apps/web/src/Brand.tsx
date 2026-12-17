@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from './lib/store';
 import type { Crossing, Direction } from './lib/types';
-import { gaugeAngle, overall } from './lib/gauge';
+import { gaugeAngle, liveNow, overall } from './lib/gauge';
 import { useDriveEstimate } from './views/Home';
 
 const ARC_G = 'M15.09 46.16A18 18 0 0 1 18.21 28.43';
@@ -23,7 +23,7 @@ function Needle({ deg, ink, hub }: { deg: number; ink: string; hub?: string }) {
 }
 
 export default function Brand({ home }: { home: boolean }) {
-  const { t } = useApp();
+  const { t, snapshot, now: clock, dataDown } = useApp();
   // fixed order, four calls: one per crossing and direction
   const ests = [
     useDriveEstimate(TRIPS[0][0], 'car', TRIPS[0][1]),
@@ -31,10 +31,12 @@ export default function Brand({ home }: { home: boolean }) {
     useDriveEstimate(TRIPS[2][0], 'car', TRIPS[2][1]),
     useDriveEstimate(TRIPS[3][0], 'car', TRIPS[3][1]),
   ];
-  const now = overall(ests.map((e) => (e.ready ? e.ratio : null)));
+  // without live data the ratio is only the usual week, so the needle rests and the label says it is waiting
+  const live = liveNow(snapshot?.generated_at, clock, dataDown);
+  const now = live ? overall(ests.map((e) => (e.ready ? e.ratio : null))) : null;
   const deg = now ? gaugeAngle(now.ratio) : 0;
   let worst = -1;
-  ests.forEach((e, i) => { if (e.ready && (worst < 0 || e.ratio > ests[worst].ratio)) worst = i; });
+  if (now) ests.forEach((e, i) => { if (e.ready && (worst < 0 || e.ratio > ests[worst].ratio)) worst = i; });
   const label = now ? t.overallNow(t.traffic[now.level]) : t.overallWait;
 
   const [open, setOpen] = useState(false);

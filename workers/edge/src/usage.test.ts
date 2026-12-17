@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feedbackInput, helloItems } from './usage';
+import { feedbackInput, handleFeedback, handleHello, helloItems, type FeedbackDeps, type HelloDeps } from './usage';
 
 describe('helloItems', () => {
   it('counts every open, and the details only on the first open of the day', () => {
@@ -45,5 +45,62 @@ describe('feedbackInput', () => {
   });
   it('drops details that are not in the list instead of storing them', () => {
     expect(feedbackInput({ ...ok, version: 'DROP TABLE', lang: 'fr', screen: 'admin' })).toMatchObject({ p_version: null, p_lang: null, p_screen: null });
+  });
+});
+
+describe('handleHello', () => {
+  const req = (body: unknown) => new Request('https://crosslah.app/hello', { method: 'POST', body: JSON.stringify(body) });
+  const deps = (o: Partial<HelloDeps> = {}): HelloDeps => ({ sameOrigin: () => true, limit: async () => true, count: async () => {}, ...o });
+  it('answers 204 once the open is counted', async () => {
+    const seen: unknown[] = [];
+    const r = await handleHello(req({ first: false }), deps({ count: async (i) => { seen.push(i); } }));
+    expect(r.status).toBe(204);
+    expect(seen).toEqual([[['opens', '']]]);
+  });
+  it('answers 429 when rate-limited, so the phone keeps the day unsent and tries again', async () => {
+    const r = await handleHello(req({ first: true }), deps({ limit: async () => false }));
+    expect(r.status).toBe(429);
+  });
+  it('answers 503 when the count could not be saved', async () => {
+    const r = await handleHello(req({ first: true }), deps({ count: async () => { throw new Error('db down'); } }));
+    expect(r.status).toBe(503);
+  });
+  it('quietly ignores a body it does not know (a retry would not help)', async () => {
+    let called = false;
+    const r = await handleHello(req({ event: 'drop_tables' }), deps({ count: async () => { called = true; } }));
+    expect(r.status).toBe(204);
+    expect(called).toBe(false);
+  });
+});
+
+describe('handleFeedback', () => {
+  const req = (body: string) => new Request('https://crosslah.app/feedback', { method: 'POST', body });
+  const good = JSON.stringify({ turnstile: 'tok', topic: 'idea', body: 'more cameras' });
+  const deps = (o: Partial<FeedbackDeps> = {}): FeedbackDeps => ({ sameOrigin: () => true, limit: async () => true, verify: async () => null, submit: async () => {}, ...o });
+  it('answers 400, not 503, to a JSON null body', async () => {
+    const r = await handleFeedback(req('null'), deps());
+    expect(r.status).toBe(400);
+  });
+  it('turns away a request without a token before it can use up the rate limit', async () => {
+    let limited = false;
+    const r = await handleFeedback(req(JSON.stringify({ topic: 'idea', body: 'x' })), deps({ limit: async () => { limited = true; return true; } }));
+    expect(r.status).toBe(400);
+    expect(limited).toBe(false);
+  });
+  it('rate-limits before asking Turnstile', async () => {
+    let verified = false;
+    const r = await handleFeedback(req(good), deps({ limit: async () => false, verify: async () => { verified = true; return null; } }));
+    expect(r.status).toBe(429);
+    expect(verified).toBe(false);
+  });
+  it('saves a valid feedback after Turnstile passes', async () => {
+    const rows: unknown[] = [];
+    const r = await handleFeedback(req(good), deps({ submit: async (row) => { rows.push(row); } }));
+    expect(r.status).toBe(200);
+    expect(rows).toHaveLength(1);
+  });
+  it('is not found from another site', async () => {
+    const r = await handleFeedback(req(good), deps({ sameOrigin: () => false }));
+    expect(r.status).toBe(404);
   });
 });
