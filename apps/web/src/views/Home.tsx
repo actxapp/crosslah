@@ -564,12 +564,16 @@ function Board({ answers, sel, onPick, children }: { answers: Answers; sel: { c:
             {MODES.map((m) => {
               const v = answers[c][m].m;
               const on = sel.c === c && sel.m === m;
+              // the number in its traffic colour: green smooth, yellow busy, red jammed, so the board reads at a glance
+              // no level yet (still loading): a neutral colour, so it does not look busy
+              const lv = answers[c][m].level;
+              const tone = v == null ? '' : lv === 3 ? ' jam' : lv === 1 ? ' smooth' : lv === 0 ? ' l0' : '';
               if (m === 'walk' && c !== 'causeway') {
                 return <span key={m} className="cell off" title={t.walkCausewayOnly} aria-label={`${t[c]}, ${label[m]}: ${t.walkCausewayOnly}`}>–</span>;
               }
               return (
-                <button key={m} type="button" className={`cell${v != null && v >= 100 ? ' w3' : ''}`} aria-pressed={on} onClick={() => onPick(c, m)}
-                  aria-label={`${t[c]}, ${label[m]}: ${v ?? '–'} ${t.min}`}>
+                <button key={m} type="button" className={`cell${v != null && v >= 100 ? ' w3' : ''}${tone}`} aria-pressed={on} onClick={() => onPick(c, m)}
+                  aria-label={`${t[c]}, ${label[m]}: ${v ?? '–'} ${t.min}${v != null && lv ? `, ${t.traffic[lv]}` : ''}`}>
                   <span key={v ?? 'none'} className="flip">{v ?? '–'}{v != null ? <small className="unit" aria-hidden="true">{t.min}</small> : null}</span>
                 </button>
               );
@@ -599,8 +603,10 @@ function Selected({ a, mode }: { a: Answer; mode: Mode }) {
         <span className="sel-tags"><StatusChip key={a.level} level={a.level} /><SourceTag live={a.live} />{a.tt && a.live.includes('tomtom') ? <span className="src-tag on tt" title={t.tomtomNote}>{t.ttTag}</span> : null}</span>
       </header>
       {a.m != null ? (
-        <p className="sel-range"><strong>{a.m} {t.min}</strong>{a.lo != null ? <> · {a.lo}–{a.hi} · {t.driveEstTag}</> : <> · {t.walkCkpt}</>}</p>
+        <p className="sel-range"><strong className={a.level === 3 ? 'jam' : a.level === 1 ? 'smooth' : undefined}>{a.m} {t.min}</strong>{a.lo != null ? <> · {a.lo}–{a.hi} · {t.driveEstTag}</> : <> · {t.walkCkpt}</>}</p>
       ) : null}
+      {/* when jammed, the slow end of the range said plainly: how bad it could get right now */}
+      {a.m != null && a.level === 3 && a.hi != null ? <p className="sel-worst">{t.worstNow(a.hi)}</p> : null}
       <WhyChips reasons={a.reasons} />
       <WeatherLine c={a.c} />
       <StageLine a={a} mode={mode} />

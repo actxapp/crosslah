@@ -659,6 +659,14 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .cell:active { transform: scale(0.97); }
 .cell.w3 { font-size: 1.6rem; letter-spacing: -0.04em; }
 .cell[aria-pressed='true'] { background: var(--board-num); color: var(--board); }
+/* traffic colours on the board: green smooth, yellow busy (default), red jammed, white while loading; picked, a tile of that colour.
+   The level is also in each time's label, so colour is not the only sign. */
+.cell.l0 { color: var(--board-ink); }
+.cell.l0[aria-pressed='true'] { background: var(--board-ink); color: var(--board); }
+.cell.smooth { color: #7fe0b0; }
+.cell.smooth[aria-pressed='true'] { background: #7fe0b0; color: var(--board); }
+.cell.jam { color: #ff8a80; }
+.cell.jam[aria-pressed='true'] { background: #ff8a80; color: var(--board); }
 .cell:focus-visible { outline: 3px solid var(--board-num); outline-offset: 2px; }
 /* digits flip once when a number changes (the span is re-keyed by its value) */
 .flip { display: inline-block; transform-origin: center; animation: flip 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; }
@@ -668,6 +676,9 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .hero h2 { margin: 0; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.01em; }
 .sel-range { margin: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sel-range strong { color: var(--ink); font-size: 1.1rem; }
+.sel-range strong.jam { color: var(--jam-ink); }
+.sel-range strong.smooth { color: var(--ok-ink); }
+.sel-worst { margin: 2px 0 0; color: var(--jam-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .best.compact h2 { margin: 0; font-size: 1.3rem; line-height: 1.25; font-weight: 800; }
 
 /* ICA's Facebook posts: nothing from Facebook loads until the visitor taps */
