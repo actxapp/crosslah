@@ -1,7 +1,7 @@
 // Minimal GTFS-Realtime VehiclePosition reader (protobuf wire format), so the Worker needs no protobuf library.
-// Reads only: entity.vehicle.position {latitude, longitude, speed} and trip.route_id.
+// Reads only: entity.vehicle.position {latitude, longitude, speed}, trip.route_id, timestamp and vehicle.id.
 
-export interface Vehicle { lat: number; lng: number; speed?: number; route?: string }
+export interface Vehicle { lat: number; lng: number; speed?: number; route?: string; id?: string; ts?: number }
 
 class R {
   i = 0;
@@ -44,10 +44,34 @@ export function readVehicles(buf: ArrayBuffer): Vehicle[] {
             if (pwt === 5 && pf === 1) v.lat = p.f32(); else if (pwt === 5 && pf === 2) v.lng = p.f32();
             else if (pwt === 5 && pf === 5) v.speed = p.f32(); else p.skip(pwt);
           }
+        } else if (vf === 5 && vwt === 0) v.ts = vp.varint();          // timestamp (s)
+        else if (vf === 8 && vwt === 2) {                            // vehicle descriptor
+          const vd = vp.sub();
+          for (const [df, dwt] of vd.fields()) { if (df === 1 && dwt === 2) v.id = str(vd); else vd.skip(dwt); }
         } else vp.skip(vwt);
       }
       if (v.lat != null && v.lng != null) out.push(v as Vehicle);
     }
   }
   return out;
+}
+
+const kmBetween = (a: number, b: number, c: number, d: number) => Math.hypot((a - c) * 111, (b - d) * 111 * Math.cos((a * Math.PI) / 180));
+
+/** BAS.MY stopped sending speeds, so work them out: buses within `r` km of `at` in both reads, with a new position
+ *  10 s to 3 min later. Median km/h (stopped buses count as 0: that is the queue), or null with under 3 buses. */
+export function jbBusKmh(a: Vehicle[], b: Vehicle[], at: [number, number], r: number): { kmh: number; n: number } | null {
+  const first = new Map(a.filter((v) => v.id && v.ts).map((v) => [v.id!, v]));
+  const speeds: number[] = [];
+  for (const v of b) {
+    const u = v.id ? first.get(v.id) : undefined;
+    if (!u || !v.ts || !u.ts) continue;
+    const dt = v.ts - u.ts;
+    if (dt < 10 || dt > 180) continue;
+    if (kmBetween(u.lat, u.lng, at[0], at[1]) > r || kmBetween(v.lat, v.lng, at[0], at[1]) > r) continue;
+    speeds.push(kmBetween(u.lat, u.lng, v.lat, v.lng) / (dt / 3600));
+  }
+  if (speeds.length < 3) return null;
+  speeds.sort((x, y) => x - y);
+  return { kmh: Math.round(speeds[speeds.length >> 1] * 10) / 10, n: speeds.length };
 }

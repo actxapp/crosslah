@@ -134,8 +134,12 @@ export function checkpointJams(
   incidents: { type: string; message: string }[] | null | undefined,
   notices: { text: string; at: string }[] | null | undefined,
   c: Crossing, direction: Direction, now: number,
+  /** share (0–1) of the SG half of the bridge crawling under 20 km/h in this trip's direction (LTA speed bands) */
+  crawl: number | null = null,
 ): { sg: 0 | 1 | 2; jb: 0 | 1 | 2 } {
   const out = { sg: 0 as 0 | 1 | 2, jb: 0 as 0 | 1 | 2 };
+  // the bridge runs into the arrival checkpoint: a crawl on it is that checkpoint's queue backing up
+  if (crawl != null && crawl >= 0.3) out[direction === 'sg_to_jb' ? 'jb' : 'sg'] = crawl >= 0.6 ? 2 : 1;
   for (const inc of incidents ?? []) {
     const side = jamOf(inc, c, direction);
     if (side) out[side] = 2;
@@ -163,9 +167,10 @@ function parts(i: DriveInputs, live: string[]) {
     if (ok(i.roadNow)) live.push('road');
     road = ok(i.roadNow) ? A0[i.crossing] * clamp(i.roadNow / FREE[i.crossing], 0.8, 4) : A0[i.crossing] * Math.sqrt(F);
     if (ok(i.slowKmLocal)) { road += SLOW_MIN_PER_KM * i.slowKmLocal; live.push('queue'); }
-  } else if (i.crossing === 'causeway' && i.jbKmh && ok(i.jbKmh[0])) {
-    // BAS.MY buses heading into JB CIQ: slower than usual means a queue into the JB checkpoint (added there below)
-    const r = clamp((i.jbKmh[1] ?? 25) / i.jbKmh[0], 0.8, 4);
+  } else if (i.crossing === 'causeway' && i.jbKmh && ok(i.jbKmh[0]) && ok(i.jbKmh[1])) {
+    // BAS.MY buses near JB CIQ: slower than usual for this hour means a queue into the JB checkpoint (added there
+    // below). Only against a usual built the same way (speed from positions), so parked buses are in both.
+    const r = clamp(i.jbKmh[1] / i.jbKmh[0], 0.8, 4);
     road = A0.causeway * Math.min(r, 1);
     jbQueue = A0.causeway * (r - 1 > 0 ? r - 1 : 0);
     live.push('jb');

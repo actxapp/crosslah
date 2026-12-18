@@ -1,4 +1,4 @@
-import type { Camera, Crossing, Direction } from './types';
+import type { Camera, CamerasDoc, Crossing, Direction } from './types';
 
 /** Which way a camera looks: one direction's traffic, or both carriageways. */
 export function facing(c: Camera): Direction | 'both' {
@@ -15,4 +15,21 @@ export function camerasFor(cams: Camera[] | undefined, direction: Direction) {
   const seen = new Set<Crossing>();
   for (const c of list) if (w(c) > 0 && !seen.has(c.crossing)) { seen.add(c.crossing); first.add(c.id); }
   return { list, first };
+}
+
+export type Shot = { image: string; at: string | null };
+
+/** Newest frame saved for replay (permanent link) other than the feed's latest: the fallback when that one fails. */
+export function savedFrame(doc: CamerasDoc | null | undefined, id: string): Shot | null {
+  const feed = doc?.frames.find((f) => f.id === id)?.image;
+  const h = (doc?.history?.[id] ?? []).filter(([u]) => u !== feed);
+  const last = h[h.length - 1];
+  return last ? { image: last[0], at: last[1] } : null;
+}
+
+/** The newest frame we can show for a camera: the feed's latest, else the newest saved one. */
+export function latestFrame(doc: CamerasDoc | null | undefined, id: string): Shot | null {
+  const f = doc?.frames.find((x) => x.id === id);
+  if (f?.image) return { image: f.image, at: f.captured_at };
+  return savedFrame(doc, id);
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Community from './Community';
 import { useApp, useHistory } from '../lib/store';
-import type { Crossing, Direction, JourneyOption, Mode } from '../lib/types';
+import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode } from '../lib/types';
 import { alertsFor } from '../lib/alerts';
 import { checkpointJams, crowdFactor, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
 import { adjustBus, busCrossing, walkParts, WALK_MIN } from '../lib/bus';
@@ -13,7 +13,7 @@ import { fmtTime, hourLabel } from '../lib/i18n';
 import { TT_FRESH_MS, useTomTom, type TomTom } from '../lib/tomtom';
 import { Confidence, FavButton, Level, Minutes, ReasonLine, Seg, Skeleton, Strip, StripLegend, Updated } from '../ui';
 import { CamViewer } from './Cameras';
-import { camerasFor } from '../lib/cameras';
+import { camerasFor, savedFrame } from '../lib/cameras';
 import { LiveFrame } from './LiveFrame';
 import { BestTime } from './Plan';
 import { NextBuses } from './Routes';
@@ -121,6 +121,14 @@ function StopLine({ o }: { o: JourneyOption }) {
 // on the Causeway. Nobody measures car queues inside the checkpoints: it stays an estimate.
 const BRIDGE: Record<Direction, string> = { sg_to_jb: 'cw_bus_sg_jb', jb_to_sg: 'cw_bus_jb_sg' };
 
+/** LTA speed bands on the SG half of the bridge, this trip's direction; readings over 10 minutes old are not used */
+function bridgeCrawlNow(adv: AdvisoriesDoc | null | undefined, c: Crossing, d: Direction, now: number): number | null {
+  const b = adv?.bridges;
+  if (!b || !(now - Date.parse(b.at) < 10 * 60_000)) return null;
+  const v = b[`${c}_${d}`];
+  return typeof v === 'number' ? v : null;
+}
+
 /** ttDelay: this visitor's TomTom delay, for their own card only (the header gauge stays on LTA data, the same for all). */
 export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDelay?: number | null) {
   const app = useApp();
@@ -149,7 +157,7 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDel
     holiday: holidayFactor(now, direction),
     crowd: crowdFactor(snapshot?.zones, h?.ciq_typical, sg.getUTCDay(), sg.getUTCHours()),
     sgShare: usualNow > 0 ? usualSg / usualNow : null,
-    jams: checkpointJams(snapshot?.incidents?.filter((i) => i.crossing === c), advisories?.notices?.filter((n) => n.crossing === c), c, direction, now),
+    jams: checkpointJams(snapshot?.incidents?.filter((i) => i.crossing === c), advisories?.notices?.filter((n) => n.crossing === c), c, direction, now, bridgeCrawlNow(advisories, c, direction, now)),
     ttDelay,
   });
   return { ...est, ready: !!h };
@@ -586,7 +594,7 @@ function LiveStrip({ first }: { first: Crossing }) {
           const f = cameras?.frames.find((x) => x.id === c.id);
           return (
             <button key={c.id} type="button" className="strip-cam" onClick={() => setOpen(c.id)} aria-label={`${t.camOpen}: ${n(c.name)}`}>
-              <LiveFrame src={f?.image} at={f?.captured_at} />
+              <LiveFrame src={f?.image} at={f?.captured_at} fallback={savedFrame(cameras, c.id)} />
               <span className="strip-name">{n(c.name)}{firsts.has(c.id) ? ` · ${t.checkFirst}` : ''}</span>
             </button>
           );

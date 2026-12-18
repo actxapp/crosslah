@@ -291,3 +291,29 @@ describe('jam reason', () => {
     expect(r?.add).toBeCloseTo(e.road + e.checkpoints - (none.road + none.checkpoints), 5);
   });
 });
+
+describe('bridge crawl (LTA speed bands on the SG half of the bridge)', () => {
+  const now = Date.parse('2026-12-18T05:00:00Z');
+  it('a crawl into Tuas makes the SG checkpoint jammed for JB to Singapore', () => {
+    expect(checkpointJams([], [], 'second_link', 'jb_to_sg', now, 0.7)).toEqual({ sg: 2, jb: 0 });
+    expect(checkpointJams([], [], 'second_link', 'jb_to_sg', now, 0.4)).toEqual({ sg: 1, jb: 0 });
+  });
+  it('a crawl on the bridge out of Singapore means the JB checkpoint queue has backed onto it', () => {
+    expect(checkpointJams([], [], 'causeway', 'sg_to_jb', now, 0.65)).toEqual({ sg: 0, jb: 2 });
+  });
+  it('a short crawl near the end of the bridge is not a jam', () => {
+    expect(checkpointJams([], [], 'causeway', 'jb_to_sg', now, 0.29)).toEqual({ sg: 0, jb: 0 });
+    expect(checkpointJams([], [], 'causeway', 'jb_to_sg', now, null)).toEqual({ sg: 0, jb: 0 });
+  });
+  it('keeps the stronger of an LTA report and the bridge reading', () => {
+    const inc = [{ type: 'Heavy Traffic', message: '(18/12)12:40 Heavy Traffic on BKE (towards W\'lands) at Woodlands Checkpoint.' }];
+    expect(checkpointJams(inc, [], 'causeway', 'sg_to_jb', now, 0.4).sg).toBe(2);
+  });
+});
+
+describe('JB bus speed needs a usual value on the same scale', () => {
+  it('is not used without a usual speed for this hour', () => {
+    const e = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null, jbKmh: [2, null] });
+    expect(e.live).not.toContain('jb');
+  });
+});

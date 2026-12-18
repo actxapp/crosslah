@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { camerasFor, facing } from './cameras';
+import { camerasFor, facing, latestFrame, savedFrame } from './cameras';
 import type { Camera } from './types';
 
 const cam = (id: string, crossing: Camera['crossing'], views: [Camera['views'][number]['direction'], number][]): Camera =>
@@ -36,5 +36,30 @@ describe('facing', () => {
     expect(facing(CAMS[0])).toBe('sg_to_jb');
     expect(facing(CAMS[1])).toBe('jb_to_sg');
     expect(facing(CAMS[3])).toBe('both');
+  });
+});
+
+describe('latestFrame', () => {
+  const doc = (frames: { id: string; image: string | null; captured_at: string | null }[], history?: Record<string, [string, string][]>) =>
+    ({ generated_at: '', attribution: '', frames, history }) as never;
+  it('uses the feed frame when it has an image', () => {
+    expect(latestFrame(doc([{ id: '2701', image: 'a', captured_at: 't1' }]), '2701')).toEqual({ image: 'a', at: 't1' });
+  });
+  it('falls back to the newest saved frame when the feed has none', () => {
+    const d = doc([{ id: '2701', image: null, captured_at: null }], { '2701': [['h1', '2026-12-18T04:50:00Z'], ['h2', '2026-12-18T04:55:00Z']] });
+    expect(latestFrame(d, '2701')).toEqual({ image: 'h2', at: '2026-12-18T04:55:00Z' });
+  });
+  it('gives nothing when there is no frame at all', () => {
+    expect(latestFrame(doc([]), '2701')).toBeNull();
+    expect(latestFrame(null, '2701')).toBeNull();
+  });
+  it('the saved frame is the fallback for a feed frame that fails to load', () => {
+    const d = doc([{ id: '2701', image: 'a', captured_at: 't1' }], { '2701': [['h1', 't0']] });
+    expect(savedFrame(d, '2701')).toEqual({ image: 'h1', at: 't0' });
+    expect(savedFrame(doc([{ id: '2701', image: 'a', captured_at: 't1' }], { '2701': [['a', 't1']] }), '2701')).toBeNull();
+  });
+  it('the saved fallback skips the feed image itself and takes the one before', () => {
+    const d = doc([{ id: '2701', image: 'x', captured_at: 't2' }], { '2701': [['w', 't1'], ['x', 't2']] });
+    expect(savedFrame(d, '2701')).toEqual({ image: 'w', at: 't1' });
   });
 });

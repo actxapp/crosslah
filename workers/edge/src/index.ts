@@ -9,8 +9,10 @@
 import { LIVE_PARTS, liveBundle } from './live';
 import { handleFeedback, handleHello } from './usage';
 import { mergeAlerts, type Alert, type Incident } from './alerts';
+import { KEEP_MS, SIGNED_KEEP_MS, mergeFrames, type Frame } from './cams';
+import { BRIDGE_PAGES, bridgeCrawl, bridgeMissing, type BandLink } from './bands';
 import { fuelRow } from './fuel';
-import { readVehicles } from './gtfsrt';
+import { jbBusKmh, readVehicles } from './gtfsrt';
 import { bridgeMinutes, type BridgeRow } from './bridge';
 import { handleTomTom, sameOrigin, signPass, verifyPass } from './tomtom';
 import { backfillSlots, dgsFetch } from './dgs';
@@ -78,7 +80,6 @@ async function copy(env: Env, fn: string, key: string, maxAge: number, args: unk
 // LTA refreshes these cameras every 5 minutes. data.gov.sg (official, keyless, Singapore Open Data Licence) serves
 // each frame at a permanent link, so the last hour can be replayed by keeping only the links: no images are stored.
 // DataMall links expire after 15 minutes, so they are used only for the latest frame when data.gov.sg is down.
-type Frame = { id: string; image: string | null; captured_at: string | null; lat: number; lng: number };
 type CamDoc = { generated_at: string; attribution: string; source: string; mock?: boolean; frames: Frame[]; history?: Record<string, [string, string][]> };
 const REPLAY_MS = 65 * 60_000;
 
@@ -134,12 +135,11 @@ async function publishCameras(env: Env) {
   const history: Record<string, [string, string][]> = {};
   const cutoff = Date.now() - REPLAY_MS;
   for (const [id, list] of Object.entries(prev?.history ?? {})) history[id] = list.filter(([, at]) => Date.parse(at) > cutoff);
-  let out: Omit<CamDoc, 'generated_at' | 'attribution'>;
+  let got: Awaited<ReturnType<typeof fetchCameras>> | null = null;
   try {
     // Cold start (new deploy or a long outage): fill the last hour once from data.gov.sg's past frames.
     if (Math.max(0, ...Object.values(history).map((l) => l.length)) < 6) await backfill(env, history);
-    const got = await fetchCameras(env);
-    out = { source: got.source, frames: got.frames };
+    got = await fetchCameras(env);
     if (got.permanent) {
       for (const f of got.frames) {
         if (!f.image || !f.captured_at) continue;
@@ -148,13 +148,22 @@ async function publishCameras(env: Env) {
         list.sort((a, b) => Date.parse(a[1]) - Date.parse(b[1]));
       }
     }
-  } catch {
-    out = { source: 'mock (LTA fetch failed)', mock: true, frames: env.CAMERA_IDS.split(',').map((id) => ({ id, image: null, captured_at: null, lat: 0, lng: 0 })) };
-  }
-  // nothing new since the last run: skip the write
+  } catch (e) { console.error(String(e)); }
+  // a camera the feed missed, or a failed fetch, keeps its last good frame (the app shows how old it is)
+  // DataMall links are signed and stop working after ~15 minutes; data.gov.sg links are permanent
+  const keep = prev?.source?.includes('DataMall') ? SIGNED_KEEP_MS : KEEP_MS;
+  const frames = mergeFrames(prev?.mock ? null : prev?.frames, got?.frames ?? null, env.CAMERA_IDS.split(','), Date.now(), keep);
+  const out: Omit<CamDoc, 'generated_at' | 'attribution'> = got ? { source: got.source, frames }
+    : frames.some((f) => f.image) ? { source: prev?.source ?? 'LTA', frames }
+    : { source: 'mock (LTA fetch failed)', mock: true, frames };
   const sameFrames = prev && !out.mock && JSON.stringify(prev.frames.map((f) => f.image)) === JSON.stringify(out.frames.map((f) => f.image));
+  // LTA did not answer and the kept frames are unchanged: leave the file (and its time) as it is, so the app shows its age
+  if (!got && sameFrames) return;
+  // nothing new since the last run: skip the write
   if (sameFrames && Date.now() - Date.parse(prev.generated_at) < 10 * 60_000) return;
-  await publish(env, 'cameras.json', JSON.stringify({ generated_at: new Date().toISOString(), attribution: 'Source: LTA', ...out, history }), 60);
+  // after a failed fetch the file keeps the time LTA last answered, so "Updated" does not claim fresh data
+  const at = got || !prev ? new Date().toISOString() : prev.generated_at;
+  await publish(env, 'cameras.json', JSON.stringify({ generated_at: at, attribution: 'Source: LTA', ...out, history }), 60);
 }
 
 // ---------- exchange rate (Bank Negara Malaysia noon rate via data.gov.my, CC BY 4.0) ----------
@@ -281,14 +290,20 @@ async function pollMrt(env: Env, forecast: boolean) {
   await rpc(env, 'ingest_crowd', { p });
 }
 
-// data.gov.my GTFS Realtime (BAS.MY Johor, CC BY 4.0): median speed of buses within 2 km of JB CIQ, when reported.
-async function pollJbBuses(env: Env) {
-  const res = await fetch('https://api.data.gov.my/gtfs-realtime/vehicle-position/mybas-johor/');
-  if (!res.ok) throw new Error(`gtfs-r ${res.status}`);
-  const near = readVehicles(await res.arrayBuffer()).filter((v) => km(v.lat, v.lng, JB_CIQ[0], JB_CIQ[1]) <= 2);
-  const speeds = near.flatMap((v) => (v.speed != null && v.speed >= 0 ? [v.speed * 3.6] : [])).sort((a, b) => a - b);
-  if (speeds.length < 3) return;
-  await rpc(env, 'ingest_crowd', { p: { jb: { kmh: Math.round(speeds[speeds.length >> 1] * 10) / 10, n: speeds.length } } });
+// data.gov.my GTFS Realtime (BAS.MY Johor, CC BY 4.0): median speed of buses within 2 km of JB CIQ. The feed no longer
+// carries speeds, so it is read twice a minute apart and each bus's speed comes from how far it moved (gtfsrt.ts).
+const JB_READ_GAP_MS = 60_000;
+async function pollJbBuses(env: Env, wait = true) {
+  const read = async () => {
+    const res = await fetch('https://api.data.gov.my/gtfs-realtime/vehicle-position/mybas-johor/');
+    if (!res.ok) throw new Error(`gtfs-r ${res.status}`);
+    return readVehicles(await res.arrayBuffer());
+  };
+  if (!wait) return; // the dev /__publish run does not sit through the minute
+  const a = await read();
+  await new Promise((r) => setTimeout(r, JB_READ_GAP_MS));
+  const jb = jbBusKmh(a, await read(), JB_CIQ, 2);
+  if (jb) await rpc(env, 'ingest_crowd', { p: { jb } });
 }
 
 // ---------- advisories: official notices, free taxis at the checkpoints, slow traffic on the roads into them, rain ----------
@@ -305,6 +320,8 @@ type AdvDoc = {
   alerts?: Alert[];
   /** when LTA last answered TrafficIncidents; the app treats open alerts as unknown 30 min after it */
   alerts_at?: string;
+  /** crawl share (0–1) on the SG half of each bridge, by `<crossing>_<direction>`, from LTA speed bands */
+  bridges?: { at: string } & Record<string, number | string>;
   /** forecasts: NEA 2-hour (Woodlands, Tuas) and MET Malaysia for Johor Bahru; `at` = when we fetched them */
   weather?: { sg_at?: string; sg?: SgForecast | null; jb_at?: string; jb?: JbDay[] };
 };
@@ -437,12 +454,24 @@ async function queueChunk(env: Env, k: number): Promise<QueueChunk> {
   return { at: new Date().toISOString(), roads };
 }
 
+/** Crawl share on the Singapore half of each bridge, per direction (bands.ts). Reads 4 pages; if LTA has shifted
+ *  the links, the pages either side are read too. */
+async function bridgeBands(env: Env): Promise<{ at: string } & Record<string, number | string>> {
+  const get = async (p: number) => (await ltaJson<{ value: BandLink[] }>(env, `v4/TrafficSpeedBands?$skip=${p * 500}`)).value ?? [];
+  let links = (await Promise.all(BRIDGE_PAGES.map(get))).flat();
+  if (bridgeMissing(new Set(links.map((l) => Number(l.LinkID)))).length) {
+    const more = [...new Set(BRIDGE_PAGES.flatMap((p) => [p - 1, p + 1]))].filter((p) => !BRIDGE_PAGES.includes(p));
+    links = links.concat((await Promise.all(more.map(get))).flat());
+  }
+  return { at: new Date().toISOString(), ...bridgeCrawl(links) };
+}
+
 async function publishAdvisories(env: Env, m: number) {
   if (!env.LTA_DATAMALL_KEY) return;
   const prev = await fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/advisories.json`)
     .then((r) => (r.ok ? (r.json() as Promise<AdvDoc>) : null)).catch(() => null);
   const k = Math.floor(m / 2) % QUEUE_CHUNKS;
-  const [notices, taxis, chunk, rain, weather, alerts] = await Promise.all([
+  const [notices, taxis, chunk, rain, weather, alerts, bridges] = await Promise.all([
     // one odd LTA record must not stop the whole advisories file: keep the last notices instead
     fetchNotices(env).catch((e) => { console.error(String(e)); return prev?.notices ?? []; }),
     taxisNear(env).catch(() => prev?.taxis),
@@ -454,14 +483,16 @@ async function publishAdvisories(env: Env, m: number) {
     ltaAll<LtaIncident>(env, 'TrafficIncidents')
       .then((incs) => ({ list: mergeAlerts(prev?.alerts ?? [], nearIncidents(incs), Date.now()), at: new Date().toISOString() }))
       .catch((e) => { console.error(String(e)); return { list: prev?.alerts ?? [], at: prev?.alerts_at }; }),
+    // the app ignores a reading over 10 minutes old, so a failed read keeps the last one
+    bridgeBands(env).catch((e) => { console.error(String(e)); return prev?.bridges; }),
   ]);
   const queue: Record<string, QueueChunk> = {};
   for (const [key, c] of Object.entries(prev?.queue ?? {})) if (Date.now() - Date.parse(c.at) < 45 * 60_000) queue[key] = c;
   if (chunk) queue[k] = chunk;
   const doc: AdvDoc = {
     generated_at: new Date().toISOString(),
-    source: 'LTA DataMall: Traffic Incidents, Train Service Alerts, Faulty Traffic Lights, Taxi Availability, Traffic Speed Bands; PUB Flood Alerts via LTA DataMall; NEA rainfall and 2-hour forecast via data.gov.sg; MET Malaysia forecast via data.gov.my',
-    notices, taxis, queue, rain, weather, alerts: alerts.list, alerts_at: alerts.at,
+    source: 'LTA DataMall: Traffic Incidents, Train Service Alerts, Faulty Traffic Lights, Taxi Availability, Traffic Speed Bands (roads in and the bridges); PUB Flood Alerts via LTA DataMall; NEA rainfall and 2-hour forecast via data.gov.sg; MET Malaysia forecast via data.gov.my',
+    notices, taxis, queue, rain, weather, alerts: alerts.list, alerts_at: alerts.at, bridges,
   };
   await publish(env, 'advisories.json', JSON.stringify(doc), 60);
 }
@@ -474,7 +505,7 @@ async function runCron(env: Env, when: Date, force = false) {
   jobs.push(publishCameras(env));
   if (force || m === 11) jobs.push(publishFx(env)); // hourly; BNM publishes the noon rate once a day
   if (force || m % 5 === 0) jobs.push(pollRoads(env));
-  if (force || m % 2 === 0) jobs.push(pollBusLoad(env), pollJbBuses(env));
+  if (force || m % 2 === 0) jobs.push(pollBusLoad(env), pollJbBuses(env, !force));
   if (force || m % 2 === 1) jobs.push(publishAdvisories(env, m)); // notices + taxis every 2 min, road speeds in 8 batches
   if (force || m % 10 === 3) jobs.push(pollMrt(env, force || (when.getUTCHours() === 16 && m === 23))); // forecast daily ~00:23 SGT
   if (force || m === 5) {

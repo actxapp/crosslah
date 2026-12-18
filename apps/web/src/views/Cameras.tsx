@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { fmtTime } from '../lib/i18n';
 import { useApp } from '../lib/store';
 import { Updated } from '../ui';
-import { camerasFor, facing } from '../lib/cameras';
+import { camerasFor, facing, savedFrame } from '../lib/cameras';
 import { LiveFrame } from './LiveFrame';
 
 export { camerasFor };
@@ -80,7 +80,7 @@ export function CamViewer({ id, onClose }: { id: string; onClose: () => void }) 
           setZoom(zoom ? null : { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 });
         }}>
         {mode === 'live'
-          ? <LiveFrame key={cur} src={latest?.image} at={latest?.captured_at} alt={n(cam?.name)} style={zoomStyle} />
+          ? <LiveFrame key={cur} src={latest?.image} at={latest?.captured_at} fallback={savedFrame(cameras, cur)} alt={n(cam?.name)} style={zoomStyle} />
           : f ? <img src={f.image} alt={n(cam?.name)} referrerPolicy="no-referrer" style={zoomStyle} /> : <div className="cam-ph">{t.noData}</div>}
         {ids.length > 1 ? (
           <>
@@ -135,7 +135,7 @@ export default function Cameras() {
                 return (
                   <figure key={c.id} className={`cam${first.has(c.id) ? ' first' : ''}`}>
                     <button type="button" className="cam-open" onClick={() => setOpen(c.id)} aria-label={`${t.camOpen}: ${n(c.name)}, ${t.camFacing[way]}`}>
-                      <LiveFrame src={f?.image} at={f?.captured_at} />
+                      <LiveFrame src={f?.image} at={f?.captured_at} fallback={savedFrame(cameras, c.id)} />
                       {first.has(c.id) ? <span className="cam-badge">{t.checkFirst}</span> : null}
                     </button>
                     <figcaption>

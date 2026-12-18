@@ -112,6 +112,8 @@ export interface AdvisoriesDoc {
   alerts?: import('./alerts').Alert[];
   /** when LTA last answered for the alerts list */
   alerts_at?: string;
+  /** crawl share (0–1) on the SG half of each bridge by `<crossing>_<direction>`, from LTA speed bands */
+  bridges?: { at: string } & Record<string, number | string>;
   /** NEA rainfall: heaviest 5-minute total (mm) at the stations near each SG checkpoint */
   rain?: { at: string; causeway: number | null; second_link: number | null };
   /** forecasts: NEA 2-hour for Woodlands / Tuas (English), MET Malaysia for Johor Bahru (Malay) */
