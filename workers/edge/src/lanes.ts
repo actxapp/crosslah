@@ -111,3 +111,49 @@ export function dirCounts(cam: string, pts: Pt[]): { jb: Counts; sg: Counts; len
   for (const p of lentPts) if (p.k !== 'rider') out[lent!][p.k]++;
   return { ...out, lent };
 }
+
+// ---------- camera queues for the driving estimate ----------
+/** Cars, lorries and buses: the car queue. Motorbikes keep to their own lanes, so they are left out. */
+export const vehicles = (c: Counts) => c.car + c.lorry + c.bus;
+
+type Stage = 'sg' | 'bridge' | 'jb';
+/** Which part of which trip each camera direction shows (by trip `<crossing>_<direction>`). The bridge views show the
+ *  far checkpoint's queue backing onto the bridge; the checkpoint and expressway views show the queue into Singapore's
+ *  checkpoint. At 4713 the far-right lorry and bus road is part of the queue towards Johor (owner, 18 Dec 2026). */
+export const STAGES: Record<string, Partial<Record<Dir, [string, Stage]>>> = {
+  '2701': { jb: ['causeway_sg_to_jb', 'bridge'], sg: ['causeway_jb_to_sg', 'bridge'] },
+  '2702': { jb: ['causeway_sg_to_jb', 'sg'] },
+  '2704': { jb: ['causeway_sg_to_jb', 'sg'] },
+  '4703': { jb: ['second_link_sg_to_jb', 'bridge'], sg: ['second_link_jb_to_sg', 'sg'] },
+  '4712': { jb: ['second_link_sg_to_jb', 'sg'] },
+  '4713': { jb: ['second_link_sg_to_jb', 'sg'] },
+};
+/** The usual count for one camera direction at one Singapore hour of the day: median over the last 14 days. */
+export type CamUsual = { cam: string; dir: Dir; hr: number; med: number; days: number };
+/** latest count per camera direction: [vehicles, when the frame was taken] */
+export type CamCounts = Record<string, Partial<Record<Dir, [number, string]>>>;
+
+const FRESH_MS = 20 * 60_000, MIN_USUAL = 3, MIN_DAYS = 7;
+/** Each trip stage's vehicles now ÷ its usual for the hour, summed over the cameras that show it, with the oldest
+ *  frame time used. A camera counts only with a fresh frame, 7+ days of counts and a usual of 3+ vehicles. */
+export function stageQueues(counts: CamCounts, usual: CamUsual[], now: number): Record<string, Partial<Record<Stage, [number, string]>>> {
+  const sum: Record<string, { n: number; u: number; at: string }> = {};
+  for (const [cam, dirs] of Object.entries(counts)) {
+    for (const [dir, c] of Object.entries(dirs) as [Dir, [number, string]][]) {
+      const to = STAGES[cam]?.[dir], t = Date.parse(c[1]);
+      if (!to || !(now - t < FRESH_MS)) continue;
+      const hr = new Date(t + 8 * 3600_000).getUTCHours();
+      const us = usual.find((x) => x.cam === cam && x.dir === dir && x.hr === hr);
+      if (!us || us.med < MIN_USUAL || us.days < MIN_DAYS) continue;
+      const k = `${to[0]}|${to[1]}`, s = (sum[k] ??= { n: 0, u: 0, at: c[1] });
+      s.n += c[0]; s.u += us.med;
+      if (t < Date.parse(s.at)) s.at = c[1];
+    }
+  }
+  const out: Record<string, Partial<Record<Stage, [number, string]>>> = {};
+  for (const [k, s] of Object.entries(sum)) {
+    const [trip, stage] = k.split('|') as [string, Stage];
+    (out[trip] ??= {})[stage] = [Math.round((s.n / s.u) * 100) / 100, s.at];
+  }
+  return out;
+}

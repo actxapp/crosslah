@@ -1,0 +1,65 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { estimateDrive, rangeOf, type DriveEstimate, type DriveInputs } from './drive';
+import { resetSmoothing, smoothEstimate } from './smooth';
+
+const base: DriveInputs = { crossing: 'causeway', direction: 'sg_to_jb', mode: 'car', F: 1, roadNow: null, slowKmLocal: null, jbKmh: null, bridge: null };
+const T = Date.parse('2026-12-18T10:00:00Z');
+const MIN = 60_000;
+/** a target with a given road, everything else quiet */
+const withRoad = (road: number, live: string[] = []): DriveEstimate => ({ ...estimateDrive(base), road, live });
+
+describe('smoothEstimate', () => {
+  beforeEach(() => resetSmoothing());
+  it('shows the first value as it is', () => {
+    expect(smoothEstimate('k', withRoad(10), T).road).toBe(10);
+  });
+  it('closes half the gap every 2 minutes', () => {
+    smoothEstimate('k', withRoad(10), T);
+    expect(smoothEstimate('k', withRoad(30), T + 2 * MIN).road).toBeCloseTo(20, 5);
+  });
+  it('closes half the gap every minute when a trust-4 LTA source just arrived and the number rises', () => {
+    smoothEstimate('k', withRoad(10), T);
+    expect(smoothEstimate('k', withRoad(30, ['jam']), T + MIN).road).toBeCloseTo(20, 5);
+  });
+  it('shows the target after 15 minutes without a value, and snaps a gap under a minute', () => {
+    smoothEstimate('k', withRoad(10), T);
+    expect(smoothEstimate('k', withRoad(30), T + 16 * MIN).road).toBe(30);
+    expect(smoothEstimate('k', withRoad(30.6), T + 17 * MIN).road).toBe(30.6);
+  });
+  it('keeps trips apart (the header gauge without TomTom, the card with it)', () => {
+    smoothEstimate('a|lta', withRoad(10), T);
+    smoothEstimate('a|tt', withRoad(40), T);
+    expect(smoothEstimate('a|lta', withRoad(10), T + MIN).road).toBe(10);
+  });
+  it('the range, ratio and level follow the shown total', () => {
+    const quiet = estimateDrive(base);
+    smoothEstimate('k', quiet, T);
+    const target = { ...quiet, road: quiet.road + 60, ratio: (quiet.road + 60 + quiet.checkpoints) / (quiet.road + quiet.checkpoints), level: 3 as const };
+    const e = smoothEstimate('k', target, T + 2 * MIN);
+    const total = e.road + e.checkpoints;
+    expect(e.road).toBeCloseTo(quiet.road + 30, 5);
+    expect(e.ratio).toBeCloseTo(total / (quiet.road + quiet.checkpoints), 5);
+    expect(e.level).toBe(2);
+    expect(e.lo).toBeLessThan(rangeOf(target.road + target.checkpoints, target.conf)[0]);
+    expect(e.lo).toBe(rangeOf(total, target.conf)[0]);
+  });
+});
+
+describe('smoothEstimate over many renders', () => {
+  beforeEach(() => resetSmoothing());
+  it('moves the same over 2 minutes whether rendered once or every 10 seconds', () => {
+    smoothEstimate('k', withRoad(10), T);
+    let e = withRoad(10);
+    for (let s = 10; s <= 120; s += 10) e = smoothEstimate('k', withRoad(30), T + s * 1000);
+    expect(e.road).toBeCloseTo(20, 5);
+  });
+  it('stays fast while catching up after a fresh LTA jam, not just for one render', () => {
+    smoothEstimate('k', withRoad(10), T);
+    smoothEstimate('k', withRoad(50, ['jam']), T + MIN);
+    expect(smoothEstimate('k', withRoad(50, ['jam']), T + 2 * MIN).road).toBeCloseTo(50 - 40 / 4, 5);
+  });
+  it('a source there from the start does not make later rises fast', () => {
+    smoothEstimate('k', withRoad(10, ['road']), T);
+    expect(smoothEstimate('k', withRoad(30, ['road']), T + 2 * MIN).road).toBeCloseTo(20, 5);
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { jpegSize, newFrames, packPoints, vehiclePoints } from './vision';
-import { dirCounts, keepPoints } from './lanes';
+import { dirCounts, keepPoints, stageQueues, STAGES, type CamUsual } from './lanes';
 
 describe('jpegSize', () => {
   it('reads width and height from the frame header', () => {
@@ -84,5 +84,29 @@ describe('dirCounts', () => {
   });
   it('knows nothing about a camera it has no lanes for', () => {
     expect(dirCounts('9999', [pt(1, 1)])).toBeNull();
+  });
+});
+
+describe('stageQueues: camera counts against the usual for the hour, per trip stage', () => {
+  const now = Date.parse('2026-12-28T10:00:00Z'); // 18:00 in Singapore
+  const at = '2026-12-28T09:55:00Z';
+  const u = (cam: string, dir: 'jb' | 'sg', med: number, days = 14): CamUsual => ({ cam, dir, hr: 17, med, days });
+  it('sums the cameras that show one stage (Woodlands checkpoint and the BKE into it)', () => {
+    const q = stageQueues({ '2702': { jb: [12, at] }, '2704': { jb: [30, at] } }, [u('2702', 'jb', 6), u('2704', 'jb', 15)], now);
+    expect(q.causeway_sg_to_jb?.sg).toEqual([2, at]);
+  });
+  it('counts the 4713 lorry and bus road towards Johor with the rest of the Tuas queue', () => {
+    expect(STAGES['4713'].jb).toEqual(['second_link_sg_to_jb', 'sg']);
+  });
+  it('leaves out a camera whose usual is under 3 vehicles (night noise) or with under 7 days of counts', () => {
+    expect(stageQueues({ '2702': { jb: [4, at] } }, [u('2702', 'jb', 2)], now)).toEqual({});
+    expect(stageQueues({ '2702': { jb: [4, at] } }, [u('2702', 'jb', 5, 6)], now)).toEqual({});
+  });
+  it('leaves out a count over 20 minutes old', () => {
+    expect(stageQueues({ '2702': { jb: [12, '2026-12-28T09:35:00Z'] } }, [u('2702', 'jb', 6)], now)).toEqual({});
+  });
+  it('rounds the ratio to 2 decimals and keeps the oldest time used', () => {
+    const q = stageQueues({ '2702': { jb: [10, at] }, '2704': { jb: [10, '2026-12-28T09:50:00Z'] } }, [u('2702', 'jb', 6), u('2704', 'jb', 6)], now);
+    expect(q.causeway_sg_to_jb?.sg).toEqual([1.67, '2026-12-28T09:50:00Z']);
   });
 });

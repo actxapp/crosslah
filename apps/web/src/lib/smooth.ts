@@ -1,0 +1,39 @@
+// The shown driving estimate eases towards each new one instead of jumping when a reading comes or goes.
+// Kept in memory for this page only (never saved), so nothing worked out from TomTom is stored.
+import { levelOf, rangeOf, type DriveEstimate } from './drive';
+
+/** seen: when each live source was first seen (−∞ for those already there when the trip was first shown) */
+type Kept = { at: number; road: number; sg: number; bridge: number; jb: number; seen: Record<string, number> };
+const kept = new Map<string, Kept>();
+const HALF_MIN = 2, FAST_HALF_MIN = 1, RESTART_MS = 15 * 60_000, FAST_FOR_MS = 10 * 60_000;
+/** official LTA readings with trust 4: for 10 minutes after one arrives, a rise shows twice as fast */
+const STRONG = ['road', 'jam'];
+
+export function resetSmoothing() { kept.clear(); }
+
+/** `key`: one trip as one visitor sees it (crossing, direction, mode, with or without TomTom). */
+export function smoothEstimate(key: string, target: DriveEstimate, now: number): DriveEstimate {
+  const t = { road: target.road, ...target.stages };
+  const prev = kept.get(key);
+  let s = t;
+  const cont = !!prev && now >= prev.at && now - prev.at < RESTART_MS;
+  const seen: Record<string, number> = {};
+  for (const k of target.live) seen[k] = cont ? prev!.seen[k] ?? now : -Infinity;
+  if (cont) {
+    const p = prev!;
+    const dt = (now - p.at) / 60_000;
+    const rising = t.road + t.sg + t.bridge + t.jb > p.road + p.sg + p.bridge + p.jb;
+    const fast = rising && STRONG.some((k) => now - (seen[k] ?? -Infinity) < FAST_FOR_MS);
+    const k = 1 - 0.5 ** (dt / (fast ? FAST_HALF_MIN : HALF_MIN));
+    const ease = (a: number, b: number) => (Math.abs(b - a) < 1 ? b : a + (b - a) * k);
+    s = { road: ease(p.road, t.road), sg: ease(p.sg, t.sg), bridge: ease(p.bridge, t.bridge), jb: ease(p.jb, t.jb) };
+  }
+  // easing compounds over time, so many renders in one minute move the number no more than one would
+  kept.set(key, { at: now, ...s, seen });
+  if (s === t) return target;
+  const checkpoints = s.sg + s.bridge + s.jb, total = s.road + checkpoints;
+  const quiet = (target.road + target.checkpoints) / target.ratio;
+  const ratio = total / quiet;
+  const [lo, hi] = rangeOf(total, target.conf);
+  return { ...target, road: s.road, checkpoints, stages: { sg: s.sg, bridge: s.bridge, jb: s.jb }, lo, hi, ratio, level: levelOf(ratio) };
+}

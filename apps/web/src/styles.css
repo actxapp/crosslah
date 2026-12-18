@@ -941,7 +941,16 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .cross-group ul { margin: 0; padding-left: 1.1em; display: grid; gap: 8px; line-height: 1.45; }
 .cross-group li.note { list-style: none; margin-left: -1.1em; color: var(--ink-2); font-size: 0.9rem; }
 .cross-group .src { font-size: 0.8rem; white-space: nowrap; }
-.fx .fuel { margin: 8px 0 0; line-height: 1.5; }
+.fuel-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 14px 0; }
+.fuel-card .section-h { margin-top: 0; }
+.fuel-card p { margin: 8px 0 0; }
+.fuel-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fuel-grid li { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 10px; background: var(--surface-2); font-variant-numeric: tabular-nums; }
+.fuel-name { font-size: .8rem; color: var(--ink-2); font-weight: 600; }
+.fuel-rm { font-size: 1.25rem; line-height: 1.2; }
+.fuel-sgd { font-size: .8rem; color: var(--ink-2); }
+.fuel-note { font-size: .72rem; line-height: 1.25; color: var(--ink-2); }
+.fuel-grid li.off .fuel-rm { color: var(--ink-2); }
 .fx .fuel span { white-space: nowrap; }
 .nav-links a { font-weight: 600; }
 .best .peak-line { margin: 8px 0 0; font-weight: 600; color: var(--ink-2); }

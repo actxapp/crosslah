@@ -130,6 +130,9 @@ export interface CamerasDoc {
   frames: { id: string; image: string | null; captured_at: string | null }[];
   /** camera id -> [permanent image link, captured_at] for the last hour, oldest first */
   history?: Record<string, [string, string][]>;
+  /** LTA camera vehicle counts ÷ the usual count this hour, by trip (`<crossing>_<direction>`) and the stage the
+   *  cameras show: [ratio, when counted]. Only for cameras with 7+ days of counts and a usual of 3+ vehicles. */
+  queues?: Record<string, Partial<Record<'sg' | 'bridge' | 'jb', [number, string]>>>;
 }
 export interface FxDoc {
   generated_at: string; date: string; myr_per_sgd: number; source: string;

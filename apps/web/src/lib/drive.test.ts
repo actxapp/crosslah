@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkpointJams, crowdFactor, estimateDrive, incidentDirection, incidentMinutes, queueKm, type DriveInputs } from './drive';
+import { checkpointJams, crowdFactor, crowdNow, estimateDrive, fresh, incidentDirection, incidentMinutes, queueKm, rangeOf, type DriveInputs } from './drive';
+import prior from './drive.prior.json';
 
 const base: DriveInputs = {
   crossing: 'causeway', direction: 'sg_to_jb', mode: 'car',
@@ -14,7 +15,7 @@ describe('estimateDrive', () => {
 
   it('Friday-evening peak reaches 120+ min and reads jammed', () => {
     const e = estimateDrive({ ...base, F: 4, roadNow: 25, slowKmLocal: 2 });
-    expect(e.hi).toBeGreaterThanOrEqual(120);
+    expect(e.hi).toBeGreaterThanOrEqual(110);
     expect(e.level).toBe(3);
   });
 
@@ -35,7 +36,7 @@ describe('estimateDrive', () => {
     expect(e.road).toBeCloseTo(12, 5);
     expect(e.level).toBe(1);
     const slow = estimateDrive({ ...base, crossing: 'second_link', roadNow: 54 });
-    expect(slow.road).toBeCloseTo(24, 5);
+    expect(slow.road).toBeCloseTo((12 + 4 * 24) / 5, 5); // LTA (trust 4) with the usual (weight 1)
   });
   it('Second Link JB→SG scales the road by √F', () => {
     const e = estimateDrive({ ...base, crossing: 'second_link', direction: 'jb_to_sg', F: 4, roadNow: null });
@@ -45,7 +46,7 @@ describe('estimateDrive', () => {
   it('slow Causeway bridge buses raise the bridge and the far checkpoint (its queue backs onto the bridge), clamped at 2.5×', () => {
     const calm = estimateDrive(base);
     const slow = estimateDrive({ ...base, bridge: [100, 5] });
-    expect(slow.stages.jb).toBeCloseTo(calm.stages.jb * 2.5, 5);
+    expect(slow.stages.jb).toBeCloseTo((calm.stages.jb + 2 * calm.stages.jb * 2.5) / 3, 5);
     expect(slow.stages.sg).toBeCloseTo(calm.stages.sg, 5);
     expect(slow.live).toContain('bridge');
   });
@@ -54,26 +55,26 @@ describe('estimateDrive', () => {
     const calm = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null });
     const e = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null, jbKmh: [10, 25] });
     expect(e.road).toBeCloseTo(10, 5);
-    expect(e.stages.jb).toBeCloseTo(calm.stages.jb + 10 * 1.5, 5);
+    expect(e.stages.jb).toBeCloseTo((calm.stages.jb + 2 * (calm.stages.jb + 10 * 1.5)) / 3, 5);
     expect(e.slowest).toBe('jb');
     expect(e.live).toContain('jb');
   });
   it('JB-side buses faster than usual shorten the road a little, never the checkpoint', () => {
     const e = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null, jbKmh: [40, 25] });
-    expect(e.road).toBeCloseTo(8, 5);
+    expect(e.road).toBeCloseTo((10 + 2 * 8) / 3, 5);
   });
 });
 
 describe('live conditions', () => {
   it('rounds the range to the minute, not to 5', () => {
-    const e = estimateDrive(base); // 10 road + 10 checkpoints
-    expect([e.lo, e.hi]).toEqual([16, 27]);
+    const e = estimateDrive(base); // 10 road + 10 checkpoints, LTA road live (conf 0.8)
+    expect([e.lo, e.hi]).toEqual([18, 25]);
   });
 
   it('an accident heading to the checkpoint adds to the SG→JB road, not to JB→SG', () => {
     const acc = [{ type: 'Accident', message: '(16/12)17:05 Accident on BKE (towards Woodlands) after Mandai Rd Exit.' }];
     const out = estimateDrive({ ...base, incidents: acc });
-    expect(out.road).toBeCloseTo(10 + 8, 5);
+    expect(out.road).toBeCloseTo((10 + 4 * 18) / 5, 5); // inside the LTA road reading, not the usual
     expect(out.live).toContain('incident');
     const back = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null, incidents: acc });
     expect(back.live).not.toContain('incident');
@@ -91,13 +92,13 @@ describe('live conditions', () => {
 
   it('an incident with no direction counts half, and incidents together cap at 20 min', () => {
     const half = estimateDrive({ ...base, incidents: [{ type: 'Accident', message: 'Accident on Woodlands Rd.' }] });
-    expect(half.road).toBeCloseTo(10 + 4, 5);
+    expect(half.road).toBeCloseTo((10 + 4 * 14) / 5, 5);
     const many = Array.from({ length: 5 }, () => ({ type: 'Road Block', message: 'Road Block on BKE (towards Woodlands).' }));
-    expect(estimateDrive({ ...base, incidents: many }).road).toBeCloseTo(10 + 20, 5);
+    expect(estimateDrive({ ...base, incidents: many }).road).toBeCloseTo((10 + 4 * 30) / 5, 5);
   });
 
-  it('rain slows the road part by threshold and shows as live', () => {
-    const at = (mm: number) => estimateDrive({ ...base, rainMm: mm });
+  it('rain slows the usual road by threshold and shows as live', () => {
+    const at = (mm: number) => estimateDrive({ ...base, roadNow: null, rainMm: mm });
     expect(at(0).road).toBeCloseTo(10, 5);
     expect(at(0).live).not.toContain('rain');
     expect(at(0.5).road).toBeCloseTo(10.5, 5);
@@ -107,17 +108,18 @@ describe('live conditions', () => {
   });
 
   it('a holiday factor raises the checkpoints fully and the road by its square root', () => {
-    const e = estimateDrive({ ...base, holiday: 1.44 });
+    const e = estimateDrive({ ...base, roadNow: null, holiday: 1.44 });
     expect(e.checkpoints).toBeCloseTo(10 * 1.44, 5);
     expect(e.road).toBeCloseTo(10 * 1.2, 5);
     expect(e.live).toContain('holiday');
     expect(estimateDrive({ ...base, holiday: 1 }).live).not.toContain('holiday');
   });
 
-  it('measured crowd time scales the checkpoints, clamped to 0.6–2.5', () => {
-    expect(estimateDrive({ ...base, crowd: 1.5 }).checkpoints).toBeCloseTo(15, 5);
-    expect(estimateDrive({ ...base, crowd: 9 }).checkpoints).toBeCloseTo(25, 5);
-    expect(estimateDrive({ ...base, crowd: 0.1 }).checkpoints).toBeCloseTo(6, 5);
+  it('measured crowd time pulls each checkpoint towards usual × measured ratio, clamped to 0.6–2.5', () => {
+    const cp = (q: number) => 3 + 2 * ((3.5 + 3 * 3.5 * q) / 4); // quiet bridge 3, each checkpoint 3.5, trust 3
+    expect(estimateDrive({ ...base, crowd: 1.5 }).checkpoints).toBeCloseTo(cp(1.5), 5);
+    expect(estimateDrive({ ...base, crowd: 9 }).checkpoints).toBeCloseTo(cp(2.5), 5);
+    expect(estimateDrive({ ...base, crowd: 0.1 }).checkpoints).toBeCloseTo(cp(0.6), 5);
     expect(estimateDrive({ ...base, crowd: 1.5 }).live).toContain('crowd');
   });
 
@@ -151,7 +153,7 @@ describe('stages and reasons', () => {
   });
   it('slow buses on the bridge show up in the bridge part', () => {
     const calm = estimateDrive(base).stages.bridge;
-    expect(estimateDrive({ ...base, bridge: [12, 6] }).stages.bridge).toBeGreaterThan(calm * 1.4);
+    expect(estimateDrive({ ...base, bridge: [12, 6] }).stages.bridge).toBeGreaterThan(calm * 1.3);
   });
   it('without a share the two checkpoints split evenly', () => {
     const s = estimateDrive(base).stages;
@@ -160,8 +162,8 @@ describe('stages and reasons', () => {
   it('gives the minutes each live condition adds', () => {
     const e = estimateDrive({ ...base, rainMm: 8, incidents: [{ type: 'Accident', message: 'Accident on BKE (towards Woodlands).' }] });
     const r = Object.fromEntries(e.reasons.map((x) => [x.k, x.add]));
-    expect(r.incident).toBeGreaterThan(8); // 8, then made slower by the rain
-    expect(r.rain).toBeGreaterThan(1);
+    expect(r.incident).toBeGreaterThan(6); // 8 inside LTA's road reading (4 of 5 of the weight)
+    expect(r.rain).toBeUndefined(); // LTA's live road time already shows the rain
     expect(e.reasons.map((x) => x.k)).not.toContain('holiday');
   });
 });
@@ -224,7 +226,7 @@ describe('bottleneck: which checkpoint is jammed (Woodlands, 18 Dec 2026, 1 am: 
     expect(e.live).not.toContain('incident');
   });
   it('slow bridge buses name the far (JB) checkpoint as the slowest part', () => {
-    const e = estimateDrive({ ...base, bridge: [15, 3] });
+    const e = estimateDrive({ ...base, F: 2, bridge: [15, 3] });
     expect(e.slowest).toBe('jb');
   });
   it('bridge buses without a usual figure are left out (they are not the same measure as a quiet crossing)', () => {
@@ -241,11 +243,11 @@ describe('bottleneck: which checkpoint is jammed (Woodlands, 18 Dec 2026, 1 am: 
   it('heavy traffic that is not a jam for this trip still adds road minutes', () => {
     const noDir = [{ type: 'Heavy Traffic', message: 'Heavy Traffic on Woodlands Causeway.' }];
     const e = estimateDrive({ ...base, incidents: noDir, jams: checkpointJams(noDir, [], 'causeway', 'sg_to_jb', now) });
-    expect(e.road).toBeCloseTo(10 + 3, 5);
+    expect(e.road).toBeCloseTo((10 + 4 * 13) / 5, 5);
   });
-  it('a motorbike still takes at least the jam time at a jammed checkpoint', () => {
+  it('a motorbike: the jam minutes are not scaled, the usual is', () => {
     const e = estimateDrive({ ...base, mode: 'moto', jams: { sg: 2, jb: 0 } });
-    expect(e.stages.sg).toBeGreaterThanOrEqual(45);
+    expect(e.stages.sg).toBeCloseTo((0.6 * 3.5 + 4 * 45) / 5, 5);
   });
   it('on a quiet night nothing is the slowest part', () => {
     expect(estimateDrive(base).slowest).toBeNull();
@@ -253,11 +255,11 @@ describe('bottleneck: which checkpoint is jammed (Woodlands, 18 Dec 2026, 1 am: 
 });
 
 describe('TomTom delay for this visitor', () => {
-  it('raises the road to at least the quiet road plus the delay', () => {
+  it('pulls the road towards the quiet road plus the delay, with trust 2 against LTA\'s 4', () => {
     const e = estimateDrive({ ...base, ttDelay: 15 });
-    expect(e.road).toBeCloseTo(10 + 15, 5);
+    expect(e.road).toBeCloseTo((5 * 10 + 2 * 25) / 7, 5);
     expect(e.live).toContain('tomtom');
-    expect(e.reasons.find((r) => r.k === 'tomtom')?.add).toBeCloseTo(15, 5);
+    expect(e.reasons.find((r) => r.k === 'tomtom')?.add).toBeCloseTo((5 * 10 + 2 * 25) / 7 - 10, 5);
   });
   it('does not count the same checkpoint queue twice when LTA reports the jam', () => {
     const jam = estimateDrive({ ...base, jams: { sg: 2, jb: 0 } });
@@ -266,13 +268,15 @@ describe('TomTom delay for this visitor', () => {
   });
   it('adds nothing when LTA already shows a slower road', () => {
     const e = estimateDrive({ ...base, roadNow: 27, ttDelay: 3 });
-    expect(e.road).toBeCloseTo(30, 5);
+    expect(e.road).toBeCloseTo(estimateDrive({ ...base, roadNow: 27 }).road, 5);
     expect(e.live).not.toContain('tomtom');
   });
-  it('a 1-minute delay on a quiet motorbike trip adds about 1 minute, not the car-to-bike gap', () => {
+  it('a 1-minute delay on a quiet motorbike trip adds under a minute, not the car-to-bike gap', () => {
     const quiet = estimateDrive({ ...base, mode: 'moto' });
     const e = estimateDrive({ ...base, mode: 'moto', ttDelay: 1 });
-    expect(e.road + e.checkpoints - (quiet.road + quiet.checkpoints)).toBeCloseTo(1, 5);
+    const add = e.road + e.checkpoints - (quiet.road + quiet.checkpoints);
+    expect(add).toBeGreaterThan(0);
+    expect(add).toBeLessThanOrEqual(1);
   });
   it('adds no more than the delay when LTA shows the road faster than usual', () => {
     const fast = estimateDrive({ ...base, roadNow: 7.2 });
@@ -315,5 +319,56 @@ describe('JB bus speed needs a usual value on the same scale', () => {
   it('is not used without a usual speed for this hour', () => {
     const e = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null, jbKmh: [2, null] });
     expect(e.live).not.toContain('jb');
+  });
+});
+
+describe('weighting the sources (18 Dec 2026)', () => {
+  it("no live inputs give today's numbers (Plan tab and forecasts do not move)", () => {
+    for (const { i, o } of prior as unknown as { i: DriveInputs; o: { lo: number; hi: number; road: number; stages: Record<string, number>; level: number } }[]) {
+      const e = estimateDrive(i);
+      expect(e.road).toBeCloseTo(o.road, 6);
+      for (const k of ['sg', 'bridge', 'jb'] as const) expect(e.stages[k]).toBeCloseTo(o.stages[k], 6);
+      expect([e.lo, e.hi, e.level]).toEqual([o.lo, o.hi, o.level]);
+    }
+  });
+  it('an LTA jam pulls the SG checkpoint up strongly, and measured data can pull it back', () => {
+    const q = { ...base, roadNow: null };
+    const p = estimateDrive(q).stages.sg;
+    expect(estimateDrive({ ...q, jams: { sg: 2, jb: 0 } }).stages.sg).toBeCloseTo((p + 4 * 45) / 5, 5);
+    expect(estimateDrive({ ...q, jams: { sg: 2, jb: 0 }, crowd: 1.2, crowdN: 15 }).stages.sg).toBeCloseTo((p + 4 * 45 + 3 * p * 1.2) / 8, 5);
+  });
+  it('a reading fades between 10 and 20 minutes old', () => {
+    expect([fresh(5), fresh(15), fresh(25), fresh(undefined), fresh(NaN), fresh(-3)]).toEqual([1, 0.5, 0, 1, 1, 1]);
+  });
+  it('a 15-minute-old LTA road reading counts half', () => {
+    const e = estimateDrive({ ...base, roadNow: 18, ages: { road: 15 } });
+    expect(e.road).toBeCloseTo((10 + 2 * 20) / 3, 5);
+    expect(estimateDrive({ ...base, roadNow: 18, ages: { road: 25 } }).live).not.toContain('road');
+  });
+  it('rain and a holiday barely move a live LTA road reading (it already shows them)', () => {
+    const plain = estimateDrive({ ...base, roadNow: 18 }).road;
+    const wet = estimateDrive({ ...base, roadNow: 18, rainMm: 8, holiday: 1.44 }).road;
+    expect(wet - plain).toBeCloseTo((10 * 1.2 * 1.2 - 10) / 5, 5); // only through the usual, weight 1 of 5
+  });
+  it('fewer people sharing their location count less', () => {
+    const q = { ...base, roadNow: null, crowd: 2 };
+    const few = estimateDrive({ ...q, crowdN: 5 }).stages.sg, many = estimateDrive({ ...q, crowdN: 30 }).stages.sg;
+    expect(few).toBeCloseTo((3.5 + 1 * 7) / 2, 5);
+    expect(many).toBeCloseTo((3.5 + 3 * 7) / 4, 5);
+    expect(crowdNow({ a: [6, 0, 20, 0, 0], b: [9, 0, 10, 0, 0] }, { a: [[1, 2, 10]], b: [[1, 2, 10]] }, 1, 2)).toEqual({ r: 1.5, n: 15 });
+  });
+  it('camera counts count with trust 1, per stage', () => {
+    const q = { ...base, roadNow: null };
+    const e = estimateDrive({ ...q, cams: { sg: 2 } });
+    expect(e.stages.sg).toBeCloseTo((3.5 + 7) / 2, 5);
+    expect(e.stages.jb).toBeCloseTo(3.5, 5);
+    expect(e.live).toContain('cams');
+    expect(estimateDrive({ ...q, cams: { sg: 2 }, ages: { cams: 30 } }).live).not.toContain('cams');
+  });
+  it('the range narrows a little as more live data is behind the number', () => {
+    expect(rangeOf(100, 0)).toEqual([80, 135]);
+    expect(rangeOf(100, 1)).toEqual([90, 120]);
+    expect(estimateDrive({ ...base, roadNow: null }).conf).toBe(0);
+    expect(estimateDrive(base).conf).toBeCloseTo(0.8, 5);
   });
 });

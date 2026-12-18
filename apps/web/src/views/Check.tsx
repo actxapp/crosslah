@@ -10,7 +10,7 @@ const TRIPS: [Crossing, Direction][] = [['causeway', 'sg_to_jb'], ['causeway', '
 
 function Row({ c, d, run }: { c: Crossing; d: Direction; run: number }) {
   const { t } = useApp();
-  const e = useDriveEstimate(c, 'car', d);
+  const e = useDriveEstimate(c, 'car', d, null, true);
   const tt = useTomTom(c, d, run > 0, run);
   const gap = tt ? tt.minutes - Math.round(e.road + e.checkpoints) : null;
   return (

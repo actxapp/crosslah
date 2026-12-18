@@ -9,7 +9,7 @@
 import { LIVE_PARTS, liveBundle } from './live';
 import { handleFeedback, handleHello } from './usage';
 import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
-import { dirCounts, keepPoints } from './lanes';
+import { dirCounts, keepPoints, stageQueues, vehicles, type CamCounts, type CamUsual } from './lanes';
 import { mergeAlerts, type Alert, type Incident } from './alerts';
 import { KEEP_MS, SIGNED_KEEP_MS, mergeFrames, type Frame } from './cams';
 import { BRIDGE_PAGES, bridgeCrawl, bridgeMissing, type BandLink } from './bands';
@@ -83,7 +83,11 @@ async function copy(env: Env, fn: string, key: string, maxAge: number, args: unk
 // LTA refreshes these cameras every 5 minutes. data.gov.sg (official, keyless, Singapore Open Data Licence) serves
 // each frame at a permanent link, so the last hour can be replayed by keeping only the links: no images are stored.
 // DataMall links expire after 15 minutes, so they are used only for the latest frame when data.gov.sg is down.
-type CamDoc = { generated_at: string; attribution: string; source: string; mock?: boolean; frames: Frame[]; history?: Record<string, [string, string][]> };
+type CamDoc = {
+  generated_at: string; attribution: string; source: string; mock?: boolean; frames: Frame[]; history?: Record<string, [string, string][]>;
+  /** latest vehicles per camera direction (cars, lorries, buses) and the queue ratios built from them (lanes.ts) */
+  counts?: CamCounts; queues?: ReturnType<typeof stageQueues>;
+};
 const REPLAY_MS = 65 * 60_000;
 
 async function fetchCameras(env: Env): Promise<{ frames: Frame[]; source: string; permanent: boolean }> {
@@ -142,20 +146,48 @@ async function countFrame(env: Env, f: Frame) {
   const dets = (await env.AI.run(DETR, { image: [...bytes] })) as Detection[];
   const pts = vehiclePoints(Array.isArray(dets) ? dets : []);
   const kept = keepPoints(f.id, pts); // no people: riders become their motorbike, anyone else is dropped
-  return { cam: f.id, at: f.captured_at, total: kept.length, v: packPoints(kept), pts };
+  const d = dirCounts(f.id, kept);
+  return { cam: f.id, at: f.captured_at, total: kept.length, v: packPoints(kept), jb: d ? vehicles(d.jb) : null, sg: d ? vehicles(d.sg) : null, pts };
 }
 
-/** Count vehicles in each camera frame that is new since the last run, and keep the counts (phase 1: calibration). */
-async function countCams(env: Env, frames: Frame[], prev: Frame[] | undefined) {
+/** The usual count per camera direction and Singapore hour (14-day median), kept in its own file and refreshed hourly:
+ *  [cam, dir, hour, median, days with counts]. Not in cameras.json, which every visitor loads each minute. */
+type UsualDoc = { at: string; rows: [string, 'jb' | 'sg', number, number, number][] };
+async function camUsual(env: Env, now: number): Promise<CamUsual[]> {
+  let doc = await fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/cam_usual.json`)
+    .then((r) => (r.ok ? (r.json() as Promise<UsualDoc>) : null)).catch(() => null);
+  if (!doc || !(now - Date.parse(doc.at) < 3600_000)) {
+    try {
+      const rows = (await (await rpc(env, 'cam_usual')).json()) as { cam: string; dir: 'jb' | 'sg'; hr: number; med: number; days: number }[];
+      doc = { at: new Date(now).toISOString(), rows: rows.map((r) => [r.cam, r.dir, r.hr, r.med, r.days]) };
+      await publish(env, 'cam_usual.json', JSON.stringify(doc), 3600);
+    } catch (e) { console.error(String(e)); } // keep the last usual
+  }
+  return (doc?.rows ?? []).map(([cam, dir, hr, med, days]) => ({ cam, dir, hr, med, days }));
+}
+
+/** Count vehicles in each camera frame that is new since the last run, keep the counts, and add the camera queues for
+ *  the driving estimate to cameras.json (written again, with the same time, only when there are new counts). */
+async function countCams(env: Env, frames: Frame[], prev: Frame[] | undefined, doc: CamDoc | null) {
   const rows = (await Promise.all(newFrames(frames, prev).map((f) => countFrame(env, f).catch((e) => { console.error(String(e)); return null; }))))
     .filter((r) => r != null);
-  if (rows.length) await rpc(env, 'ingest_cam_counts', { p: rows.map(({ pts: _pts, ...r }) => r) });
+  if (!rows.length) return;
+  await rpc(env, 'ingest_cam_counts', { p: rows.map(({ pts: _pts, ...r }) => r) });
+  if (!doc) return;
+  const now = Date.now();
+  const counts: CamCounts = { ...doc.counts };
+  for (const r of rows) {
+    if (r.jb == null || r.sg == null) continue;
+    counts[r.cam] = { jb: [r.jb, r.at], sg: [r.sg, r.at] };
+  }
+  const queues = stageQueues(counts, await camUsual(env, now), now);
+  await publish(env, 'cameras.json', JSON.stringify({ ...doc, counts, queues }), 60);
 }
 
 /** Every minute: publish the cameras, then count vehicles in the new frames (after, so counting never delays them). */
 async function publishCameras(env: Env) {
-  const { got, prev } = await writeCameras(env);
-  if (got) await countCams(env, got.frames, prev?.frames).catch((e) => console.error(String(e)));
+  const { got, prev, doc } = await writeCameras(env);
+  if (got) await countCams(env, got.frames, prev?.frames, doc).catch((e) => console.error(String(e)));
 }
 
 /** Latest frame per camera, plus the last hour of permanent frame links for replay. */
@@ -188,13 +220,15 @@ async function writeCameras(env: Env) {
     : { source: 'mock (LTA fetch failed)', mock: true, frames };
   const sameFrames = prev && !out.mock && JSON.stringify(prev.frames.map((f) => f.image)) === JSON.stringify(out.frames.map((f) => f.image));
   // LTA did not answer and the kept frames are unchanged: leave the file (and its time) as it is, so the app shows its age
-  if (!got && sameFrames) return { got, prev };
+  if (!got && sameFrames) return { got, prev, doc: prev };
   // nothing new since the last run: skip the write
-  if (sameFrames && Date.now() - Date.parse(prev.generated_at) < 10 * 60_000) return { got, prev };
+  if (sameFrames && Date.now() - Date.parse(prev.generated_at) < 10 * 60_000) return { got, prev, doc: prev };
   // after a failed fetch the file keeps the time LTA last answered, so "Updated" does not claim fresh data
   const at = got || !prev ? new Date().toISOString() : prev.generated_at;
-  await publish(env, 'cameras.json', JSON.stringify({ generated_at: at, attribution: 'Source: LTA', ...out, history }), 60);
-  return { got, prev };
+  // the camera counts and queues carry over until countCams writes new ones
+  const doc: CamDoc = { generated_at: at, attribution: 'Source: LTA', ...out, history, counts: prev?.counts, queues: prev?.queues };
+  await publish(env, 'cameras.json', JSON.stringify(doc), 60);
+  return { got, prev, doc };
 }
 
 // ---------- exchange rate (Bank Negara Malaysia noon rate via data.gov.my, CC BY 4.0) ----------

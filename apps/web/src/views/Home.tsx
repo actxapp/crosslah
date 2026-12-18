@@ -3,7 +3,8 @@ import Community from './Community';
 import { useApp, useHistory } from '../lib/store';
 import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode } from '../lib/types';
 import { alertsFor } from '../lib/alerts';
-import { checkpointJams, crowdFactor, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
+import { checkpointJams, crowdNow, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
+import { smoothEstimate } from '../lib/smooth';
 import { adjustBus, busCrossing, walkParts, WALK_MIN } from '../lib/bus';
 import { usualTotal } from '../lib/journey';
 import { wxAt, wxNow, wxRainMm } from '../lib/weather';
@@ -129,10 +130,11 @@ function bridgeCrawlNow(adv: AdvisoriesDoc | null | undefined, c: Crossing, d: D
   return typeof v === 'number' ? v : null;
 }
 
-/** ttDelay: this visitor's TomTom delay, for their own card only (the header gauge stays on LTA data, the same for all). */
-export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDelay?: number | null) {
+/** ttDelay: this visitor's TomTom delay, for their own card only (the header gauge stays on LTA data, the same for all).
+ *  raw: the estimate as worked out this minute, not eased (the admin check page). */
+export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDelay?: number | null, raw = false) {
   const app = useApp();
-  const { snapshot, advisories, now } = app;
+  const { snapshot, advisories, cameras, now } = app;
   const direction = dir ?? app.direction;
   const h = useHistory(`${c}_${direction}`);
   const sg = new Date(now + 8 * 3600_000);
@@ -145,6 +147,12 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDel
   }
   const road = snapshot?.road;
   const pair = (k: string): [number, number | null] | null => (road?.[k] ? [road[k][0], road[k][1]] : null);
+  // minutes since each reading was taken, so an older one counts less
+  const minsSince = (ms: number | null | undefined) => (ms != null && Number.isFinite(ms) ? (now - ms) / 60_000 : null);
+  const roadAge = (k: string) => minsSince(road?.[k] ? road[k][2] * 1000 : null);
+  const crowd = crowdNow(snapshot?.zones, h?.ciq_typical, sg.getUTCDay(), sg.getUTCHours());
+  const q = cameras?.queues?.[`${c}_${direction}`];
+  const camAt = q ? Math.min(...Object.values(q).map(([, at]) => Date.parse(at))) : null;
   const est = estimateDrive({
     crossing: c, direction, mode: mode === 'moto' ? 'moto' : 'car',
     F: quietest > 0 ? usualNow / quietest : null,
@@ -155,12 +163,45 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDel
     incidents: snapshot?.incidents?.filter((i) => i.crossing === c) ?? null,
     rainMm: advisories?.rain && now - Date.parse(advisories.rain.at) < 20 * 60_000 ? advisories.rain[c] : null,
     holiday: holidayFactor(now, direction),
-    crowd: crowdFactor(snapshot?.zones, h?.ciq_typical, sg.getUTCDay(), sg.getUTCHours()),
+    crowd: crowd?.r ?? null,
+    crowdN: crowd?.n ?? null,
+    cams: q ? Object.fromEntries(Object.entries(q).map(([k, [r]]) => [k, r])) : null,
+    ages: {
+      road: roadAge(ROAD[c][0]), jb: roadAge('jb_ciq_bus_kmh'), bridge: roadAge(BRIDGE[direction]),
+      crowd: minsSince(Date.parse(snapshot?.computed_at ?? snapshot?.generated_at ?? '')), cams: minsSince(camAt),
+    },
     sgShare: usualNow > 0 ? usualSg / usualNow : null,
     jams: checkpointJams(snapshot?.incidents?.filter((i) => i.crossing === c), advisories?.notices?.filter((n) => n.crossing === c), c, direction, now, bridgeCrawlNow(advisories, c, direction, now)),
     ttDelay,
   });
-  return { ...est, ready: !!h };
+  // eased only once the data is in: a first guess made before it loads must not hold the number down
+  const shown = raw || !h || !snapshot ? est : smoothEstimate(`${c}|${direction}|${mode}|${ttDelay != null ? 'tt' : 'lta'}`, est, now);
+  return { ...shown, ready: !!h };
+}
+
+// ---------- petrol in Malaysia ----------
+/** Its own card, so drivers find it: this week's pump prices, each with its rough Singapore-dollar price. */
+function FuelCard() {
+  const { fx, t, lang } = useApp();
+  if (!fx?.fuel) return null;
+  const f = fx.fuel, r = fx.myr_per_sgd;
+  const date = new Date(`${f.date}T12:00:00+08:00`).toLocaleDateString(lang === 'zh' ? 'zh-CN' : lang === 'ms' ? 'ms-MY' : lang === 'ta' ? 'ta-SG' : 'en-SG', { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' });
+  const rows: [string, number, string | null][] = [['RON97', f.ron97, null], [t.diesel, f.diesel, null], ['RON95', f.ron95, t.ron95Short]];
+  return (
+    <section className="fuel-card" aria-labelledby="h-fuel">
+      <h2 id="h-fuel" className="section-h">{t.fuelCardH}</h2>
+      <ul className="fuel-grid">
+        {rows.map(([name, rm, note]) => (
+          <li key={name} className={note ? 'off' : undefined}>
+            <span className="fuel-name">{name}</span>
+            <strong className="fuel-rm">RM{rm.toFixed(2)}</strong>
+            {note ? <span className="fuel-note">{note}</span> : <span className="fuel-sgd">≈ S${(rm / r).toFixed(2)}</span>}
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">{t.fuelH(date)}</p>
+    </section>
+  );
 }
 
 // ---------- exchange rate ----------
@@ -187,13 +228,6 @@ function FxCard() {
         <output aria-live="polite">{out == null ? '–' : `${sgdFirst ? 'RM' : 'S$'} ${out.toLocaleString('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</output>
       </div>
       <p className="muted small">{t.fxNote(date)}</p>
-      {fx.fuel ? (
-        <p className="fuel small">
-          {t.fuelH(new Date(`${fx.fuel.date}T12:00:00+08:00`).toLocaleDateString(lang === 'zh' ? 'zh-CN' : lang === 'ms' ? 'ms-MY' : lang === 'ta' ? 'ta-SG' : 'en-SG', { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' }))}{' '}
-          <span>RON97 RM{fx.fuel.ron97.toFixed(2)}</span> · <span>{t.diesel} RM{fx.fuel.diesel.toFixed(2)}</span> · <span>RON95 RM{fx.fuel.ron95.toFixed(2)}</span>
-          <span className="muted"> {t.ron95Note}</span>
-        </p>
-      ) : null}
     </section>
   );
 }
@@ -665,6 +699,7 @@ export default function Home({ sharing = false, onShare = () => {} }: { sharing?
           ))}
         </section>
       ) : null}
+      <FuelCard />
       <FxCard />
       <footer className="disclaimer">
         <p className="muted small">{t.notAffiliated} <a href="#/how">{t.howLink}</a></p>
