@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { countGrid, jpegSize, newFrames } from './vision';
+import { jpegSize, newFrames, packPoints, vehiclePoints } from './vision';
+import { dirCounts, keepPoints } from './lanes';
 
 describe('jpegSize', () => {
   it('reads width and height from the frame header', () => {
@@ -28,18 +29,60 @@ describe('newFrames', () => {
   });
 });
 
-describe('countGrid', () => {
+describe('vehiclePoints', () => {
+  // DETR answers in a 1333 x 800 resized frame, whatever the camera's own size
   const det = (label: string, score: number, x: number, y: number) => ({ label, score, box: { xmin: x - 10, ymin: y - 10, xmax: x + 10, ymax: y + 10 } });
-  it('counts confident vehicles by where their centre falls in a 4 by 4 grid', () => {
-    const r = countGrid([det('car', 0.9, 100, 100), det('truck', 0.8, 1900, 1070), det('bus', 0.7, 1000, 600), det('motorcycle', 0.6, 100, 120)], 1920, 1080);
-    expect(r.total).toBe(4);
-    expect(r.grid[0]).toBe(2); // top-left
-    expect(r.grid[15]).toBe(1); // bottom-right
-    expect(r.grid[2 * 4 + 2]).toBe(1); // middle
+  it('places each box centre on a 0-1000 scale of the frame', () => {
+    expect(vehiclePoints([det('car', 0.9, 666.5, 400)])).toEqual([{ x: 500, y: 500, k: 'car' }]);
+    expect(vehiclePoints([det('car', 0.9, 1333, 800)])).toEqual([{ x: 1000, y: 1000, k: 'car' }]);
   });
-  it('leaves out people, other objects and unsure detections', () => {
-    const r = countGrid([det('person', 0.99, 100, 100), det('car', 0.3, 100, 100), det('traffic light', 0.9, 50, 50)], 1920, 1080);
-    expect(r.total).toBe(0);
-    expect(r.grid.every((n) => n === 0)).toBe(true);
+  it('names the vehicle type, keeps riders (motorbikes are often seen as a person) and drops the rest', () => {
+    const r = vehiclePoints([det('truck', 0.8, 100, 100), det('bus', 0.7, 100, 100), det('motorcycle', 0.6, 100, 100), det('person', 0.9, 100, 100), det('traffic light', 0.9, 100, 100), det('car', 0.3, 100, 100)]);
+    expect(r.map((v) => v.k)).toEqual(['lorry', 'bus', 'moto', 'rider']);
+  });
+  it('packs points as x, y, type code triples for storage', () => {
+    expect(packPoints([{ x: 10, y: 20, k: 'car' }, { x: 30, y: 40, k: 'rider' }])).toEqual([10, 20, 0, 30, 40, 4]);
+  });
+});
+
+describe('dirCounts', () => {
+  const pt = (x: number, y: number, k: 'car' | 'lorry' | 'bus' | 'moto' | 'rider' = 'car') => ({ x, y, k });
+  it('counts each vehicle for the direction of the lane it is in, by type', () => {
+    const r = dirCounts('2701', [pt(521, 648), pt(521, 648, 'lorry'), pt(573, 787, 'lorry')])!;
+    expect(r.jb).toEqual({ car: 1, lorry: 1, bus: 0, moto: 0 });
+    expect(r.sg).toEqual({ car: 0, lorry: 1, bus: 0, moto: 0 });
+  });
+  it('counts a rider as a motorbike once, and ignores people off the road', () => {
+    const r = dirCounts('2702', [pt(208, 741, 'rider'), pt(150, 150, 'moto'), pt(208, 745, 'rider'), pt(208, 741, 'moto'), pt(833, 185, 'rider')])!;
+    expect(r.sg.moto).toBe(1);
+    expect(r.jb.moto).toBe(0);
+  });
+  it('one motorbike is one, whether it is seen as the bike, its rider, or a rider and a passenger (riders sit above the bike)', () => {
+    // 2704's centre carriageway, as seen live: rider about 35 above the bike, a passenger just behind
+    const r = dirCounts('2704', [pt(520, 600, 'rider'), pt(522, 612, 'rider'), pt(521, 640, 'moto'), pt(680, 820, 'rider'), pt(683, 832, 'rider')])!;
+    expect(r.jb.moto).toBe(2);
+  });
+  it('a person standing in a car lane (an officer at the booths, say) is not a motorbike', () => {
+    // 4713's queue towards the booths
+    expect(dirCounts('4713', [pt(800, 450, 'rider')])!.jb.moto).toBe(0);
+  });
+  it('a person just off the road does not hide a rider in the motorbike lane', () => {
+    expect(dirCounts('2702', [pt(165, 745, 'rider'), pt(175, 741, 'rider')])!.sg.moto).toBe(1);
+  });
+  it('4703: one motorbike in the lane by the cones does not hand it to Singapore', () => {
+    expect(dirCounts('4703', [pt(469, 300, 'rider'), pt(469, 310, 'moto')])!.lent).toBe('jb');
+  });
+  it('keeps no people: a lone rider in a motorbike lane is kept as a motorbike, other people are dropped', () => {
+    const kept = keepPoints('2702', [pt(208, 741, 'rider'), pt(833, 185, 'rider'), pt(150, 150, 'car'), pt(500, 900, 'rider'), pt(500, 910, 'moto')]);
+    expect(kept).toEqual([pt(208, 741, 'moto'), pt(150, 150, 'car'), pt(500, 910, 'moto')]);
+    expect(keepPoints('9999', [pt(1, 1, 'rider'), pt(2, 2, 'bus')])).toEqual([pt(2, 2, 'bus')]);
+  });
+  it('4703: the lane by the cones counts for Singapore when it is queued and the Johor lanes are clear', () => {
+    const lent = [pt(469, 306), pt(417, 278), pt(469, 306, 'lorry')];
+    expect(dirCounts('4703', lent)).toMatchObject({ lent: 'sg', sg: { car: 2, lorry: 1 }, jb: { car: 0 } });
+    expect(dirCounts('4703', [pt(469, 306), pt(260, 213), pt(260, 213)])).toMatchObject({ lent: 'jb', jb: { car: 3 } });
+  });
+  it('knows nothing about a camera it has no lanes for', () => {
+    expect(dirCounts('9999', [pt(1, 1)])).toBeNull();
   });
 });

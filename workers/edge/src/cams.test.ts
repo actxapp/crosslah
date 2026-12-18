@@ -4,17 +4,18 @@ import { mergeFrames, type Frame } from './cams';
 const f = (id: string, image: string | null, captured_at: string | null = '2026-12-18T05:00:00Z'): Frame => ({ id, image, captured_at, lat: 1, lng: 103 });
 
 describe('mergeFrames', () => {
+  const T = Date.parse('2026-12-18T05:10:00Z'); // a fixed "now", so these do not expire with the clock
   it('keeps the last good frame for a camera the feed left out', () => {
-    const out = mergeFrames([f('2701', 'old1'), f('2702', 'old2')], [f('2701', 'new1', '2026-12-18T05:01:00Z')], ['2701', '2702']);
+    const out = mergeFrames([f('2701', 'old1'), f('2702', 'old2')], [f('2701', 'new1', '2026-12-18T05:01:00Z')], ['2701', '2702'], T);
     expect(out.map((x) => [x.id, x.image])).toEqual([['2701', 'new1'], ['2702', 'old2']]);
     expect(out[1].captured_at).toBe('2026-12-18T05:00:00Z');
   });
   it('keeps the last good frame when the feed sends a camera with no image', () => {
-    const out = mergeFrames([f('2701', 'old1')], [f('2701', null, null)], ['2701']);
+    const out = mergeFrames([f('2701', 'old1')], [f('2701', null, null)], ['2701'], T);
     expect(out[0].image).toBe('old1');
   });
   it('keeps every last frame when the fetch failed', () => {
-    const out = mergeFrames([f('2701', 'old1'), f('2702', 'old2')], null, ['2701', '2702']);
+    const out = mergeFrames([f('2701', 'old1'), f('2702', 'old2')], null, ['2701', '2702'], T);
     expect(out.map((x) => x.image)).toEqual(['old1', 'old2']);
   });
   it('drops a kept frame once it is over 2 hours old', () => {

@@ -1,7 +1,6 @@
 // Vehicle counts from the LTA checkpoint cameras (Workers AI object detection, @cf/facebook/detr-resnet-50).
-// Only the counts are kept: no image is stored. Phase 1 collects them per 4x4 grid cell so each camera's lanes
-// can be mapped to a direction before the counts are allowed to move any crossing time.
-export const VEHICLES = new Set(['car', 'truck', 'bus', 'motorcycle']);
+// Only each vehicle's rough position and type are kept, never the image. lanes.ts maps the positions to each
+// direction's lanes; the counts are collected before they are allowed to move any crossing time.
 export const MIN_SCORE = 0.5;
 
 export type Detection = { label: string; score: number; box: { xmin: number; ymin: number; xmax: number; ymax: number } };
@@ -23,19 +22,29 @@ export function jpegSize(b: Uint8Array): { w: number; h: number } | null {
   return null;
 }
 
-/** Confident vehicles, counted by the 4x4 cell (row-major, top-left first) their box centre falls in. */
-export function countGrid(dets: Detection[], w: number, h: number, minScore = MIN_SCORE): { total: number; grid: number[] } {
-  const grid = new Array(16).fill(0);
-  let total = 0;
+export type Kind = 'car' | 'lorry' | 'bus' | 'moto' | 'rider';
+export type Pt = { x: number; y: number; k: Kind };
+const KIND: Record<string, Kind> = { car: 'car', truck: 'lorry', bus: 'bus', motorcycle: 'moto', person: 'rider' };
+const CODE: Kind[] = ['car', 'lorry', 'bus', 'moto', 'rider'];
+// DETR on Workers AI gives boxes in its input stretched to a fixed 1333 x 800, not in the camera frame's own pixels
+// (checked on 1920 x 1080 LTA frames, 18 Dec 2026: unscaled boxes reach y 795, which a shape-keeping 1333 x 750
+// could not, and boxes scaled from 1333 x 800 sit on the vehicles), so the frame's own size does not matter
+const SPACE = { w: 1333, h: 800 };
+
+/** Confident vehicles (and people, as motorbike riders are often seen as one) as box centres on a 0-1000 scale of the frame. */
+export function vehiclePoints(dets: Detection[], minScore = MIN_SCORE): Pt[] {
+  const out: Pt[] = [];
   for (const d of dets) {
-    if (!VEHICLES.has(d.label) || !(d.score >= minScore)) continue;
-    const cx = (d.box.xmin + d.box.xmax) / 2, cy = (d.box.ymin + d.box.ymax) / 2;
-    const col = Math.min(3, Math.max(0, Math.floor((cx / w) * 4))), row = Math.min(3, Math.max(0, Math.floor((cy / h) * 4)));
-    grid[row * 4 + col]++;
-    total++;
+    const k = KIND[d.label];
+    if (!k || !(d.score >= minScore)) continue;
+    const s = (v: number, max: number) => Math.min(1000, Math.max(0, Math.round((v / max) * 1000)));
+    out.push({ x: s((d.box.xmin + d.box.xmax) / 2, SPACE.w), y: s((d.box.ymin + d.box.ymax) / 2, SPACE.h), k });
   }
-  return { total, grid };
+  return out;
 }
+
+/** Points flattened to x, y, type code triples (car 0, lorry 1, bus 2, moto 3) for storage; keepPoints removes riders first. */
+export const packPoints = (pts: Pt[]) => pts.flatMap((p) => [p.x, p.y, CODE.indexOf(p.k)]);
 
 /** Frames with an image whose camera has a new capture time since `prev`. Keyed by camera and time, not by link:
  *  DataMall signs its links afresh on every fetch, so the link alone would make every frame look new. */

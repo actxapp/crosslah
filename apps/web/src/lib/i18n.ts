@@ -190,8 +190,8 @@ const en = {
         'Weather on the card is measured first: rain at the NEA gauges near the checkpoint in the last 20 minutes, and the air temperature at Woodlands Avenue 9 or Tuas South. Then NEA\'s own words for what is coming, from its 2-hour forecast and then its 24-hour forecast. NEA and MET Malaysia do not publish a chance of rain, so crosslah does not show one.',
       ] },
       { h: 'Cameras and exchange rate', p: [
-        'Camera images come from LTA and usually update every minute or two. If a new image does not arrive or will not load, the last good one stays, with its age shown. The replay shows the frames from the last hour.',
-        'crosslah also counts the vehicles in each new camera image with an image-recognition model (Cloudflare Workers AI). Only the counts are kept, never the image. For now they are collected only to learn each camera\'s lanes; they do not change any time yet.',
+        'Camera images come from LTA and update about every 5 minutes. If a new image does not arrive or will not load, the last good one stays, with its age shown. The replay shows the frames from the last hour.',
+        'crosslah also finds the vehicles in each new camera image with an image-recognition model (Cloudflare Workers AI): cars, lorries, buses and motorbikes, and which direction\'s lanes they are in. Only each vehicle\'s rough position and type are kept, never the image. For now this is only collected, to compare with crossing times; it does not change any time yet.',
         'The exchange rate is Bank Negara Malaysia\'s daily noon middle rate. Money changers and banks charge their own rates.',
       ] },
       { h: 'Limits', p: [
@@ -383,8 +383,8 @@ const ms: Dict = {
         'Cuaca pada kad diukur dahulu: hujan di tolok NEA berhampiran pusat pemeriksaan dalam 20 minit lepas, dan suhu udara di Woodlands Avenue 9 atau Tuas South. Kemudian perkataan NEA sendiri tentang cuaca akan datang, daripada ramalan 2 jam dan kemudian ramalan 24 jamnya. NEA dan MET Malaysia tidak menerbitkan peluang hujan, jadi crosslah tidak memaparkannya.',
       ] },
       { h: 'Kamera dan kadar pertukaran', p: [
-        'Imej kamera daripada LTA dan biasanya dikemas kini setiap satu atau dua minit. Jika imej baharu tidak tiba atau tidak dapat dimuatkan, imej terakhir yang baik kekal, dengan usianya ditunjukkan. Main semula menunjukkan bingkai sejam lepas.',
-        'crosslah juga mengira kenderaan dalam setiap imej kamera baharu dengan model pengecaman imej (Cloudflare Workers AI). Hanya kiraan disimpan, bukan imej. Buat masa ini ia hanya dikumpul untuk mempelajari lorong setiap kamera; ia belum mengubah sebarang masa.',
+        'Imej kamera daripada LTA dan dikemas kini lebih kurang setiap 5 minit. Jika imej baharu tidak tiba atau tidak dapat dimuatkan, imej terakhir yang baik kekal, dengan usianya ditunjukkan. Main semula menunjukkan bingkai sejam lepas.',
+        'crosslah juga mengenal pasti kenderaan dalam setiap imej kamera baharu dengan model pengecaman imej (Cloudflare Workers AI): kereta, lori, bas dan motosikal, serta lorong arah mana ia berada. Hanya kedudukan kasar dan jenis setiap kenderaan disimpan, bukan imej. Buat masa ini ia hanya dikumpul untuk dibandingkan dengan masa melintas; ia belum mengubah sebarang masa.',
         'Kadar pertukaran ialah kadar tengah harian tengah hari Bank Negara Malaysia. Pengurup wang dan bank mengenakan kadar sendiri.',
       ] },
       { h: 'Had', p: [
@@ -576,8 +576,8 @@ const zh: Dict = {
         '卡片上的天气先显示实测：关卡附近 NEA 雨量计过去 20 分钟的降雨，以及兀兰 9 道或大士南的气温。然后是 NEA 对未来天气的描述，先用 2 小时预报，再用 24 小时预报。NEA 和 MET Malaysia 都不公布降雨概率，因此 crosslah 不显示。',
       ] },
       { h: '摄像头和汇率', p: [
-        '摄像头图片来自 LTA，通常每一两分钟更新。如果新图片没有送达或无法加载，会保留最后一张正常的图片并显示其时间。回放显示过去一小时的画面。',
-        'crosslah 还会用图像识别模型（Cloudflare Workers AI）统计每张新摄像头图片中的车辆数量。只保存数量，不保存图片。目前这些数据只用于了解每个摄像头的车道，尚不影响任何时间。',
+        '摄像头图片来自 LTA，约每 5 分钟更新。如果新图片没有送达或无法加载，会保留最后一张正常的图片并显示其时间。回放显示过去一小时的画面。',
+        'crosslah 还会用图像识别模型（Cloudflare Workers AI）识别每张新摄像头图片中的车辆：汽车、罗厘、巴士和摩托车，以及它们在哪个方向的车道上。只保存每辆车的大致位置和类型，不保存图片。目前这些数据只用于与通关时间作比较，尚不影响任何时间。',
         '汇率为马来西亚国家银行每日中午中间价。兑换商和银行收取各自的汇率。',
       ] },
       { h: '局限', p: [
@@ -775,8 +775,8 @@ const ta: Dict = {
         'அட்டையில் உள்ள வானிலை முதலில் அளவீடுகளைக் காட்டுகிறது: கடந்த 20 நிமிடங்களில் சாவடி அருகே NEA மழைமானிகளில் பதிவான மழை, உட்லண்ட்ஸ் அவென்யூ 9 அல்லது துவாஸ் சவுத்தில் காற்று வெப்பநிலை. பிறகு வரவிருப்பது பற்றி NEA வின் சொற்கள், முதலில் 2 மணிநேர முன்னறிவிப்பு, பிறகு 24 மணிநேர முன்னறிவிப்பு. NEA வும் MET Malaysia வும் மழை வாய்ப்பு சதவீதத்தை வெளியிடுவதில்லை, எனவே crosslah அதைக் காட்டுவதில்லை.',
       ] },
       { h: 'கேமராக்கள் மற்றும் நாணய விகிதம்', p: [
-        'கேமரா படங்கள் LTA இலிருந்து வருகின்றன, பொதுவாக ஒன்று இரண்டு நிமிடங்களுக்கு ஒருமுறை புதுப்பிக்கப்படுகின்றன. புதிய படம் வரவில்லை அல்லது ஏற்றப்படவில்லை என்றால், கடைசியாகச் சரியாக வந்த படம் அதன் நேரத்துடன் காட்டப்படும். மறுஒளிபரப்பு கடந்த ஒரு மணிநேரப் படங்களைக் காட்டுகிறது.',
-        'ஒவ்வொரு புதிய கேமரா படத்திலும் உள்ள வாகனங்களை crosslah ஒரு பட அடையாள மாதிரியால் (Cloudflare Workers AI) எண்ணுகிறது. எண்ணிக்கை மட்டுமே சேமிக்கப்படும், படம் அல்ல. இப்போதைக்கு இது ஒவ்வொரு கேமராவின் பாதைகளைக் கற்றுக்கொள்ள மட்டுமே சேகரிக்கப்படுகிறது; எந்த நேரத்தையும் இன்னும் மாற்றுவதில்லை.',
+        'கேமரா படங்கள் LTA இலிருந்து வருகின்றன, சுமார் 5 நிமிடங்களுக்கு ஒருமுறை புதுப்பிக்கப்படுகின்றன. புதிய படம் வரவில்லை அல்லது ஏற்றப்படவில்லை என்றால், கடைசியாகச் சரியாக வந்த படம் அதன் நேரத்துடன் காட்டப்படும். மறுஒளிபரப்பு கடந்த ஒரு மணிநேரப் படங்களைக் காட்டுகிறது.',
+        'ஒவ்வொரு புதிய கேமரா படத்திலும் உள்ள வாகனங்களை crosslah ஒரு பட அடையாள மாதிரியால் (Cloudflare Workers AI) கண்டறிகிறது: கார்கள், லாரிகள், பேருந்துகள், மோட்டார் சைக்கிள்கள், அவை எந்தத் திசைப் பாதையில் உள்ளன என்பதும். ஒவ்வொரு வாகனத்தின் தோராயமான இடமும் வகையும் மட்டுமே சேமிக்கப்படும், படம் அல்ல. இப்போதைக்கு இது கடக்கும் நேரங்களுடன் ஒப்பிட மட்டுமே சேகரிக்கப்படுகிறது; எந்த நேரத்தையும் இன்னும் மாற்றுவதில்லை.',
         'நாணய விகிதம் பேங்க் நெகாரா மலேசியாவின் தினசரி மதிய நடு விகிதம். நாணய மாற்றுநர்களும் வங்கிகளும் தங்கள் சொந்த விகிதங்களை வசூலிக்கின்றனர்.',
       ] },
       { h: 'வரம்புகள்', p: [

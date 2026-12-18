@@ -8,7 +8,8 @@
 
 import { LIVE_PARTS, liveBundle } from './live';
 import { handleFeedback, handleHello } from './usage';
-import { countGrid, jpegSize, newFrames, type Detection } from './vision';
+import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
+import { dirCounts, keepPoints } from './lanes';
 import { mergeAlerts, type Alert, type Incident } from './alerts';
 import { KEEP_MS, SIGNED_KEEP_MS, mergeFrames, type Frame } from './cams';
 import { BRIDGE_PAGES, bridgeCrawl, bridgeMissing, type BandLink } from './bands';
@@ -137,17 +138,18 @@ async function countFrame(env: Env, f: Frame) {
   const res = await fetch(f.image, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) return null;
   const bytes = new Uint8Array(await res.arrayBuffer());
-  const size = jpegSize(bytes);
-  if (!size) return null;
+  if (!jpegSize(bytes)) return null; // not an image (an error page, say)
   const dets = (await env.AI.run(DETR, { image: [...bytes] })) as Detection[];
-  return { cam: f.id, at: f.captured_at, ...countGrid(Array.isArray(dets) ? dets : [], size.w, size.h) };
+  const pts = vehiclePoints(Array.isArray(dets) ? dets : []);
+  const kept = keepPoints(f.id, pts); // no people: riders become their motorbike, anyone else is dropped
+  return { cam: f.id, at: f.captured_at, total: kept.length, v: packPoints(kept), pts };
 }
 
 /** Count vehicles in each camera frame that is new since the last run, and keep the counts (phase 1: calibration). */
 async function countCams(env: Env, frames: Frame[], prev: Frame[] | undefined) {
   const rows = (await Promise.all(newFrames(frames, prev).map((f) => countFrame(env, f).catch((e) => { console.error(String(e)); return null; }))))
     .filter((r) => r != null);
-  if (rows.length) await rpc(env, 'ingest_cam_counts', { p: rows });
+  if (rows.length) await rpc(env, 'ingest_cam_counts', { p: rows.map(({ pts: _pts, ...r }) => r) });
 }
 
 /** Every minute: publish the cameras, then count vehicles in the new frames (after, so counting never delays them). */
@@ -697,7 +699,9 @@ export default {
     if (url.pathname === '/__vision' && env.DEV_TOOLS === 'true' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) {
       // dev helper: vehicle counts for the current camera frames, without storing anything
       const got = await fetchCameras(env);
-      return Response.json(await Promise.all(got.frames.map((f) => countFrame(env, f).catch((e) => ({ cam: f.id, error: String(e) })))));
+      return Response.json(await Promise.all(got.frames.map((f) => countFrame(env, f)
+        .then((r) => r && { cam: r.cam, at: r.at, total: r.total, ...dirCounts(r.cam, r.pts), ...(url.searchParams.has('pts') ? { pts: r.pts } : {}) })
+        .catch((e) => ({ cam: f.id, error: String(e) })))));
     }
     if (url.pathname === '/data/live.json' && req.method === 'GET') return serveLive(req, url, env, ctx);
     if (url.pathname.startsWith('/data/') && req.method === 'GET') return serveData(req, url, env, ctx);
