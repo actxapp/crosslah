@@ -63,3 +63,28 @@ describe('smoothEstimate over many renders', () => {
     expect(smoothEstimate('k', withRoad(30, ['road']), T + 2 * MIN).road).toBeCloseTo(20, 5);
   });
 });
+
+describe('smoothEstimate for the picked card (18 Dec 2026)', () => {
+  beforeEach(() => resetSmoothing());
+  const pick = (tag: string, from = 'board') => ({ from, tag });
+  it('starts from the board number when TomTom arrives, then eases to it', () => {
+    smoothEstimate('board', withRoad(10), T);
+    expect(smoothEstimate('sel', withRoad(16, ['tomtom']), T, pick('causeway')).road).toBe(10);
+    expect(smoothEstimate('sel', withRoad(16, ['tomtom']), T + 2 * MIN, pick('causeway')).road).toBeCloseTo(13, 5);
+  });
+  it('eases back down when the TomTom reading expires', () => {
+    smoothEstimate('board', withRoad(10), T);
+    smoothEstimate('sel', withRoad(16, ['tomtom']), T, pick('causeway'));
+    smoothEstimate('sel', withRoad(16, ['tomtom']), T + 2 * MIN, pick('causeway'));
+    expect(smoothEstimate('sel', withRoad(10), T + 4 * MIN, pick('causeway')).road).toBeCloseTo(11.5, 5);
+  });
+  it('starts again from the board number when another crossing is picked', () => {
+    smoothEstimate('board', withRoad(10), T);
+    smoothEstimate('sel', withRoad(16, ['tomtom']), T, pick('causeway'));
+    smoothEstimate('board2', withRoad(20), T + 2 * MIN);
+    expect(smoothEstimate('sel', withRoad(25, ['tomtom']), T + 2 * MIN, pick('second_link', 'board2')).road).toBe(20);
+  });
+  it('shows the target as it is when the board has no number yet', () => {
+    expect(smoothEstimate('sel', withRoad(16, ['tomtom']), T, pick('causeway')).road).toBe(16);
+  });
+});

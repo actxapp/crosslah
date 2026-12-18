@@ -3,7 +3,7 @@
 import { levelOf, rangeOf, type DriveEstimate } from './drive';
 
 /** seen: when each live source was first seen (−∞ for those already there when the trip was first shown) */
-type Kept = { at: number; road: number; sg: number; bridge: number; jb: number; seen: Record<string, number> };
+type Kept = { at: number; road: number; sg: number; bridge: number; jb: number; seen: Record<string, number>; tag?: string };
 const kept = new Map<string, Kept>();
 const HALF_MIN = 2, FAST_HALF_MIN = 1, RESTART_MS = 15 * 60_000, FAST_FOR_MS = 10 * 60_000;
 /** official LTA readings with trust 4: for 10 minutes after one arrives, a rise shows twice as fast */
@@ -11,12 +11,16 @@ const STRONG = ['road', 'jam'];
 
 export function resetSmoothing() { kept.clear(); }
 
-/** `key`: one trip as one visitor sees it (crossing, direction, mode, with or without TomTom). */
-export function smoothEstimate(key: string, target: DriveEstimate, now: number): DriveEstimate {
+const live = (p: Kept | undefined, now: number): p is Kept => !!p && now >= p.at && now - p.at < RESTART_MS;
+
+/** `key`: one trip as one visitor sees it. `pick`: the card the visitor picked (`tag` = its crossing), which starts
+ *  from the board's number under `from` whenever the pick changes, so TomTom arriving or expiring eases in, never jumps. */
+export function smoothEstimate(key: string, target: DriveEstimate, now: number, pick?: { from: string; tag: string }): DriveEstimate {
   const t = { road: target.road, ...target.stages };
-  const prev = kept.get(key);
+  const own = kept.get(key);
+  const prev = pick && !(live(own, now) && own.tag === pick.tag) ? kept.get(pick.from) : own;
   let s = t;
-  const cont = !!prev && now >= prev.at && now - prev.at < RESTART_MS;
+  const cont = live(prev, now);
   const seen: Record<string, number> = {};
   for (const k of target.live) seen[k] = cont ? prev!.seen[k] ?? now : -Infinity;
   if (cont) {
@@ -29,7 +33,7 @@ export function smoothEstimate(key: string, target: DriveEstimate, now: number):
     s = { road: ease(p.road, t.road), sg: ease(p.sg, t.sg), bridge: ease(p.bridge, t.bridge), jb: ease(p.jb, t.jb) };
   }
   // easing compounds over time, so many renders in one minute move the number no more than one would
-  kept.set(key, { at: now, ...s, seen });
+  kept.set(key, { at: now, ...s, seen, tag: pick?.tag });
   if (s === t) return target;
   const checkpoints = s.sg + s.bridge + s.jb, total = s.road + checkpoints;
   const quiet = (target.road + target.checkpoints) / target.ratio;

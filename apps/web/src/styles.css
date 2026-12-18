@@ -699,6 +699,7 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .src-tag { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 0 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; color: var(--ink-2); border: 1px dashed var(--line); }
 .src-tag.on { color: var(--ok-ink); border: 1px solid currentColor; }
 .src-tag.on::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.src-tag.tt::before { content: none; }
 
 /* why chips: each live condition and its minutes */
 .why { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }

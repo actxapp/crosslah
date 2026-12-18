@@ -132,7 +132,7 @@ function bridgeCrawlNow(adv: AdvisoriesDoc | null | undefined, c: Crossing, d: D
 
 /** ttDelay: this visitor's TomTom delay, for their own card only (the header gauge stays on LTA data, the same for all).
  *  raw: the estimate as worked out this minute, not eased (the admin check page). */
-export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDelay?: number | null, raw = false) {
+export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDelay?: number | null, raw = false, picked = false) {
   const app = useApp();
   const { snapshot, advisories, cameras, now } = app;
   const direction = dir ?? app.direction;
@@ -175,7 +175,11 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDel
     ttDelay,
   });
   // eased only once the data is in: a first guess made before it loads must not hold the number down
-  const shown = raw || !h || !snapshot ? est : smoothEstimate(`${c}|${direction}|${mode}|${ttDelay != null ? 'tt' : 'lta'}`, est, now);
+  // the picked card starts from the board's number and eases when TomTom comes or goes, so a tap never jumps it
+  const board = `${c}|${direction}|${mode}|lta`;
+  const shown = raw || !h || !snapshot ? est
+    : picked ? smoothEstimate(`${direction}|${mode}|picked`, est, now, { from: board, tag: c })
+    : smoothEstimate(board, est, now);
   return { ...shown, ready: !!h };
 }
 
@@ -260,12 +264,13 @@ export function useHourAdj(c: Crossing, offset: number) {
   };
 }
 
-/** tt: this visitor's TomTom reading for the card they are looking at (used only while under 10 minutes old). */
-export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null): Answer {
+/** tt: this visitor's TomTom reading for the card they are looking at (used only while under 10 minutes old).
+ *  picked: this is that card, shown after the board's own numbers. */
+export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, picked = false): Answer {
   const { snapshot, network, direction, now, stops, advisories } = useApp();
   const h = useHistory(`${c}_${direction}`);
   const fresh = tt && now - Date.parse(tt.at) < TT_FRESH_MS ? tt : null;
-  const drive = useDriveEstimate(c, mode, undefined, mode === 'car' || mode === 'moto' ? fresh?.delay : null);
+  const drive = useDriveEstimate(c, mode, undefined, mode === 'car' || mode === 'moto' ? fresh?.delay : null, false, picked);
   const adj = useHourAdj(c, 0);
   const sg = new Date(now + 8 * 3600_000);
   const dow = sg.getUTCDay(), hour = sg.getUTCHours();
@@ -592,7 +597,7 @@ function Selected({ a, mode }: { a: Answer; mode: Mode }) {
     <section className="hero" aria-labelledby="sel-h" aria-live="polite">
       <header>
         <h2 id="sel-h">{t[a.c]} · {label[mode]}</h2>
-        <span className="sel-tags"><StatusChip key={a.level} level={a.level} /><SourceTag live={a.live} /></span>
+        <span className="sel-tags"><StatusChip key={a.level} level={a.level} /><SourceTag live={a.live} />{a.tt ? <span className="src-tag on tt" title={t.tomtomNote}>{t.ttTag}</span> : null}</span>
       </header>
       {a.m != null ? (
         <p className="sel-range"><strong>{a.m} {t.min}</strong>{a.lo != null ? <> · {a.lo}–{a.hi} · {t.driveEstTag}</> : <> · {t.walkCkpt}</>}</p>
@@ -669,7 +674,7 @@ export default function Home({ sharing = false, onShare = () => {} }: { sharing?
   const loading = (!network || !snapshot) && !dataDown;
   // wait for the data: until then the auto-picked card is a placeholder and the call would be wasted
   const tt = useTomTom(selC, direction, !loading && (mode === 'car' || mode === 'moto'));
-  const selA = useAnswer(selC, mode, tt);
+  const selA = useAnswer(selC, mode, tt, true); // after the board's numbers above, which it starts from
   const shown: Answers = { ...answers, [selC]: { ...answers[selC], [mode]: selA } };
   const favOptions = favs.filter((f) => f.kind === 'option').map((f) => network?.options.find((o) => o.id === f.id)).filter(Boolean) as JourneyOption[];
   const favRoutes = favs.filter((f) => f.kind === 'route').map((f) => routes?.routes.find((r) => r.id === f.id)).filter(Boolean);
