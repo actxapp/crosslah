@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jbForecast, sgForecast } from './weather';
+import { jbForecast, sg24Periods, sgForecast, tempNear } from './weather';
 
 describe('sgForecast', () => {
   it('keeps the 2-hour forecast for Woodlands (Causeway) and Tuas (Second Link)', () => {
@@ -29,5 +29,33 @@ describe('jbForecast, two Johor Bahru locations', () => {
     const r = (id: string, date: string, am: string) => ({ location: { location_id: id, location_name: 'Johor Bahru' }, date, morning_forecast: am, afternoon_forecast: '', night_forecast: '' });
     const out = jbForecast([r('Ds090', '2026-12-16', 'district'), r('Tn139', '2026-12-16', 'town'), r('Ds090', '2026-12-17', 'district only')], '2026-12-16');
     expect(out.map((d) => [d.date, d.am])).toEqual([['2026-12-16', 'town'], ['2026-12-17', 'district only']]);
+  });
+});
+
+describe('sg24Periods', () => {
+  it('takes NEA 24-hour periods: north region for Woodlands, west for Tuas', () => {
+    const doc = { data: { records: [{ periods: [
+      { regions: { north: { text: 'Thundery Showers' }, west: { text: 'Partly Cloudy (Day)' } }, timePeriod: { start: '2026-12-18T12:00:00+08:00', end: '2026-12-18T18:00:00+08:00' } },
+      { regions: { north: { text: 'Fair (Night)' }, west: { text: 'Fair (Night)' } }, timePeriod: { start: '2026-12-18T18:00:00+08:00', end: '2026-12-19T06:00:00+08:00' } },
+    ] }] } };
+    expect(sg24Periods(doc)).toEqual([
+      { start: '2026-12-18T04:00:00.000Z', end: '2026-12-18T10:00:00.000Z', causeway: 'Thundery Showers', second_link: 'Partly Cloudy (Day)' },
+      { start: '2026-12-18T10:00:00.000Z', end: '2026-12-18T22:00:00.000Z', causeway: 'Fair (Night)', second_link: 'Fair (Night)' },
+    ]);
+  });
+  it('gives nothing for an odd document', () => {
+    expect(sg24Periods(null)).toEqual([]);
+    expect(sg24Periods({ data: {} })).toEqual([]);
+  });
+});
+
+describe('tempNear', () => {
+  it('reads the Woodlands Ave 9 and Tuas South air temperature', () => {
+    const doc = { data: { readings: [{ timestamp: '2026-12-18T13:38:00+08:00', data: [{ stationId: 'S104', value: 33.2 }, { stationId: 'S115', value: 31.9 }, { stationId: 'S24', value: 30 }] }] } };
+    expect(tempNear(doc)).toEqual({ at: '2026-12-18T05:38:00.000Z', causeway: 33.2, second_link: 31.9 });
+  });
+  it('leaves a station out when it has no reading', () => {
+    const doc = { data: { readings: [{ timestamp: '2026-12-18T13:38:00+08:00', data: [{ stationId: 'S115', value: 31.9 }] }] } };
+    expect(tempNear(doc)?.causeway).toBeNull();
   });
 });

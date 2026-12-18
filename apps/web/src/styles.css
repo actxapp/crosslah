@@ -943,8 +943,15 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .cross-group .src { font-size: 0.8rem; white-space: nowrap; }
 .fx .fuel { margin: 8px 0 0; line-height: 1.5; }
 .fx .fuel span { white-space: nowrap; }
-.other-way { margin: 6px 4px 0; color: var(--ink-2); }
-.other-way .link-btn { font-weight: 600; }
 .nav-links a { font-weight: 600; }
 .best .peak-line { margin: 8px 0 0; font-weight: 600; color: var(--ink-2); }
 .cam-out { display: flex; gap: 16px; flex-wrap: wrap; }
+/* v1.0.10 board: unit in each cell, the other way as the board's last row */
+.cell .unit { font-size: 0.62rem; font-weight: 700; letter-spacing: 0; margin-left: 2px; opacity: 0.75; }
+.board-other { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--board-line); padding: 8px 12px 8px 14px; }
+.board-other p { margin: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 0.8125rem; }
+.board-other .bo-h { font-weight: 700; color: var(--board-ink); }
+.board-other .bo-v { color: var(--board-sub); font-variant-numeric: tabular-nums; }
+.bo-switch { flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--board-line); background: transparent; color: var(--board-ink); font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: pointer; }
+.bo-switch:active { transform: scale(0.96); }
+.bo-switch:focus-visible { outline: 3px solid var(--board-num); outline-offset: 2px; }

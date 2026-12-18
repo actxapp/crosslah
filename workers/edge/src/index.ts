@@ -8,6 +8,7 @@
 
 import { LIVE_PARTS, liveBundle } from './live';
 import { handleFeedback, handleHello } from './usage';
+import { countGrid, jpegSize, newFrames, type Detection } from './vision';
 import { mergeAlerts, type Alert, type Incident } from './alerts';
 import { KEEP_MS, SIGNED_KEEP_MS, mergeFrames, type Frame } from './cams';
 import { BRIDGE_PAGES, bridgeCrawl, bridgeMissing, type BandLink } from './bands';
@@ -16,7 +17,7 @@ import { jbBusKmh, readVehicles } from './gtfsrt';
 import { bridgeMinutes, type BridgeRow } from './bridge';
 import { handleTomTom, sameOrigin, signPass, verifyPass } from './tomtom';
 import { backfillSlots, dgsFetch } from './dgs';
-import { MY_URL, SG_2H_URL, jbForecast, sgForecast, type JbDay, type SgForecast } from './weather';
+import { MY_URL, SG_24H_URL, SG_2H_URL, TEMP_URL, jbForecast, sg24Periods, sgForecast, tempNear, type JbDay, type SgForecast, type SgPeriod, type Temp } from './weather';
 import { RAIN_URL, rainNear, type Rain } from './rain';
 
 export interface Env {
@@ -25,7 +26,8 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY: string;
   TURNSTILE_SECRET: string;
   LTA_DATAMALL_KEY?: string;
-  DEV_TOOLS?: string; // "true" enables GET /__publish (local only)
+  DEV_TOOLS?: string; // "true" enables GET /__publish and /__vision (local only)
+  AI?: { run(model: string, input: unknown): Promise<unknown> }; // Workers AI: vehicle counts from camera frames
   CAMERA_IDS: string;
   SESSION_TTL_HOURS: string;
   DATA_GOV_SG_KEY?: string; // secret, optional: data.gov.sg API key for its higher rate limit (works keyless too)
@@ -128,8 +130,34 @@ async function backfill(env: Env, history: Record<string, [string, string][]>) {
   }
 }
 
-/** Every minute: latest frame per camera, plus the last hour of permanent frame links for replay. */
+const DETR = '@cf/facebook/detr-resnet-50';
+/** Vehicle counts for one camera frame (Workers AI). The image is only read here; nothing of it is stored. */
+async function countFrame(env: Env, f: Frame) {
+  if (!env.AI || !f.image || !f.captured_at) return null;
+  const res = await fetch(f.image, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) return null;
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  const size = jpegSize(bytes);
+  if (!size) return null;
+  const dets = (await env.AI.run(DETR, { image: [...bytes] })) as Detection[];
+  return { cam: f.id, at: f.captured_at, ...countGrid(Array.isArray(dets) ? dets : [], size.w, size.h) };
+}
+
+/** Count vehicles in each camera frame that is new since the last run, and keep the counts (phase 1: calibration). */
+async function countCams(env: Env, frames: Frame[], prev: Frame[] | undefined) {
+  const rows = (await Promise.all(newFrames(frames, prev).map((f) => countFrame(env, f).catch((e) => { console.error(String(e)); return null; }))))
+    .filter((r) => r != null);
+  if (rows.length) await rpc(env, 'ingest_cam_counts', { p: rows });
+}
+
+/** Every minute: publish the cameras, then count vehicles in the new frames (after, so counting never delays them). */
 async function publishCameras(env: Env) {
+  const { got, prev } = await writeCameras(env);
+  if (got) await countCams(env, got.frames, prev?.frames).catch((e) => console.error(String(e)));
+}
+
+/** Latest frame per camera, plus the last hour of permanent frame links for replay. */
+async function writeCameras(env: Env) {
   const prev = (await fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/cameras.json`)
     .then((r) => (r.ok ? (r.json() as Promise<CamDoc>) : null)).catch(() => null));
   const history: Record<string, [string, string][]> = {};
@@ -158,12 +186,13 @@ async function publishCameras(env: Env) {
     : { source: 'mock (LTA fetch failed)', mock: true, frames };
   const sameFrames = prev && !out.mock && JSON.stringify(prev.frames.map((f) => f.image)) === JSON.stringify(out.frames.map((f) => f.image));
   // LTA did not answer and the kept frames are unchanged: leave the file (and its time) as it is, so the app shows its age
-  if (!got && sameFrames) return;
+  if (!got && sameFrames) return { got, prev };
   // nothing new since the last run: skip the write
-  if (sameFrames && Date.now() - Date.parse(prev.generated_at) < 10 * 60_000) return;
+  if (sameFrames && Date.now() - Date.parse(prev.generated_at) < 10 * 60_000) return { got, prev };
   // after a failed fetch the file keeps the time LTA last answered, so "Updated" does not claim fresh data
   const at = got || !prev ? new Date().toISOString() : prev.generated_at;
   await publish(env, 'cameras.json', JSON.stringify({ generated_at: at, attribution: 'Source: LTA', ...out, history }), 60);
+  return { got, prev };
 }
 
 // ---------- exchange rate (Bank Negara Malaysia noon rate via data.gov.my, CC BY 4.0) ----------
@@ -322,11 +351,13 @@ type AdvDoc = {
   alerts_at?: string;
   /** crawl share (0–1) on the SG half of each bridge, by `<crossing>_<direction>`, from LTA speed bands */
   bridges?: { at: string } & Record<string, number | string>;
-  /** forecasts: NEA 2-hour (Woodlands, Tuas) and MET Malaysia for Johor Bahru; `at` = when we fetched them */
-  weather?: { sg_at?: string; sg?: SgForecast | null; jb_at?: string; jb?: JbDay[] };
+  /** NEA 2-hour forecast (Woodlands, Tuas), NEA 24-hour periods (north, west), NEA air temperature (S104, S115)
+   *  and MET Malaysia for Johor Bahru; `*_at` = when we fetched them */
+  weather?: { sg_at?: string; sg?: SgForecast | null; sg24_at?: string; sg24?: SgPeriod[]; temp?: Temp; jb_at?: string; jb?: JbDay[] };
 };
 
-/** Forecasts change slowly: NEA's 2-hour one every 30 min, MET Malaysia's daily. Re-fetch only when ours is old. */
+/** Forecasts change slowly: NEA's 2-hour one every 30 min, its 24-hour one a few times a day, MET Malaysia's daily.
+ *  Re-fetch only when ours is old. The temperature is a reading, fetched every run (one keyless-friendly request). */
 async function weatherNow(env: Env, prev: AdvDoc['weather']): Promise<AdvDoc['weather']> {
   const age = (at?: string) => (at ? Date.now() - Date.parse(at) : Infinity);
   const out = { ...prev };
@@ -335,6 +366,12 @@ async function weatherNow(env: Env, prev: AdvDoc['weather']): Promise<AdvDoc['we
     const f = sgForecast(j as never);
     if (f) { out.sg = f; out.sg_at = new Date().toISOString(); }
   }).catch(() => undefined));
+  // NEA's 24-hour forecast is issued a few times a day; the temperature is measured every minute (kept every run)
+  if (age(prev?.sg24_at) > 60 * 60_000) jobs.push(dgs(env, SG_24H_URL).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    const p = sg24Periods(j as never);
+    if (p.length) { out.sg24 = p; out.sg24_at = new Date().toISOString(); }
+  }).catch(() => undefined));
+  jobs.push(dgs(env, TEMP_URL).then((r) => (r.ok ? r.json() : null)).then((j) => { const t = tempNear(j as never); if (t) out.temp = t; }).catch(() => undefined));
   if (age(prev?.jb_at) > 60 * 60_000) jobs.push(fetch(MY_URL).then((r) => (r.ok ? r.json() : null)).then((j) => {
     const days = jbForecast(j as never, new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10));
     if (days.length) { out.jb = days; out.jb_at = new Date().toISOString(); }
@@ -491,7 +528,7 @@ async function publishAdvisories(env: Env, m: number) {
   if (chunk) queue[k] = chunk;
   const doc: AdvDoc = {
     generated_at: new Date().toISOString(),
-    source: 'LTA DataMall: Traffic Incidents, Train Service Alerts, Faulty Traffic Lights, Taxi Availability, Traffic Speed Bands (roads in and the bridges); PUB Flood Alerts via LTA DataMall; NEA rainfall and 2-hour forecast via data.gov.sg; MET Malaysia forecast via data.gov.my',
+    source: 'LTA DataMall: Traffic Incidents, Train Service Alerts, Faulty Traffic Lights, Taxi Availability, Traffic Speed Bands (roads in and the bridges); PUB Flood Alerts via LTA DataMall; NEA rainfall, air temperature, 2-hour and 24-hour forecasts via data.gov.sg; MET Malaysia forecast via data.gov.my',
     notices, taxis, queue, rain, weather, alerts: alerts.list, alerts_at: alerts.at, bridges,
   };
   await publish(env, 'advisories.json', JSON.stringify(doc), 60);
@@ -656,6 +693,11 @@ export default {
     if (url.pathname === '/__publish' && env.DEV_TOOLS === 'true' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) {
       await runCron(env, new Date(), true); // dev helper: publish everything now
       return new Response('published\n');
+    }
+    if (url.pathname === '/__vision' && env.DEV_TOOLS === 'true' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) {
+      // dev helper: vehicle counts for the current camera frames, without storing anything
+      const got = await fetchCameras(env);
+      return Response.json(await Promise.all(got.frames.map((f) => countFrame(env, f).catch((e) => ({ cam: f.id, error: String(e) })))));
     }
     if (url.pathname === '/data/live.json' && req.method === 'GET') return serveLive(req, url, env, ctx);
     if (url.pathname.startsWith('/data/') && req.method === 'GET') return serveData(req, url, env, ctx);

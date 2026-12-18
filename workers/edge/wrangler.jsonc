@@ -9,8 +9,10 @@
   "assets": {
     "directory": "../../apps/web/dist",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/session", "/hello", "/feedback", "/data/*", "/traffic/*", "/__publish", "/__scheduled"]
+    "run_worker_first": ["/session", "/hello", "/feedback", "/data/*", "/traffic/*", "/__publish", "/__vision", "/__scheduled"]
   },
+  // Workers AI: vehicle counts from the LTA camera frames (free daily allowance; images are not stored)
+  "ai": { "binding": "AI" },
   // Exactly one Cron Trigger; jobs are dispatched by minute inside scheduled().
   "triggers": { "crons": ["* * * * *"] },
   // TomTom: at most 10 calls a minute per visitor IP, counted by Cloudflare (nothing stored by us)
@@ -28,6 +30,7 @@
   "env": {
     "production": {
       "name": "crosslah",
+      "ai": { "binding": "AI" },
       "triggers": { "crons": ["* * * * *"] },
       "ratelimits": [
     { "name": "TOMTOM_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },

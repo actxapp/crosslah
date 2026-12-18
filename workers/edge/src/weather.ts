@@ -1,7 +1,11 @@
 // Weather forecasts for the crossings.
 //  - NEA 2-hour forecast (data.gov.sg, Singapore Open Data Licence): Woodlands for the Causeway, Tuas for the Second Link.
+//  - NEA 24-hour forecast in 6-12 hour periods (north region for the Causeway, west for the Second Link), and the
+//    measured air temperature at Woodlands Ave 9 (S104) and Tuas South Ave 3 (S115).
 //  - MET Malaysia 7-day forecast for Johor Bahru (data.gov.my, CC BY 4.0): morning / afternoon / night, in Malay.
 export const SG_2H_URL = 'https://api-open.data.gov.sg/v2/real-time/api/two-hr-forecast';
+export const SG_24H_URL = 'https://api-open.data.gov.sg/v2/real-time/api/twenty-four-hr-forecast';
+export const TEMP_URL = 'https://api-open.data.gov.sg/v2/real-time/api/air-temperature';
 export const MY_URL = 'https://api.data.gov.my/weather/forecast/?contains=Johor%20Bahru@location__location_name';
 const AREA = { causeway: 'Woodlands', second_link: 'Tuas' } as const;
 
@@ -30,4 +34,29 @@ export function jbForecast(recs: MetRec[] | null, today: string): JbDay[] {
     .sort((a, b) => a.date!.localeCompare(b.date!))
     .slice(0, 7)
     .map((r) => ({ date: r.date!, am: r.morning_forecast ?? '', pm: r.afternoon_forecast ?? '', night: r.night_forecast ?? '' }));
+}
+
+export type SgPeriod = { start: string; end: string; causeway: string | null; second_link: string | null };
+type Nea24 = { data?: { records?: { periods?: { regions?: Record<string, { text?: string }>; timePeriod?: { start?: string; end?: string } }[] }[] } } | null;
+const REGION = { causeway: 'north', second_link: 'west' } as const;
+export function sg24Periods(doc: Nea24): SgPeriod[] {
+  const out: SgPeriod[] = [];
+  for (const p of doc?.data?.records?.[0]?.periods ?? []) {
+    const s = Date.parse(p.timePeriod?.start ?? ''), e = Date.parse(p.timePeriod?.end ?? '');
+    if (!Number.isFinite(s) || !Number.isFinite(e)) continue;
+    out.push({ start: new Date(s).toISOString(), end: new Date(e).toISOString(),
+      causeway: p.regions?.[REGION.causeway]?.text ?? null, second_link: p.regions?.[REGION.second_link]?.text ?? null });
+  }
+  return out;
+}
+
+export type Temp = { at: string; causeway: number | null; second_link: number | null };
+type TempDoc = { data?: { readings?: { timestamp: string; data: { stationId: string; value: number }[] }[] } } | null;
+const TEMP_STATION = { causeway: 'S104', second_link: 'S115' } as const;
+export function tempNear(doc: TempDoc): Temp | null {
+  const r = doc?.data?.readings?.[0];
+  const at = r ? Date.parse(r.timestamp) : NaN;
+  if (!r || !Number.isFinite(at)) return null;
+  const v = (id: string) => { const x = r.data.find((d) => d.stationId === id)?.value; return typeof x === 'number' && Number.isFinite(x) ? x : null; };
+  return { at: new Date(at).toISOString(), causeway: v(TEMP_STATION.causeway), second_link: v(TEMP_STATION.second_link) };
 }

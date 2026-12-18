@@ -6,7 +6,7 @@ import { alertsFor } from '../lib/alerts';
 import { checkpointJams, crowdFactor, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
 import { adjustBus, busCrossing, walkParts, WALK_MIN } from '../lib/bus';
 import { usualTotal } from '../lib/journey';
-import { wxAt, wxKind, wxRainMm } from '../lib/weather';
+import { wxAt, wxNow, wxRainMm } from '../lib/weather';
 import { dayHoliday, holidayFactor } from '../lib/holidays';
 import { busCkptHourly, driveHourly, pullSeries, walkHourly, type Series } from '../lib/forecast';
 import { fmtTime, hourLabel } from '../lib/i18n';
@@ -326,23 +326,20 @@ export const WxIcon = ({ kind }: { kind: string }) => (
 /** Weather that matters for the trip: NEA's 2-hour forecast at the checkpoint, then MET Malaysia for JB later today. */
 function WeatherLine({ c }: { c: Crossing }) {
   const { advisories, t, lang, now } = useApp();
-  const w = advisories?.weather;
-  const bits: string[] = [];
-  let kind: string | null = null;
-  const sgK = w?.sg && now < Date.parse(w.sg.end) ? wxKind(w.sg[c]) : null;
-  if (sgK === 'rain' || sgK === 'thunder') {
-    bits.push(t.wxNow(t.wx[sgK], c === 'causeway' ? 'Woodlands' : 'Tuas', fmtTime(w!.sg!.end, lang)));
-    kind = sgK;
-  }
+  const w = wxNow(advisories?.weather, advisories?.rain, c, now);
+  const place = c === 'causeway' ? 'Woodlands' : 'Tuas';
   const hr = new Date(now + 8 * 3600_000).getUTCHours();
-  for (const [p, from] of [['am', 6], ['pm', 12], ['night', 18]] as const) {
-    if (hr >= from + 6) continue;
-    const day = w?.jb?.find((d: { date: string }) => d.date === new Date(now + 8 * 3600_000).toISOString().slice(0, 10));
-    const k = wxKind(day?.[p]);
-    if (k === 'rain' || k === 'thunder') { bits.push(t.wxJb(t.wx[k], t.wxPart[p])); kind ??= k; break; }
-  }
+  const day = hr >= 7 && hr < 19;
+  const bits: string[] = [];
+  const sky = w.sky === 'cloud' ? t.wxSky.cloud : w.sky === 'fair' ? t.wxSky[day ? 'day' : 'night'] : null;
+  if (sky || w.temp != null) bits.push([sky, w.temp != null ? `${w.temp}°C` : null].filter(Boolean).join(', '));
+  if (w.raining != null) bits.push(w.raining ? t.wxWet(place) : t.wxDry(place));
+  if (w.likely) bits.push(t.wxLikely(t.wx[w.likely.kind], fmtTime(w.likely.until, lang)));
+  else if (w.later) bits.push(t.wxLater(t.wx[w.later.kind], fmtTime(w.later.from, lang)));
   if (!bits.length) return null;
-  return <p className="wx-line"><WxIcon kind={kind ?? 'rain'} /><span>{bits.join(' · ')}</span></p>;
+  const icon = w.raining ? (w.fc === 'thunder' ? 'thunder' : 'rain') : w.sky === 'fair' ? (day ? 'fair' : 'cloud') : (w.sky ?? 'cloud');
+  const line = bits.join(' · ');
+  return <p className="wx-line"><WxIcon kind={icon} /><span>{line.charAt(0).toUpperCase() + line.slice(1)}</span></p>;
 }
 
 export const modeLabels = (t: ReturnType<typeof useApp>['t']): Record<Mode, string> => ({ car: t.modeCar, moto: t.modeMoto, bus: t.modeBus, walk: t.modeWalk });
@@ -514,7 +511,7 @@ const MODES: Mode[] = ['car', 'moto', 'bus', 'walk'];
 type Answers = Record<Crossing, Record<Mode, Answer>>;
 
 /** C: every crossing and mode at once. Tapping a time selects it; the card below explains that one. */
-function Board({ answers, sel, onPick }: { answers: Answers; sel: { c: Crossing; m: Mode }; onPick: (c: Crossing, m: Mode) => void }) {
+function Board({ answers, sel, onPick, children }: { answers: Answers; sel: { c: Crossing; m: Mode }; onPick: (c: Crossing, m: Mode) => void; children?: React.ReactNode }) {
   const { t } = useApp();
   const label = modeLabels(t);
   return (
@@ -535,7 +532,7 @@ function Board({ answers, sel, onPick }: { answers: Answers; sel: { c: Crossing;
               return (
                 <button key={m} type="button" className={`cell${v != null && v >= 100 ? ' w3' : ''}`} aria-pressed={on} onClick={() => onPick(c, m)}
                   aria-label={`${t[c]}, ${label[m]}: ${v ?? '–'} ${t.min}`}>
-                  <span key={v ?? 'none'} className="flip">{v ?? '–'}</span>
+                  <span key={v ?? 'none'} className="flip">{v ?? '–'}{v != null ? <small className="unit" aria-hidden="true">{t.min}</small> : null}</span>
                 </button>
               );
             })}
@@ -546,6 +543,7 @@ function Board({ answers, sel, onPick }: { answers: Answers; sel: { c: Crossing;
         <span className="board-name"><strong>{t.rts}</strong><span className="board-status s0">{t.soon}</span></span>
         <span className="rts-soon">{t.rtsRoute}</span>
       </div>
+      {children}
       <p className="board-note">{t.boardNote}</p>
     </section>
   );
@@ -611,13 +609,16 @@ function OtherWay() {
   const other: Direction = direction === 'sg_to_jb' ? 'jb_to_sg' : 'sg_to_jb';
   const m: Mode = mode === 'moto' ? 'moto' : 'car';
   const cw = useDriveEstimate('causeway', m, other), sl = useDriveEstimate('second_link', m, other);
-  if (!cw.ready || !sl.ready || (mode !== 'car' && mode !== 'moto')) return null;
+  if (!cw.ready || !sl.ready) return null;
   const min = (e: typeof cw) => Math.max(1, Math.round(e.road + e.checkpoints));
   return (
-    <p className="other-way small">
-      <button type="button" className="link-btn" onClick={() => setDirection(other)}>{t[other]}</button>
-      {' '}{t.causeway} {min(cw)} · {t.second_link} {min(sl)} {t.min}
-    </p>
+    <div className="board-other">
+      <p>
+        <span className="bo-h">{t.otherWay} · {t[other]}</span>
+        <span className="bo-v">{t.causeway} {min(cw)} {t.min} · {t.second_link} {min(sl)} {t.min} ({modeLabels(t)[m].toLowerCase()})</span>
+      </p>
+      <button type="button" className="bo-switch" onClick={() => setDirection(other)}>{t.switchDir}</button>
+    </div>
   );
 }
 
@@ -644,8 +645,7 @@ export default function Home({ sharing = false, onShare = () => {} }: { sharing?
       {dataDown ? <p className="banner" role="status">{t.dataDown}</p> : null}
       {loading ? <><Skeleton /><Skeleton /></> : (
         <>
-          <Board answers={shown} sel={{ c: selC, m: mode }} onPick={(c, m) => { setPick(c); setMode(m); }} />
-          <OtherWay />
+          <Board answers={shown} sel={{ c: selC, m: mode }} onPick={(c, m) => { setPick(c); setMode(m); }}><OtherWay /></Board>
           <Selected a={selA} mode={mode} />
           <BestTime crossing={selC} compact />
         </>

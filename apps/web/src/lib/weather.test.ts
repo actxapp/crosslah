@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { wxAt, wxKind } from './weather';
+import { wxAt, wxKind, wxNow } from './weather';
 
 const sg = (iso: string) => Date.parse(`${iso}+08:00`);
 const W = {
@@ -36,5 +36,61 @@ describe('wxAt', () => {
     expect(wxAt(W, 'causeway', sg('2026-12-17T15:00'))).toEqual({ kind: 'fair', src: 'jb' });
     expect(wxAt(W, 'causeway', sg('2026-12-20T15:00'))).toBeNull();
     expect(wxAt(undefined, 'causeway', sg('2026-12-17T15:00'))).toBeNull();
+  });
+});
+
+describe('wxAt with NEA 24-hour periods', () => {
+  const w = {
+    sg: { start: '2026-12-18T05:00:00Z', end: '2026-12-18T07:00:00Z', causeway: 'Cloudy', second_link: 'Cloudy' },
+    sg24: [{ start: '2026-12-18T04:00:00Z', end: '2026-12-18T10:00:00Z', causeway: 'Thundery Showers', second_link: 'Partly Cloudy (Day)' }],
+    jb: [{ date: '2026-12-18', am: 'Tiada hujan', pm: 'Hujan', night: 'Hujan' }],
+  };
+  it('uses the 2-hour forecast first, then the 24-hour period for that area (marked sg24: it marks the bars but does not raise them)', () => {
+    expect(wxAt(w, 'causeway', Date.parse('2026-12-18T06:00:00Z'))).toEqual({ kind: 'cloud', src: 'sg' });
+    expect(wxAt(w, 'causeway', Date.parse('2026-12-18T08:30:00Z'))).toEqual({ kind: 'thunder', src: 'sg24' });
+    expect(wxAt(w, 'second_link', Date.parse('2026-12-18T08:30:00Z'))).toEqual({ kind: 'cloud', src: 'sg24' });
+  });
+  it('falls back to MET Malaysia past the NEA periods', () => {
+    expect(wxAt(w, 'causeway', Date.parse('2026-12-18T10:30:00Z'))).toEqual({ kind: 'rain', src: 'jb' });
+  });
+});
+
+describe('wxNow', () => {
+  const now = Date.parse('2026-12-18T06:00:00Z'); // 2 pm SGT
+  const base = {
+    sg: { start: '2026-12-18T05:30:00Z', end: '2026-12-18T07:30:00Z', causeway: 'Thundery Showers', second_link: 'Partly Cloudy (Day)' },
+    sg24: [{ start: '2026-12-18T04:00:00Z', end: '2026-12-18T10:00:00Z', causeway: 'Thundery Showers', second_link: 'Thundery Showers' }],
+    temp: { at: '2026-12-18T05:58:00Z', causeway: 33.2, second_link: 31.9 },
+  };
+  const rain = (mm: number) => ({ at: '2026-12-18T05:55:00Z', causeway: mm, second_link: 0 });
+  it('dry now, with the forecast shower as "likely until"', () => {
+    expect(wxNow(base, rain(0), 'causeway', now)).toEqual({ sky: 'cloud', fc: 'thunder', temp: 33, raining: false, likely: { kind: 'thunder', until: '2026-12-18T07:30:00.000Z' }, later: null });
+  });
+  it('raining now when the nearby gauges measure rain, and no "likely" on top', () => {
+    expect(wxNow(base, rain(0.6), 'causeway', now)).toMatchObject({ raining: true, likely: null });
+  });
+  it('fair now, with showers expected later from the 24-hour period', () => {
+    expect(wxNow(base, rain(0), 'second_link', now)).toEqual({ sky: 'cloud', fc: 'cloud', temp: 32, raining: false, likely: null, later: { kind: 'thunder', from: '2026-12-18T07:30:00.000Z' } });
+  });
+  it('says nothing it does not know: old readings are left out', () => {
+    const old = { ...base, temp: { at: '2026-12-18T04:00:00Z', causeway: 33, second_link: 31 } };
+    const r = wxNow(old, { at: '2026-12-18T04:00:00Z', causeway: 0, second_link: 0 }, 'causeway', now);
+    expect(r.temp).toBeNull();
+    expect(r.raining).toBeNull();
+  });
+  it('raining under a thundery 2-hour forecast keeps the forecast kind (for the thunder icon)', () => {
+    expect(wxNow(base, rain(0.6), 'causeway', now).fc).toBe('thunder');
+  });
+  it('a wet 24-hour period already under way, with no current 2-hour forecast, is "likely until" its end', () => {
+    const noSg = { sg24: base.sg24, temp: base.temp };
+    expect(wxNow(noSg, rain(0), 'causeway', now)).toMatchObject({ likely: { kind: 'thunder', until: '2026-12-18T10:00:00.000Z' }, later: null });
+  });
+  it('ignores 24-hour periods that start after midnight: the line only gives a time, so it must mean today', () => {
+    const late = Date.parse('2026-12-18T14:00:00Z'); // 10 pm SGT
+    const w = {
+      sg: { start: '2026-12-18T13:30:00Z', end: '2026-12-18T15:30:00Z', causeway: 'Fair (Night)', second_link: 'Fair (Night)' },
+      sg24: [{ start: '2026-12-18T22:00:00Z', end: '2026-12-19T04:00:00Z', causeway: 'Showers', second_link: 'Showers' }],
+    };
+    expect(wxNow(w, null, 'causeway', late).later).toBeNull();
   });
 });
