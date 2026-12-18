@@ -60,7 +60,7 @@ const en = (): LegalDoc => ({
     ] },
     { h: 'Your rights', p: [
       `You may ask to access or correct your personal data, or withdraw consent, by writing to ${contact()}. We reply within 21 days. As we do not know who you are, we may only be able to act on data linked to the anonymous ID on your phone; "Get a new anonymous ID" deletes it immediately without needing to contact us.`,
-      'If you are not satisfied, you may complain to Malaysia\'s Personal Data Protection Commissioner (https://www.pdp.gov.my) or Singapore\'s Personal Data Protection Commission (https://www.pdpc.gov.sg).',
+      `We aim to meet Malaysia's Personal Data Protection Act 2010 and Singapore's Personal Data Protection Act 2012. If you have a question or concern about how your data is handled, please write to us at ${contact()} and we will look into it and reply within 21 days. This does not affect any right you have under these laws.`,
     ] },
     { h: 'Children', p: [
       'If you are under 18, please ask a parent or guardian before turning on location sharing.',
@@ -125,7 +125,7 @@ const ms = (): LegalDoc => ({
     ] },
     { h: 'Hak anda', p: [
       `Anda boleh meminta untuk mengakses atau membetulkan data peribadi anda, atau menarik balik persetujuan, dengan menulis kepada ${contact()}. Kami akan menjawab dalam tempoh 21 hari. Oleh kerana kami tidak tahu siapa anda, kami mungkin hanya dapat bertindak atas data yang dikaitkan dengan ID tanpa nama di telefon anda; "Dapatkan ID tanpa nama baharu" memadamnya serta-merta tanpa perlu menghubungi kami.`,
-      'Jika anda tidak berpuas hati, anda boleh membuat aduan kepada Pesuruhjaya Perlindungan Data Peribadi Malaysia (https://www.pdp.gov.my) atau Suruhanjaya Perlindungan Data Peribadi Singapura (https://www.pdpc.gov.sg).',
+      `Kami berusaha mematuhi Akta Perlindungan Data Peribadi 2010 Malaysia dan Akta Perlindungan Data Peribadi 2012 Singapura. Jika anda mempunyai soalan atau kebimbangan tentang cara data anda dikendalikan, sila tulis kepada kami di ${contact()}; kami akan menelitinya dan membalas dalam masa 21 hari. Ini tidak menjejaskan sebarang hak anda di bawah undang-undang tersebut.`,
     ] },
     { h: 'Kanak-kanak', p: [
       'Jika anda berumur bawah 18 tahun, sila minta izin ibu bapa atau penjaga sebelum menghidupkan perkongsian lokasi.',
