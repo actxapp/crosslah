@@ -185,7 +185,8 @@ export default function App() {
         })}
       </nav>
       {install && !consentOpen ? <InstallSheet from={install} onClose={closeInstall} /> : null}
-      {installNote ? <a className="install-note" href="#/settings" role="status" onClick={() => setInstallNote(false)}>{t.installNote}</a> : null}
+      {/* always there, so screen readers announce the note when it appears; the link inside keeps its meaning */}
+      <div role="status" className="install-status">{installNote ? <a className="install-note" href="#/settings" onClick={() => setInstallNote(false)}>{t.installNote}</a> : null}</div>
       {consentOpen ? (
         <section className="consent first" role="dialog" aria-modal="false" aria-labelledby="consent-h">
           <h2 id="consent-h">{t.firstTitle}</h2>

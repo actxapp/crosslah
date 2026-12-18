@@ -3,7 +3,7 @@ import Community from './Community';
 import { useApp, useHistory } from '../lib/store';
 import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode } from '../lib/types';
 import { alertsFor } from '../lib/alerts';
-import { checkpointJams, crowdNow, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
+import { camsAge, checkpointJams, crowdNow, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
 import { smoothEstimate } from '../lib/smooth';
 import { adjustBus, busCrossing, walkParts, WALK_MIN } from '../lib/bus';
 import { usualTotal } from '../lib/journey';
@@ -152,7 +152,6 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDel
   const roadAge = (k: string) => minsSince(road?.[k] ? road[k][2] * 1000 : null);
   const crowd = crowdNow(snapshot?.zones, h?.ciq_typical, sg.getUTCDay(), sg.getUTCHours());
   const q = cameras?.queues?.[`${c}_${direction}`];
-  const camAt = q ? Math.min(...Object.values(q).map(([, at]) => Date.parse(at))) : null;
   const est = estimateDrive({
     crossing: c, direction, mode: mode === 'moto' ? 'moto' : 'car',
     F: quietest > 0 ? usualNow / quietest : null,
@@ -168,7 +167,7 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDel
     cams: q ? Object.fromEntries(Object.entries(q).map(([k, [r]]) => [k, r])) : null,
     ages: {
       road: roadAge(ROAD[c][0]), jb: roadAge('jb_ciq_bus_kmh'), bridge: roadAge(BRIDGE[direction]),
-      crowd: minsSince(Date.parse(snapshot?.computed_at ?? snapshot?.generated_at ?? '')), cams: minsSince(camAt),
+      crowd: minsSince(Date.parse(snapshot?.computed_at ?? snapshot?.generated_at ?? '')), cams: q ? camsAge(Object.values(q).map(([, at]) => at), now) : null,
     },
     sgShare: usualNow > 0 ? usualSg / usualNow : null,
     jams: checkpointJams(snapshot?.incidents?.filter((i) => i.crossing === c), advisories?.notices?.filter((n) => n.crossing === c), c, direction, now, bridgeCrawlNow(advisories, c, direction, now)),
@@ -597,7 +596,7 @@ function Selected({ a, mode }: { a: Answer; mode: Mode }) {
     <section className="hero" aria-labelledby="sel-h" aria-live="polite">
       <header>
         <h2 id="sel-h">{t[a.c]} · {label[mode]}</h2>
-        <span className="sel-tags"><StatusChip key={a.level} level={a.level} /><SourceTag live={a.live} />{a.tt ? <span className="src-tag on tt" title={t.tomtomNote}>{t.ttTag}</span> : null}</span>
+        <span className="sel-tags"><StatusChip key={a.level} level={a.level} /><SourceTag live={a.live} />{a.tt && a.live.includes('tomtom') ? <span className="src-tag on tt" title={t.tomtomNote}>{t.ttTag}</span> : null}</span>
       </header>
       {a.m != null ? (
         <p className="sel-range"><strong>{a.m} {t.min}</strong>{a.lo != null ? <> · {a.lo}–{a.hi} · {t.driveEstTag}</> : <> · {t.walkCkpt}</>}</p>

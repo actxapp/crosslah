@@ -19,11 +19,13 @@ export function InstallSheet({ from, onClose }: { from: 'invite' | 'settings'; o
   const way = useInstallWay();
   const ref = useRef<HTMLElement>(null);
   const [copied, setCopied] = useState(false);
+  // focus moves only when the visitor opened it (Settings); the uninvited invite never takes focus from what they are doing
   useEffect(() => {
+    if (from !== 'settings') return;
     const back = document.activeElement as HTMLElement | null;
     ref.current?.focus();
     return () => back?.focus?.();
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (way === 'installed') onClose('added'); }, [way]); // eslint-disable-line react-hooks/exhaustive-deps
   const add = async () => {
     const r = await promptInstall();

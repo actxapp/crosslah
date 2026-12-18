@@ -179,6 +179,11 @@ export function fresh(age?: number | null): number {
   if (age == null || !Number.isFinite(age) || age <= 10) return 1;
   return age >= 20 ? 0 : (20 - age) / 10;
 }
+/** minutes since the oldest camera reading; a missing or unreadable time counts as long stale (fresh() gives 0) */
+export function camsAge(ats: string[], now: number): number {
+  const t = ats.map((a) => Date.parse(a));
+  return t.length > 0 && t.every(Number.isFinite) ? (now - Math.min(...t)) / 60_000 : 1e9;
+}
 /** the range around the estimate, a little narrower when more live data is behind it */
 export function rangeOf(total: number, conf: number): [number, number] {
   const lo = Math.max(3, Math.round(total * (0.8 + 0.1 * conf)));
@@ -210,7 +215,8 @@ function parts(i: DriveInputs, live: string[]) {
   // live readings already show a holiday's effect, so they are read against the usual without it
   const usual: Record<Part, number> = { road: roadUsual, sg: ((cp - bridge0) * share) / H, bridge: bridge0 / H, jb: ((cp - bridge0) * (1 - share)) / H };
   const prior: Record<Part, number> = {
-    road: (roadUsual + (ltaRoad ? 0 : inc)) * rain * Math.sqrt(H), sg: usual.sg * H, bridge: bridge0, jb: usual.jb * H,
+    // incidents stay in the usual too, so a stale or fading LTA reading cannot drop them
+    road: (roadUsual + inc) * rain * Math.sqrt(H), sg: usual.sg * H, bridge: bridge0, jb: usual.jb * H,
   };
 
   const src: Record<Part, [number, number][]> = { road: [], sg: [], bridge: [], jb: [] };
@@ -292,6 +298,9 @@ const WITHOUT: Record<string, Partial<DriveInputs>> = {
   incident: { incidents: null }, rain: { rainMm: null }, holiday: { holiday: null }, crowd: { crowd: null },
   bridge: { bridge: null }, queue: { slowKmLocal: null }, jb: { jbKmh: null }, jam: { jams: { sg: 0, jb: 0 } }, tomtom: { ttDelay: null }, cams: { cams: null },
 };
+
+/** every live condition that can show as a reason chip */
+export const REASON_KEYS = Object.keys(WITHOUT);
 
 export function estimateDrive(i: DriveInputs): DriveEstimate {
   const live: string[] = [];

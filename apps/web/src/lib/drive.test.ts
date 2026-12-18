@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkpointJams, crowdFactor, crowdNow, estimateDrive, fresh, incidentDirection, incidentMinutes, queueKm, rangeOf, type DriveInputs } from './drive';
+import { camsAge, checkpointJams, crowdFactor, crowdNow, estimateDrive, fresh, incidentDirection, incidentMinutes, queueKm, rangeOf, type DriveInputs } from './drive';
 import prior from './drive.prior.json';
 
 const base: DriveInputs = {
@@ -74,7 +74,7 @@ describe('live conditions', () => {
   it('an accident heading to the checkpoint adds to the SG→JB road, not to JB→SG', () => {
     const acc = [{ type: 'Accident', message: '(16/12)17:05 Accident on BKE (towards Woodlands) after Mandai Rd Exit.' }];
     const out = estimateDrive({ ...base, incidents: acc });
-    expect(out.road).toBeCloseTo((10 + 4 * 18) / 5, 5); // inside the LTA road reading, not the usual
+    expect(out.road).toBeCloseTo(18, 5); // in the usual and in the LTA road reading, so a stale reading cannot drop it
     expect(out.live).toContain('incident');
     const back = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null, incidents: acc });
     expect(back.live).not.toContain('incident');
@@ -92,9 +92,9 @@ describe('live conditions', () => {
 
   it('an incident with no direction counts half, and incidents together cap at 20 min', () => {
     const half = estimateDrive({ ...base, incidents: [{ type: 'Accident', message: 'Accident on Woodlands Rd.' }] });
-    expect(half.road).toBeCloseTo((10 + 4 * 14) / 5, 5);
+    expect(half.road).toBeCloseTo(14, 5);
     const many = Array.from({ length: 5 }, () => ({ type: 'Road Block', message: 'Road Block on BKE (towards Woodlands).' }));
-    expect(estimateDrive({ ...base, incidents: many }).road).toBeCloseTo((10 + 4 * 30) / 5, 5);
+    expect(estimateDrive({ ...base, incidents: many }).road).toBeCloseTo(30, 5);
   });
 
   it('rain slows the usual road by threshold and shows as live', () => {
@@ -243,7 +243,7 @@ describe('bottleneck: which checkpoint is jammed (Woodlands, 18 Dec 2026, 1 am: 
   it('heavy traffic that is not a jam for this trip still adds road minutes', () => {
     const noDir = [{ type: 'Heavy Traffic', message: 'Heavy Traffic on Woodlands Causeway.' }];
     const e = estimateDrive({ ...base, incidents: noDir, jams: checkpointJams(noDir, [], 'causeway', 'sg_to_jb', now) });
-    expect(e.road).toBeCloseTo((10 + 4 * 13) / 5, 5);
+    expect(e.road).toBeCloseTo(13, 5);
   });
   it('a motorbike: the jam minutes are not scaled, the usual is', () => {
     const e = estimateDrive({ ...base, mode: 'moto', jams: { sg: 2, jb: 0 } });
@@ -370,5 +370,27 @@ describe('weighting the sources (18 Dec 2026)', () => {
     expect(rangeOf(100, 1)).toEqual([90, 120]);
     expect(estimateDrive({ ...base, roadNow: null }).conf).toBe(0);
     expect(estimateDrive(base).conf).toBeCloseTo(0.8, 5);
+  });
+});
+
+describe('review fixes (18 Dec 2026)', () => {
+  const acc = [{ type: 'Accident', message: '(16/12)17:05 Accident on BKE (towards Woodlands) after Mandai Rd Exit.' }];
+  it('keeps the accident minutes when the LTA road reading has gone stale', () => {
+    const none = estimateDrive({ ...base, roadNow: null, incidents: acc }).road;
+    const stale = estimateDrive({ ...base, incidents: acc, ages: { road: 25 } }).road;
+    const half = estimateDrive({ ...base, incidents: acc, ages: { road: 15 } }).road;
+    expect(stale).toBeCloseTo(none, 5);
+    expect(half).toBeGreaterThanOrEqual(none - 1e-9);
+  });
+});
+
+describe('camera reading age (review, 18 Dec 2026)', () => {
+  const now = Date.parse('2026-12-18T10:20:00Z');
+  it('is the oldest reading, in minutes', () => {
+    expect(camsAge(['2026-12-18T10:15:00Z', '2026-12-18T10:10:00Z'], now)).toBe(10);
+  });
+  it('counts a missing or unreadable time as stale, so it adds nothing', () => {
+    expect(fresh(camsAge(['not a time', '2026-12-18T10:15:00Z'], now))).toBe(0);
+    expect(fresh(camsAge([], now))).toBe(0);
   });
 });
