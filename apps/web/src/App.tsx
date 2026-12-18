@@ -15,6 +15,8 @@ import Brand from './Brand';
 import Feedback, { type Screen } from './views/Feedback';
 import { sendHello, sendShareEvent } from './lib/hello';
 import { SETTINGS_SUB, feedbackFrom, pageKey, tabIndex } from './lib/nav';
+import { shouldInvite } from './lib/install';
+import { InstallSheet, useInstallWay, type InstallResult } from './views/InstallSheet';
 
 const DAY_MS = 86400_000;
 const MapView = lazy(() => import('./views/MapView'));
@@ -40,7 +42,7 @@ const TABS = [
   ['#/settings', 'settings', 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'],
 ] as const;
 export default function App() {
-  const { t, direction, setDirection, network, lang, themePref } = useApp();
+  const { t, direction, setDirection, network, lang, themePref, snapshot } = useApp();
   const hash = useHash();
   // the screen before Feedback was opened
   const fromScreen = useRef<Screen | null>(null);
@@ -66,6 +68,32 @@ export default function App() {
   const [consentOpen, setConsentOpen] = useState(
     () => !lsGet('bp.consent', false) && Date.now() - lsGet<number>('bp.askedAt', 0) > 7 * DAY_MS,
   );
+  // Add to home screen: invited once per device, never in a visit where the location popup showed (one popup per visit)
+  const way = useInstallWay();
+  const otherPopup = useRef(consentOpen);
+  if (consentOpen) otherPopup.current = true;
+  const [install, setInstall] = useState<'invite' | 'settings' | null>(null);
+  const [installNote, setInstallNote] = useState(false);
+  const invite = shouldInvite({ asked: lsGet('bp.install', false), way, otherPopupThisVisit: otherPopup.current, home: hash === '#/' || hash === '', ready: !!snapshot });
+  useEffect(() => {
+    if (!invite) return;
+    // a moment after the times are shown, and never over another popup such as the camera viewer
+    const id = setTimeout(() => {
+      if (document.querySelector('dialog[open]') || otherPopup.current) return;
+      lsSet('bp.install', true);
+      setInstall('invite');
+    }, 2500);
+    return () => clearTimeout(id);
+  }, [invite]);
+  useEffect(() => {
+    if (!installNote) return;
+    const id = setTimeout(() => setInstallNote(false), 5000);
+    return () => clearTimeout(id);
+  }, [installNote]);
+  const closeInstall = (r: InstallResult) => {
+    if (install === 'invite' && r === 'refused') setInstallNote(true);
+    setInstall(null);
+  };
   const sharing = useRef<Sharing | null>(null);
 
   const geoZones: GeoZone[] = useMemo(
@@ -120,7 +148,7 @@ export default function App() {
   else if (hash === '#/alerts') view = <Alerts />;
   else if (hash === '#/feedback') view = <Feedback from={fromScreen.current ?? 'settings'} />;
   else if (hash === '#/check') view = <Suspense fallback={<div className="view" />}><Check /></Suspense>;
-  else if (hash === '#/settings') view = <Settings share={share} onShare={askShare} onPause={pause} onRenewId={renewId} />;
+  else if (hash === '#/settings') view = <Settings share={share} onShare={askShare} onPause={pause} onRenewId={renewId} onInstall={way === 'installed' ? null : () => setInstall('settings')} />;
   else view = <Home sharing={share.state === 'on' || share.state === 'verifying'} onShare={askShare} />;
 
   return (
@@ -156,6 +184,8 @@ export default function App() {
           );
         })}
       </nav>
+      {install && !consentOpen ? <InstallSheet from={install} onClose={closeInstall} /> : null}
+      {installNote ? <a className="install-note" href="#/settings" role="status" onClick={() => setInstallNote(false)}>{t.installNote}</a> : null}
       {consentOpen ? (
         <section className="consent first" role="dialog" aria-modal="false" aria-labelledby="consent-h">
           <h2 id="consent-h">{t.firstTitle}</h2>

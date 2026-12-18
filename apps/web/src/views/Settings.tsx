@@ -12,7 +12,7 @@ function Row({ href, children }: { href: string; children: string }) {
   return <li><a className="set-link" href={href}>{children}{CHEV}</a></li>;
 }
 
-export default function Settings({ share, onShare, onPause, onRenewId }: { share: ShareStatus; onShare: () => void; onPause: () => void; onRenewId: () => Promise<boolean> }) {
+export default function Settings({ share, onShare, onPause, onRenewId, onInstall }: { share: ShareStatus; onShare: () => void; onPause: () => void; onRenewId: () => Promise<boolean>; onInstall: (() => void) | null }) {
   const { t, themePref, setThemePref, lang, setLang } = useApp();
   const [renew, setRenew] = useState<'idle' | 'busy' | 'done' | 'fail'>('idle');
   const doRenew = async () => {
@@ -71,6 +71,7 @@ export default function Settings({ share, onShare, onPause, onRenewId }: { share
       <section aria-labelledby="set-help">
         <h2 id="set-help" className="set-h">{t.helpH}</h2>
         <ul className="set-card set-list">
+          {onInstall ? <li><button type="button" className="set-link" onClick={onInstall}>{t.installRow}{CHEV}</button></li> : null}
           <Row href="#/feedback">{t.feedbackLink}</Row>
           <Row href="#/how">{t.howLink}</Row>
           <Row href="#/alerts">{t.alertsH}</Row>

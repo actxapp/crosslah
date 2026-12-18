@@ -10,6 +10,10 @@ import { AppProvider } from './lib/store';
 import App from './App';
 import './styles.css';
 import { startUpdates } from './lib/update';
+import { listenInstall } from './lib/install';
+
+// before the app mounts: the browser's install offer can come early
+listenInstall();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
