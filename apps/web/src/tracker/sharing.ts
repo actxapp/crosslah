@@ -1,5 +1,6 @@
 // Browser glue: watchPosition (foreground only, after opt-in) -> Geofence -> VisitQueue -> Supabase RPC.
-import { Geofence, type Direction, type GeoZone } from './geofence';
+// the geofence (and turf.js under it) is loaded only when sharing starts, so people who never share don't download it
+import type { Direction, GeoZone, Geofence } from './geofence';
 import { VisitQueue, peekAnon, rpcSender } from './visits';
 import { withTimeout } from '../lib/once';
 
@@ -65,7 +66,9 @@ async function getSession(force = false): Promise<string | null> {
 }
 
 export class Sharing {
-  private geo: Geofence;
+  private geo: Geofence | null = null;
+  private zones: GeoZone[];
+  private dir: Direction;
   private queue: VisitQueue;
   private watchId: number | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -76,9 +79,12 @@ export class Sharing {
   /** the first location fix after start(): the phone has really let us share */
   onGranted: () => void = () => {};
   private fixed = false;
+  /** each start or pause is a new turn; an older start that finishes late changes nothing */
+  private turn = 0;
 
   constructor(zones: GeoZone[], dir: Direction) {
-    this.geo = new Geofence(zones, dir);
+    this.zones = zones;
+    this.dir = dir;
     this.queue = new VisitQueue(localStorage, rpcSender(SUPA_URL, SUPA_KEY, async () => this.token, () => {
       this.token = null;
       try { localStorage.removeItem(SKEY); } catch { /* ignore */ }
@@ -86,8 +92,18 @@ export class Sharing {
     }));
     document.addEventListener('visibilitychange', this.onVis);
   }
-  setZones(z: GeoZone[]) { this.geo.setZones(z); }
-  setDirection(d: Direction) { this.geo.setDirection(d); this.queue.abandon(); }
+  setZones(z: GeoZone[]) { this.zones = z; this.geo?.setZones(z); }
+  setDirection(d: Direction) { this.dir = d; this.geo?.setDirection(d); this.queue.abandon(); }
+  private async loadGeo() {
+    if (this.geo) return true;
+    try {
+      const { Geofence } = await import('./geofence');
+      this.geo ??= new Geofence(this.zones, this.dir);
+      return true;
+    } catch {
+      return false; // offline or a new deploy replaced the file: report an error, the user can try again
+    }
+  }
 
   private async ensureSession() {
     try {
@@ -102,15 +118,19 @@ export class Sharing {
     if (!('geolocation' in navigator)) return this.emit({ state: 'unsupported' });
     this.wanted = true;
     this.fixed = false;
+    const turn = ++this.turn;
     this.emit({ state: 'verifying' });
-    if (!(await this.ensureSession())) { this.wanted = false; return this.emit({ state: 'error' }); }
+    const ready = (await this.loadGeo()) && (await this.ensureSession());
+    if (turn !== this.turn) return; // paused or started again meanwhile: the latest action decides
+    if (!ready) { this.wanted = false; this.unwatch(); return this.emit({ state: 'error' }); }
     this.emit({ state: 'on' });
     if (document.visibilityState === 'visible') this.watch();
   }
   pause() {
+    this.turn++;
     this.wanted = false;
     this.unwatch();
-    this.geo.abandon();
+    this.geo?.abandon();
     this.queue.abandon();
     void this.queue.flush(Date.now(), true);
     this.emit({ state: 'paused', zone: null });
@@ -132,7 +152,7 @@ export class Sharing {
       });
       if (!res.ok) return false;
     }
-    this.geo.abandon();
+    this.geo?.abandon();
     this.queue.clear(); // drops queued items under the old ID and the ID itself
     try { localStorage.removeItem(SKEY); } catch { /* ignore */ }
     this.token = null;
@@ -144,12 +164,13 @@ export class Sharing {
   }
 
   private watch() {
-    if (this.watchId !== null) return;
-    this.geo.resume(Date.now());
+    const geo = this.geo;
+    if (this.watchId !== null || !geo) return;
+    geo.resume(Date.now());
     this.watchId = navigator.geolocation.watchPosition(
       (pos) => {
         if (!this.fixed) { this.fixed = true; this.onGranted(); }
-        const evs = this.geo.onFix({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy, ts: pos.timestamp || Date.now(), speed: pos.coords.speed });
+        const evs = geo.onFix({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy, ts: pos.timestamp || Date.now(), speed: pos.coords.speed });
         this.queue.add(evs, Date.now());
         void this.queue.flush(Date.now());
         this.emit({});
@@ -161,8 +182,8 @@ export class Sharing {
     );
     this.timer = setInterval(() => {
       const now = Date.now();
-      this.geo.tick(now);
-      if (!this.geo.current) this.queue.abandon();
+      geo.tick(now);
+      if (!geo.current) this.queue.abandon();
       this.queue.add([], now);
       void this.queue.flush(now);
       this.emit({});
@@ -181,7 +202,7 @@ export class Sharing {
     } else if (this.wanted) this.watch();
   };
   private emit(p: Partial<ShareStatus>) {
-    this.status = { ...this.status, ...p, zone: p.zone !== undefined ? p.zone : this.geo.current, pending: this.queue.pending };
+    this.status = { ...this.status, ...p, zone: p.zone !== undefined ? p.zone : this.geo?.current ?? null, pending: this.queue.pending };
     this.onChange(this.status);
   }
 }

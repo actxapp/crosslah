@@ -74,12 +74,13 @@ export function startUpdates(): void {
   setTimeout(() => void checkForUpdate(), 3000);
   setInterval(() => void checkForUpdate(), CHECK_MS);
   document.addEventListener('visibilitychange', () => void checkForUpdate());
-  // after a deploy the old build's lazy files (map, check page) are gone: load the new build instead of failing
-  addEventListener('vite:preloadError', (e) => {
-    e.preventDefault();
+  // A file loaded on demand (a page, the map, the sharing geofence) failed. The failure is left to show where it
+  // happened (a retry message, or sharing's error state). If it failed because a new deploy removed the old build's
+  // files, load the new build; offline, or on the same build, there is nothing newer to load, so no reload.
+  addEventListener('vite:preloadError', () => {
     void (async () => {
       const remote = await remoteBuild();
-      if (updateAction(BUILD_ID, remote ?? `${BUILD_ID}?`, readTried(), Date.now()) === 'reload') await applyUpdate(remote ?? BUILD_ID);
+      if (updateAction(BUILD_ID, remote, readTried(), Date.now()) === 'reload') await applyUpdate(remote!);
     })();
   });
 }

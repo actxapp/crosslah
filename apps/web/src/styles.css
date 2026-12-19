@@ -1011,6 +1011,11 @@ button.set-link { width: 100%; background: none; border: 0; font: inherit; text-
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--surface) 80%, transparent), 0 8px 20px rgba(10, 24, 40, 0.25); transition: transform var(--t-state) var(--ease), background var(--t-state) var(--ease), box-shadow var(--t-state) var(--ease); }
 .tabs a.tab-now[aria-current='page'] { color: #ffffff; transform: scale(1.05); background: linear-gradient(160deg, #2a6ad0, #1f5fbf);
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--surface) 80%, transparent), 0 10px 24px color-mix(in srgb, #1f5fbf 45%, transparent); }
+/* the ring around Now follows the logo's needle: green, amber or red (each theme's own shade), see-through; neutral without live data */
+html[data-traffic='1'] { --now-ring: var(--ok); } html[data-traffic='2'] { --now-ring: var(--busy); } html[data-traffic='3'] { --now-ring: var(--jam); }
+html[data-traffic] .tabs a.tab-now { box-shadow: 0 0 0 5px color-mix(in srgb, var(--now-ring) 55%, transparent), 0 8px 20px rgba(10, 24, 40, 0.25); }
+html[data-traffic] .tabs a.tab-now[aria-current='page'] { box-shadow: 0 0 0 5px color-mix(in srgb, var(--now-ring) 70%, transparent), 0 10px 24px color-mix(in srgb, #1f5fbf 45%, transparent); }
+.page-fail { display: grid; gap: 12px; justify-items: start; }
 .tabs a.tab-now svg { width: 22px; height: 22px; stroke-width: 2.1; }
 :lang(ta) .tabs a { font-size: 0.6rem; }
 @media (prefers-reduced-motion: reduce) { .tabs.ready .tab-pill, .tabs a.tab-now { transition: none; } }

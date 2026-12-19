@@ -39,6 +39,14 @@ export default function Brand({ home }: { home: boolean }) {
   if (now) ests.forEach((e, i) => { if (e.ready && (worst < 0 || e.ratio > ests[worst].ratio)) worst = i; });
   const label = now ? t.overallNow(t.traffic[now.level]) : t.overallWait;
 
+  // the Now button's ring wears the same colour as the needle (green, amber, red); none without live data
+  const level = now?.level ?? 0;
+  useEffect(() => {
+    const el = document.documentElement;
+    if (level) el.dataset.traffic = String(level); else delete el.dataset.traffic;
+    return () => { delete el.dataset.traffic; };
+  }, [level]);
+
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;

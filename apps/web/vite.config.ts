@@ -40,10 +40,26 @@ const buildStamp = (): Plugin => ({
   },
 });
 
+/** The map chunk is MapLibre (~1.1 MB) and loads only on the Map tab, so Vite's one size warning is raised past it.
+ *  Every other chunk, the first download above all, still warns past 500 kB. */
+const MAP_CHUNK = 'MapView';
+const chunkBudget = (limit = 500_000): Plugin => ({
+  name: 'chunk-budget',
+  apply: 'build',
+  generateBundle(_, bundle) {
+    for (const c of Object.values(bundle)) {
+      if (c.type === 'chunk' && c.name !== MAP_CHUNK && Buffer.byteLength(c.code) > limit) {
+        this.warn(`${c.fileName} is ${Math.round(Buffer.byteLength(c.code) / 1000)} kB, over the ${limit / 1000} kB budget: load more of it on demand`);
+      }
+    }
+  },
+});
+
 // In dev, /session and /data/* are proxied to `wrangler dev` (port 8787).
 export default defineConfig(({ mode }) => ({
   define: { __APP_VERSION__: JSON.stringify(VERSION), __APP_COMMIT__: JSON.stringify(COMMIT) },
-  plugins: [react(), buildStamp(), siteUrl(loadEnv(mode, process.cwd(), 'VITE_').VITE_SITE_URL || 'https://crosslah.app')],
+  plugins: [react(), buildStamp(), chunkBudget(), siteUrl(loadEnv(mode, process.cwd(), 'VITE_').VITE_SITE_URL || 'https://crosslah.app')],
+  build: { chunkSizeWarningLimit: 1200 },
   server: {
     proxy: {
       '/session': 'http://127.0.0.1:8787',

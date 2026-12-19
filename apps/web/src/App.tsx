@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
+import { useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { lsGet, lsSet, useApp } from './lib/store';
 import type { Direction } from './lib/types';
 import { Sharing, type ShareStatus } from './tracker/sharing';
@@ -8,20 +8,25 @@ import Plan from './views/Plan';
 import { RouteDetail } from './views/Routes';
 import Cameras from './views/Cameras';
 import Settings from './views/Settings';
-import Legal from './views/Legal';
-import How from './views/How';
-import Alerts from './views/Alerts';
 import Brand from './Brand';
 import TabBar from './views/TabBar';
-import Feedback, { type Screen } from './views/Feedback';
+import { PageBoundary, lazyPage } from './views/PageBoundary';
+import type { Screen } from './views/Feedback';
 import { sendHello, sendShareEvent } from './lib/hello';
 import { SETTINGS_SUB, feedbackFrom, pageKey, tabIndex } from './lib/nav';
 import { shouldInvite } from './lib/install';
 import { InstallSheet, useInstallWay, type InstallResult } from './views/InstallSheet';
 
 const DAY_MS = 86400_000;
-const MapView = lazy(() => import('./views/MapView'));
-const Check = lazy(() => import('./views/Check'));
+const MapView = lazyPage(() => import('./views/MapView'));
+const Check = lazyPage(() => import('./views/Check'));
+// pages opened now and then load on first visit, keeping them out of everyone's first download
+const Legal = lazyPage(() => import('./views/Legal'));
+const How = lazyPage(() => import('./views/How'));
+const Alerts = lazyPage(() => import('./views/Alerts'));
+const Feedback = lazyPage(() => import('./views/Feedback'));
+/** after the first load settles, fetch the on-demand pages quietly, so they open at once and still open offline later */
+const warmPages = () => { if (!navigator.onLine) return; for (const f of [() => import('./views/Legal'), () => import('./views/How'), () => import('./views/Alerts'), () => import('./views/Feedback')]) f().catch(() => {}); };
 
 function useHash() {
   const [h, setH] = useState(location.hash || '#/');
@@ -89,7 +94,7 @@ export default function App() {
   // the first-load show plays once per visit: once the times are in and it has run, pages and data changes only slide and morph
   useEffect(() => {
     if (!snapshot) return;
-    const id = setTimeout(() => document.documentElement.classList.add('settled'), 1600);
+    const id = setTimeout(() => { document.documentElement.classList.add('settled'); (window.requestIdleCallback ?? setTimeout)(warmPages); }, 1600);
     return () => clearTimeout(id);
   }, [!!snapshot]); // eslint-disable-line react-hooks/exhaustive-deps
   const sharing = useRef<Sharing | null>(null);
@@ -141,10 +146,10 @@ export default function App() {
   else if (hash === '#/plan/cross') view = <Plan sub="cross" />;
   else if (hash === '#/map' || hash === '#/routes') view = <Suspense fallback={<div className="view" />}><MapView /></Suspense>;
   else if (hash === '#/cameras') view = <Cameras />;
-  else if (hash === '#/privacy' || hash === '#/terms' || hash === '#/credits') view = <Legal page={hash.slice(2) as 'privacy' | 'terms' | 'credits'} />;
-  else if (hash === '#/how') view = <How />;
-  else if (hash === '#/alerts') view = <Alerts />;
-  else if (hash === '#/feedback') view = <Feedback from={fromScreen.current ?? 'settings'} />;
+  else if (hash === '#/privacy' || hash === '#/terms' || hash === '#/credits') view = <Suspense fallback={<div className="view" />}><Legal page={hash.slice(2) as 'privacy' | 'terms' | 'credits'} /></Suspense>;
+  else if (hash === '#/how') view = <Suspense fallback={<div className="view" />}><How /></Suspense>;
+  else if (hash === '#/alerts') view = <Suspense fallback={<div className="view" />}><Alerts /></Suspense>;
+  else if (hash === '#/feedback') view = <Suspense fallback={<div className="view" />}><Feedback from={fromScreen.current ?? 'settings'} /></Suspense>;
   else if (hash === '#/check') view = <Suspense fallback={<div className="view" />}><Check /></Suspense>;
   else if (hash === '#/settings') view = <Settings share={share} onShare={askShare} onPause={pause} onRenewId={renewId} onInstall={way === 'installed' ? null : () => setInstall('settings')} />;
   else view = <Home sharing={share.state === 'on' || share.state === 'verifying'} onShare={askShare} />;
@@ -166,7 +171,7 @@ export default function App() {
           {SETTINGS_SUB.includes(hash) ? (
             <div className="view back-bar"><a href="#/settings" className="back-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>{t.settings}</a></div>
           ) : null}
-          {view}
+          <PageBoundary loadText={t.pageFail} errorText={t.pageError} retry={t.retry}>{view}</PageBoundary>
         </div>
       </main>
       <TabBar hash={hash} />
