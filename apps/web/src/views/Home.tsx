@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import Community from './Community';
+import { lazy, Suspense, useState, type ComponentType } from 'react';
 import { useApp, useHistory } from '../lib/store';
 import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode } from '../lib/types';
 import { alertsFor } from '../lib/alerts';
@@ -20,6 +19,10 @@ import { BestTime } from './Plan';
 import { NextBuses } from './Routes';
 import { IcaPosts } from './IcaPosts';
 import { CausewayBuses, Notices, QueueLine, TaxiLine, busesOnBridge, slowLocalKm } from './Advisories';
+
+// who uses crosslah, the share links and the image card: below the board, so it loads after the first screen;
+// offline it is left out (its counts and links need the internet anyway)
+const Community = lazy((): Promise<{ default: ComponentType<{ sharing: boolean; onShare: () => void }> }> => import('./Community').catch(() => ({ default: () => null })));
 
 const CROSSINGS: Crossing[] = ['causeway', 'second_link'];
 
@@ -252,8 +255,10 @@ export type Answer = {
 
 /** What is known ahead for each hour of the day `offset` days from now: holidays, and showers forecast by NEA for
  *  the next 2 hours (live rain already counts for the current hour). */
-export function useHourAdj(c: Crossing, offset: number) {
-  const { now, direction, advisories } = useApp();
+export function useHourAdj(c: Crossing, offset: number, dir?: Direction) {
+  const app = useApp();
+  const { now, advisories } = app;
+  const direction = dir ?? app.direction;
   const hol = dayHoliday(now, offset, direction);
   const sgNow = new Date(now + 8 * 3600_000).getUTCHours();
   const day0 = Date.parse(`${new Date(now + 8 * 3600_000 + offset * 86400_000).toISOString().slice(0, 10)}T00:00:00+08:00`);
@@ -265,12 +270,15 @@ export function useHourAdj(c: Crossing, offset: number) {
 
 /** tt: this visitor's TomTom reading for this crossing (used only while under 10 minutes old).
  *  mine: a cell of this visitor's own board (car and motorbike take TomTom; see useDriveEstimate). */
-export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, mine = false): Answer {
-  const { snapshot, network, direction, now, stops, advisories } = useApp();
+export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, mine = false, dir?: Direction): Answer {
+  const app = useApp();
+  const { snapshot, network, now, stops, advisories } = app;
+  // dir: the answer for that direction instead of the one on screen (the story card shows both)
+  const direction = dir ?? app.direction;
   const h = useHistory(`${c}_${direction}`);
   const fresh = tt && now - Date.parse(tt.at) < TT_FRESH_MS ? tt : null;
-  const drive = useDriveEstimate(c, mode, undefined, mode === 'car' || mode === 'moto' ? fresh : null, false, mine);
-  const adj = useHourAdj(c, 0);
+  const drive = useDriveEstimate(c, mode, direction, mode === 'car' || mode === 'moto' ? fresh : null, false, mine);
+  const adj = useHourAdj(c, 0, direction);
   const sg = new Date(now + 8 * 3600_000);
   const dow = sg.getUTCDay(), hour = sg.getUTCHours();
   if (mode === 'car' || mode === 'moto') {
@@ -699,7 +707,7 @@ export default function Home({ sharing = false, onShare = () => {} }: { sharing?
         </>
       )}
       <LiveStrip first={selC} />
-      <Community sharing={sharing} onShare={onShare} />
+      <Suspense fallback={null}><Community sharing={sharing} onShare={onShare} /></Suspense>
       <Notices />
       <IcaPosts />
       {mode === 'bus' && (favOptions.length > 0 || favRoutes.length > 0) ? (

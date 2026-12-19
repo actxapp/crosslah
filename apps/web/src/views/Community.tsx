@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useApp } from '../lib/store';
 import { shareLinks } from '../lib/share';
 import { platformOf } from '../lib/hello';
+import StoryShare from './StoryShare';
 
 const EARLY = 50;
 const SITE = 'https://crosslah.app/';
@@ -61,6 +62,7 @@ export default function Community({ sharing, onShare }: { sharing: boolean; onSh
       <section className="comm comm-share" aria-labelledby="h-tell">
         <h2 id="h-tell" className="section-h">{t.tellFriend}</h2>
         <div className="comm-links">
+          <StoryShare label={t.shareImage} />
           <a href={links.whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>
           <a href={links.telegram} target="_blank" rel="noopener noreferrer">Telegram</a>
           {mobile ? <a href={links.messenger}>Messenger</a> : null}
@@ -68,6 +70,7 @@ export default function Community({ sharing, onShare }: { sharing: boolean; onSh
           <a href={links.facebook} target="_blank" rel="noopener noreferrer">Facebook</a>
           <button type="button" onClick={more}>{copied ? t.linkCopied : t.shareMore}</button>
         </div>
+        {mobile ? <p className="muted small comm-tip">{t.storyTip}</p> : null}
       </section>
     </>
   );

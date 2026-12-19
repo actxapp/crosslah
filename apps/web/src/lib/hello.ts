@@ -1,7 +1,7 @@
 // Usage counts: one small, anonymous "the app was opened" a visit, with a few plain details once a day.
 // No ID, no IP stored (see workers/edge/src/usage.ts); the phone only remembers the date it last sent the details.
 
-const SHARE: Record<string, string> = { whatsapp: 'whatsapp', wa: 'whatsapp', telegram: 'telegram', tg: 'telegram', messenger: 'messenger', x: 'x', facebook: 'facebook', fb: 'facebook', share: 'share' };
+const SHARE: Record<string, string> = { whatsapp: 'whatsapp', wa: 'whatsapp', telegram: 'telegram', tg: 'telegram', messenger: 'messenger', x: 'x', facebook: 'facebook', fb: 'facebook', share: 'share', story: 'story' };
 
 export const platformOf = (ua: string) => (/iPhone|iPad|iPod/i.test(ua) ? 'ios' : /Android/i.test(ua) ? 'android' : 'desktop');
 

@@ -798,6 +798,10 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .comm-thanks { margin: 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--ok-bg); color: var(--ok-ink); font-weight: 600; }
 .comm-thanks svg { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--ok); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .comm-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.comm-links .comm-story { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.comm-story svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.comm-story:disabled { opacity: 0.5; cursor: default; }
+.comm-tip { margin: 8px 0 0; }
 .comm-links a, .comm-links button { min-height: 44px; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line); background: transparent;
   color: var(--ink); font: inherit; font-weight: 600; font-size: 0.9rem; text-decoration: none; cursor: pointer; padding: 0 6px; text-align: center; }
 

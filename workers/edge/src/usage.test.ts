@@ -17,6 +17,9 @@ describe('helloItems', () => {
     expect(items).toContainEqual(['ref', 'other']);
     expect(items).toContainEqual(['sharing', 'off']);
   });
+  it('counts visits from the story card', () => {
+    expect(helloItems({ first: true, lang: 'en', theme: 'dark', platform: 'ios', installed: false, ref: 'story', sharing: false })).toContainEqual(['ref', 'story']);
+  });
   it('counts sharing turned on, off or blocked as events', () => {
     expect(helloItems({ event: 'share_on' })).toEqual([['share_on', '']]);
     expect(helloItems({ event: 'share_denied' })).toEqual([['share_denied', '']]);

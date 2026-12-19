@@ -15,6 +15,7 @@ describe('refOf', () => {
     expect(refOf('?s=whatsapp', '')).toBe('whatsapp');
     expect(refOf('?s=tg', '')).toBe('telegram');
     expect(refOf('?s=nonsense', '')).toBe('direct');
+    expect(refOf('?s=story', '')).toBe('story'); // the story card's link
   });
   it('then search engines, else direct', () => {
     expect(refOf('', 'https://www.google.com.sg/')).toBe('search');
