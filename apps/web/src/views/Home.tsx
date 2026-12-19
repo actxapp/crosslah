@@ -3,7 +3,7 @@ import Community from './Community';
 import { useApp, useHistory } from '../lib/store';
 import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode } from '../lib/types';
 import { alertsFor } from '../lib/alerts';
-import { camsAge, checkpointJams, crowdNow, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
+import { camsAge, checkpointJams, floorsOf, crowdNow, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
 import { smoothEstimate } from '../lib/smooth';
 import { adjustBus, busCrossing, walkParts, WALK_MIN } from '../lib/bus';
 import { usualTotal } from '../lib/journey';
@@ -165,6 +165,7 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDel
     crowd: crowd?.r ?? null,
     crowdN: crowd?.n ?? null,
     cams: q ? Object.fromEntries(Object.entries(q).map(([k, [r]]) => [k, r])) : null,
+    camFloors: floorsOf(q),
     ages: {
       road: roadAge(ROAD[c][0]), jb: roadAge('jb_ciq_bus_kmh'), bridge: roadAge(BRIDGE[direction]),
       crowd: minsSince(Date.parse(snapshot?.computed_at ?? snapshot?.generated_at ?? '')), cams: q ? camsAge(Object.values(q).map(([, at]) => at), now) : null,
@@ -603,7 +604,7 @@ function Selected({ a, mode }: { a: Answer; mode: Mode }) {
         <span className="sel-tags"><StatusChip key={a.level} level={a.level} /><SourceTag live={a.live} />{a.tt && a.live.includes('tomtom') ? <span className="src-tag on tt" title={t.tomtomNote}>{t.ttTag}</span> : null}</span>
       </header>
       {a.m != null ? (
-        <p className="sel-range"><strong className={a.level === 3 ? 'jam' : a.level === 1 ? 'smooth' : undefined}>{a.m} {t.min}</strong>{a.lo != null ? <> · {a.lo}–{a.hi} · {t.driveEstTag}</> : <> · {t.walkCkpt}</>}</p>
+        <p className="sel-range"><strong className={a.level === 3 ? 'jam' : a.level === 1 ? 'smooth' : undefined}><span key={a.m} className="flip">{a.m} {t.min}</span></strong>{a.lo != null ? <> · {a.lo}–{a.hi} · {t.driveEstTag}</> : <> · {t.walkCkpt}</>}</p>
       ) : null}
       {/* when jammed, the slow end of the range said plainly: how bad it could get right now */}
       {a.m != null && a.level === 3 && a.hi != null ? <p className="sel-worst">{t.worstNow(a.hi)}</p> : null}

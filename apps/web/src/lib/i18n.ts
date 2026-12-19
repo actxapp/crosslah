@@ -193,7 +193,7 @@ const en = {
       ] },
       { h: 'Cameras and exchange rate', p: [
         'Camera images come from LTA and update about every 5 minutes. If a new image does not arrive or will not load, the last good one stays, with its age shown. The replay shows the frames from the last hour.',
-        'crosslah also finds the vehicles in each new camera image with an image-recognition model (Cloudflare Workers AI): cars, lorries, buses and motorbikes, and which direction\'s lanes they are in. Only each vehicle\'s rough position and type are kept, never the image. Once a camera has a week of counts for an hour, the number of vehicles queuing against the usual for that hour becomes one more sign of a queue.',
+        'crosslah also finds the vehicles in each new camera image with an image-recognition model (Cloudflare Workers AI): cars, lorries, buses and motorbikes, and which direction\'s lanes they are in. Only each vehicle\'s rough position and type are kept, never the image. Once a camera has a week of counts for an hour, the number of vehicles queuing against the usual for that hour becomes one more sign of a queue. When a camera further back from the checkpoint sees a long queue, the wait is at least the time to crawl that far, so the estimate is raised to at least that, less any slow-down the road before it already shows.',
         'The exchange rate is Bank Negara Malaysia\'s daily noon middle rate. Money changers and banks charge their own rates.',
       ] },
       { h: 'Limits', p: [
@@ -388,7 +388,7 @@ const ms: Dict = {
       ] },
       { h: 'Kamera dan kadar pertukaran', p: [
         'Imej kamera daripada LTA dan dikemas kini lebih kurang setiap 5 minit. Jika imej baharu tidak tiba atau tidak dapat dimuatkan, imej terakhir yang baik kekal, dengan usianya ditunjukkan. Main semula menunjukkan bingkai sejam lepas.',
-        'crosslah juga mengenal pasti kenderaan dalam setiap imej kamera baharu dengan model pengecaman imej (Cloudflare Workers AI): kereta, lori, bas dan motosikal, serta lorong arah mana ia berada. Hanya kedudukan kasar dan jenis setiap kenderaan disimpan, bukan imej. Selepas kamera mempunyai kiraan seminggu bagi sesuatu jam, bilangan kenderaan yang beratur berbanding biasa pada jam itu menjadi satu lagi tanda barisan.',
+        'crosslah juga mengenal pasti kenderaan dalam setiap imej kamera baharu dengan model pengecaman imej (Cloudflare Workers AI): kereta, lori, bas dan motosikal, serta lorong arah mana ia berada. Hanya kedudukan kasar dan jenis setiap kenderaan disimpan, bukan imej. Selepas kamera mempunyai kiraan seminggu bagi sesuatu jam, bilangan kenderaan yang beratur berbanding biasa pada jam itu menjadi satu lagi tanda barisan. Apabila kamera yang lebih jauh dari pusat pemeriksaan melihat barisan panjang, masa menunggu sekurang-kurangnya masa untuk merangkak sejauh itu, jadi anggaran dinaikkan sekurang-kurangnya kepada masa itu, ditolak kelambatan yang sudah ditunjukkan oleh jalan sebelumnya.',
         'Kadar pertukaran ialah kadar tengah harian tengah hari Bank Negara Malaysia. Pengurup wang dan bank mengenakan kadar sendiri.',
       ] },
       { h: 'Had', p: [
@@ -583,7 +583,7 @@ const zh: Dict = {
       ] },
       { h: '摄像头和汇率', p: [
         '摄像头图片来自 LTA，约每 5 分钟更新。如果新图片没有送达或无法加载，会保留最后一张正常的图片并显示其时间。回放显示过去一小时的画面。',
-        'crosslah 还会用图像识别模型（Cloudflare Workers AI）识别每张新摄像头图片中的车辆：汽车、罗厘、巴士和摩托车，以及它们在哪个方向的车道上。只保存每辆车的大致位置和类型，不保存图片。摄像头在某个时段有一周的计数后，排队车辆数与该时段平常数量的比较会成为另一个排队迹象。',
+        'crosslah 还会用图像识别模型（Cloudflare Workers AI）识别每张新摄像头图片中的车辆：汽车、罗厘、巴士和摩托车，以及它们在哪个方向的车道上。只保存每辆车的大致位置和类型，不保存图片。摄像头在某个时段有一周的计数后，排队车辆数与该时段平常数量的比较会成为另一个排队迹象。如果离关卡较远的摄像头也看到长长的车龙，等候时间至少是缓慢驶过这段距离所需的时间，因此估计会提高到至少这个时间（扣除前方道路已显示的拥堵时间）。',
         '汇率为马来西亚国家银行每日中午中间价。兑换商和银行收取各自的汇率。',
       ] },
       { h: '局限', p: [
@@ -784,7 +784,7 @@ const ta: Dict = {
       ] },
       { h: 'கேமராக்கள் மற்றும் நாணய விகிதம்', p: [
         'கேமரா படங்கள் LTA இலிருந்து வருகின்றன, சுமார் 5 நிமிடங்களுக்கு ஒருமுறை புதுப்பிக்கப்படுகின்றன. புதிய படம் வரவில்லை அல்லது ஏற்றப்படவில்லை என்றால், கடைசியாகச் சரியாக வந்த படம் அதன் நேரத்துடன் காட்டப்படும். மறுஒளிபரப்பு கடந்த ஒரு மணிநேரப் படங்களைக் காட்டுகிறது.',
-        'ஒவ்வொரு புதிய கேமரா படத்திலும் உள்ள வாகனங்களை crosslah ஒரு பட அடையாள மாதிரியால் (Cloudflare Workers AI) கண்டறிகிறது: கார்கள், லாரிகள், பேருந்துகள், மோட்டார் சைக்கிள்கள், அவை எந்தத் திசைப் பாதையில் உள்ளன என்பதும். ஒவ்வொரு வாகனத்தின் தோராயமான இடமும் வகையும் மட்டுமே சேமிக்கப்படும், படம் அல்ல. ஒரு கேமராவுக்கு ஒரு மணிநேரத்துக்கான ஒரு வார எண்ணிக்கைகள் சேர்ந்ததும், அந்த மணிநேர வழக்கத்துடன் ஒப்பிட்டு வரிசையில் நிற்கும் வாகனங்களின் எண்ணிக்கை மேலும் ஒரு வரிசை அறிகுறியாகிறது.',
+        'ஒவ்வொரு புதிய கேமரா படத்திலும் உள்ள வாகனங்களை crosslah ஒரு பட அடையாள மாதிரியால் (Cloudflare Workers AI) கண்டறிகிறது: கார்கள், லாரிகள், பேருந்துகள், மோட்டார் சைக்கிள்கள், அவை எந்தத் திசைப் பாதையில் உள்ளன என்பதும். ஒவ்வொரு வாகனத்தின் தோராயமான இடமும் வகையும் மட்டுமே சேமிக்கப்படும், படம் அல்ல. ஒரு கேமராவுக்கு ஒரு மணிநேரத்துக்கான ஒரு வார எண்ணிக்கைகள் சேர்ந்ததும், அந்த மணிநேர வழக்கத்துடன் ஒப்பிட்டு வரிசையில் நிற்கும் வாகனங்களின் எண்ணிக்கை மேலும் ஒரு வரிசை அறிகுறியாகிறது. சோதனைச் சாவடியிலிருந்து தொலைவில் உள்ள கேமரா நீண்ட வரிசையைக் கண்டால், அவ்வளவு தூரம் மெதுவாக ஊர்ந்து செல்லும் நேரமாவது காத்திருக்க வேண்டும்; எனவே மதிப்பீடு குறைந்தது அந்த நேரத்திற்கு உயர்த்தப்படுகிறது (அதற்கு முன் உள்ள சாலை ஏற்கெனவே காட்டும் தாமதம் கழிக்கப்படும்).',
         'நாணய விகிதம் பேங்க் நெகாரா மலேசியாவின் தினசரி மதிய நடு விகிதம். நாணய மாற்றுநர்களும் வங்கிகளும் தங்கள் சொந்த விகிதங்களை வசூலிக்கின்றனர்.',
       ] },
       { h: 'வரம்புகள்', p: [

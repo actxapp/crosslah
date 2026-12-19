@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { camsAge, checkpointJams, crowdFactor, crowdNow, estimateDrive, fresh, incidentDirection, incidentMinutes, queueKm, rangeOf, type DriveInputs } from './drive';
+import { camsAge, checkpointJams, crowdFactor, crowdNow, estimateDrive, floorsOf, fresh, incidentDirection, incidentMinutes, queueKm, rangeOf, type DriveInputs } from './drive';
 import prior from './drive.prior.json';
 
 const base: DriveInputs = {
@@ -392,5 +392,60 @@ describe('camera reading age (review, 18 Dec 2026)', () => {
   it('counts a missing or unreadable time as stale, so it adds nothing', () => {
     expect(fresh(camsAge(['not a time', '2026-12-18T10:15:00Z'], now))).toBe(0);
     expect(fresh(camsAge([], now))).toBe(0);
+  });
+});
+
+describe('camera queue reach floors (19 Dec 2026)', () => {
+  const q = { ...base, F: 1 };
+  it('a queue seen far back raises the checkpoint to at least the crawl time, and says cameras did it', () => {
+    const e = estimateDrive({ ...q, camFloors: { sg: 27 }, ages: { cams: 2 } });
+    expect(e.stages.sg).toBeGreaterThanOrEqual(27);
+    expect(e.live).toContain('cams');
+  });
+  it('a floor 20 minutes old adds nothing', () => {
+    const plain = estimateDrive(q);
+    const stale = estimateDrive({ ...q, camFloors: { sg: 27 }, ages: { cams: 25 } });
+    expect(stale.stages.sg).toBeCloseTo(plain.stages.sg, 9);
+    expect(stale.live).not.toContain('cams');
+  });
+  it('scales for motorbikes like the rest of the checkpoint', () => {
+    const e = estimateDrive({ ...q, mode: 'moto', camFloors: { sg: 27 }, ages: { cams: 2 } });
+    expect(e.stages.sg).toBeGreaterThanOrEqual(27 * 0.6 - 1e-9);
+    expect(e.stages.sg).toBeLessThan(27);
+  });
+  it('does not count the approach queue twice: a road already slow by the floor or more adds nothing at the checkpoint', () => {
+    const jam = { ...q, roadNow: 36, slowKmLocal: 4, ages: { cams: 2 } };
+    const plain = estimateDrive(jam);
+    const floored = estimateDrive({ ...jam, camFloors: { sg: 27 } });
+    expect(plain.road - 10).toBeGreaterThan(27);
+    expect(floored.stages.sg).toBeCloseTo(plain.stages.sg, 9);
+  });
+  it('takes the road\'s slow-down off the floor when it is smaller', () => {
+    const jam = { ...q, roadNow: 18, ages: { cams: 2 } };
+    const plain = estimateDrive(jam);
+    const floored = estimateDrive({ ...jam, camFloors: { sg: 27 } });
+    const over = plain.road - 10;
+    expect(over).toBeGreaterThan(2);
+    expect(floored.stages.sg).toBeCloseTo(27 - over, 6);
+  });
+  it('a far-checkpoint floor (SG on the way back) has the bridge slow-down taken off instead', () => {
+    const back = { ...q, crossing: 'second_link' as const, direction: 'jb_to_sg' as const, roadNow: null, ages: { cams: 2 } };
+    const plain = estimateDrive(back);
+    const floored = estimateDrive({ ...back, camFloors: { sg: 25 } });
+    expect(floored.stages.sg).toBeGreaterThanOrEqual(25 - Math.max(0, plain.stages.bridge - 5) - 1e-9);
+    expect(floored.live).toContain('cams');
+  });
+  it('a part-fresh floor (15 min old) counts half', () => {
+    const e = estimateDrive({ ...q, camFloors: { sg: 40 }, ages: { cams: 15 } });
+    expect(e.stages.sg).toBeCloseTo(20, 6);
+  });
+  it('reads floors from a snapshot, old two-value entries included', () => {
+    expect(floorsOf({ sg: [2, 'x', 27], jb: [1.2, 'x'] })).toEqual({ sg: 27 });
+    expect(floorsOf(null)).toBeNull();
+  });
+  it('never lowers a part that is already longer', () => {
+    const plain = estimateDrive(q);
+    const low = estimateDrive({ ...q, camFloors: { sg: 0.5 }, ages: { cams: 2 } });
+    expect(low.stages.sg).toBeCloseTo(plain.stages.sg, 9);
   });
 });

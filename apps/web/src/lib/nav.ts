@@ -4,14 +4,25 @@ import type { Screen } from '../views/Feedback';
 /** Pages reached from Settings: they keep the Settings tab lit and show a back link. */
 export const SETTINGS_SUB = ['#/feedback', '#/how', '#/alerts', '#/privacy', '#/terms', '#/credits'];
 
-/** Which tab a hash belongs to (0-4), or 5 for a page below a tab; page transitions slide by this order. */
+/** The tabs left to right on the glass bar: Now sits in the middle. */
+export const TAB_ORDER = ['#/plan', '#/map', '#/', '#/cameras', '#/settings'] as const;
+export type Tab = (typeof TAB_ORDER)[number];
+
+/** The tab a page sits under (its tab stays lit), or null for a page under none. */
+export function litTab(h: string): Tab | null {
+  if (h === '#/' || h === '') return '#/';
+  if (h.startsWith('#/plan') || h === '#/trends') return '#/plan';
+  if (h === '#/map' || h.startsWith('#/routes')) return '#/map';
+  if (h === '#/cameras') return '#/cameras';
+  if (h === '#/settings' || SETTINGS_SUB.includes(h)) return '#/settings';
+  return null;
+}
+
+/** A hash's place left to right (0-4), or 5 for a page below a tab; page transitions slide by this order. */
 export function tabIndex(h: string): number {
-  if (h === '#/' || h === '') return 0;
-  if (h.startsWith('#/plan') || h === '#/trends') return 1;
-  if (h === '#/map' || h === '#/routes') return 2;
-  if (h === '#/cameras') return 3;
   if (h === '#/settings') return 4;
-  return 5;
+  const t = litTab(h);
+  return t && !SETTINGS_SUB.includes(h) && !h.startsWith('#/routes/') ? TAB_ORDER.indexOf(t) : 5;
 }
 
 /** One key per page: switching Trip/Trends inside Plan is not a page change. */

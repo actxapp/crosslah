@@ -134,10 +134,22 @@ export type CamUsual = { cam: string; dir: Dir; hr: number; med: number; days: n
 export type CamCounts = Record<string, Partial<Record<Dir, [number, string]>>>;
 
 const FRESH_MS = 20 * 60_000, MIN_USUAL = 3, MIN_DAYS = 7;
+/** How far before its checkpoint each camera looks, in km (straight line from the camera's position in LTA's feed,
+ *  so a little under the road distance). A queue seen there stretches at least that far. */
+export const REACH_KM: Record<string, number> = { '2702': 0.1, '2704': 1.8, '2701': 0.3, '4713': 0.1, '4712': 1.0, '4703': 0.3 };
+/** a camera counting this many times its usual for the hour is looking at a queue */
+export const QUEUED = 1.8;
+/** and at least this many vehicles in the frame: a few moving cars in a quiet hour are many times a tiny usual */
+export const QUEUE_MIN = 15;
+/** a queue to a checkpoint moves at about walking pace */
+export const CRAWL_KMH = 4;
 /** Each trip stage's vehicles now ÷ its usual for the hour, summed over the cameras that show it, with the oldest
- *  frame time used. A camera counts only with a fresh frame, 7+ days of counts and a usual of 3+ vehicles. */
-export function stageQueues(counts: CamCounts, usual: CamUsual[], now: number): Record<string, Partial<Record<Stage, [number, string]>>> {
-  const sum: Record<string, { n: number; u: number; at: string }> = {};
+ *  frame time used. A camera counts only with a fresh frame, 7+ days of counts and a usual of 3+ vehicles.
+ *  When a camera there is queued (QUEUED× its usual and QUEUE_MIN+ vehicles), a third value: at least this many minutes, from the furthest
+ *  queued camera's distance at crawling pace. */
+export type StageQueue = [number, string] | [number, string, number];
+export function stageQueues(counts: CamCounts, usual: CamUsual[], now: number): Record<string, Partial<Record<Stage, StageQueue>>> {
+  const sum: Record<string, { n: number; u: number; at: string; reach: number }> = {};
   for (const [cam, dirs] of Object.entries(counts)) {
     for (const [dir, c] of Object.entries(dirs) as [Dir, [number, string]][]) {
       const to = STAGES[cam]?.[dir], t = Date.parse(c[1]);
@@ -145,15 +157,17 @@ export function stageQueues(counts: CamCounts, usual: CamUsual[], now: number): 
       const hr = new Date(t + 8 * 3600_000).getUTCHours();
       const us = usual.find((x) => x.cam === cam && x.dir === dir && x.hr === hr);
       if (!us || us.med < MIN_USUAL || us.days < MIN_DAYS) continue;
-      const k = `${to[0]}|${to[1]}`, s = (sum[k] ??= { n: 0, u: 0, at: c[1] });
+      const k = `${to[0]}|${to[1]}`, s = (sum[k] ??= { n: 0, u: 0, at: c[1], reach: 0 });
       s.n += c[0]; s.u += us.med;
+      if (c[0] >= QUEUED * us.med && c[0] >= QUEUE_MIN) s.reach = Math.max(s.reach, REACH_KM[cam] ?? 0);
       if (t < Date.parse(s.at)) s.at = c[1];
     }
   }
-  const out: Record<string, Partial<Record<Stage, [number, string]>>> = {};
+  const out: Record<string, Partial<Record<Stage, StageQueue>>> = {};
   for (const [k, s] of Object.entries(sum)) {
     const [trip, stage] = k.split('|') as [string, Stage];
-    (out[trip] ??= {})[stage] = [Math.round((s.n / s.u) * 100) / 100, s.at];
+    const ratio = Math.round((s.n / s.u) * 100) / 100;
+    (out[trip] ??= {})[stage] = s.reach > 0 ? [ratio, s.at, Math.round((s.reach / CRAWL_KMH) * 60)] : [ratio, s.at];
   }
   return out;
 }

@@ -132,7 +132,8 @@ export interface CamerasDoc {
   history?: Record<string, [string, string][]>;
   /** LTA camera vehicle counts ÷ the usual count this hour, by trip (`<crossing>_<direction>`) and the stage the
    *  cameras show: [ratio, when counted]. Only for cameras with 7+ days of counts and a usual of 3+ vehicles. */
-  queues?: Record<string, Partial<Record<'sg' | 'bridge' | 'jb', [number, string]>>>;
+  /** per trip part: [vehicles ÷ usual, oldest frame time, at least this many minutes when a camera sees a queue] */
+  queues?: Record<string, Partial<Record<'sg' | 'bridge' | 'jb', [number, string] | [number, string, number]>>>;
 }
 export interface FxDoc {
   generated_at: string; date: string; myr_per_sgd: number; source: string;

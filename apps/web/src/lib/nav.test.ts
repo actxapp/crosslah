@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feedbackFrom, pageKey, tabIndex } from './nav';
+import { TAB_ORDER, feedbackFrom, litTab, pageKey, tabIndex } from './nav';
 
 describe('feedbackFrom', () => {
   it('keeps the last main screen when the user goes Map → Settings → Feedback', () => {
@@ -22,11 +22,29 @@ describe('feedbackFrom', () => {
 
 describe('tabIndex and pageKey', () => {
   it('puts each page under its tab', () => {
-    expect(tabIndex('#/')).toBe(0);
-    expect(tabIndex('#/routes')).toBe(2);
+    // left to right on the glass bar: Plan, Map, Now, Cameras, Settings
+    expect(tabIndex('#/plan')).toBe(0);
+    expect(tabIndex('#/routes')).toBe(1);
+    expect(tabIndex('#/')).toBe(2);
+    expect(tabIndex('#/cameras')).toBe(3);
     expect(tabIndex('#/settings')).toBe(4);
     expect(tabIndex('#/privacy')).toBe(5);
+    expect(tabIndex('#/plan/cross')).toBe(0);
+    expect(tabIndex('#/routes/x')).toBe(5);
     expect(pageKey('#/trends')).toBe('#/plan');
     expect(pageKey('')).toBe('#/');
+  });
+});
+
+describe('litTab (glass tab bar, 19 Dec 2026)', () => {
+  it('lights the tab each page sits under', () => {
+    expect(TAB_ORDER).toEqual(['#/plan', '#/map', '#/', '#/cameras', '#/settings']);
+    expect(litTab('')).toBe('#/');
+    expect(litTab('#/trends')).toBe('#/plan');
+    expect(litTab('#/plan/cross')).toBe('#/plan');
+    expect(litTab('#/routes/170')).toBe('#/map');
+    expect(litTab('#/privacy')).toBe('#/settings');
+    expect(litTab('#/feedback')).toBe('#/settings');
+    expect(litTab('#/check')).toBeNull();
   });
 });

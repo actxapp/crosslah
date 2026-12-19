@@ -14,3 +14,6 @@ playwright-report
 dist
 supabase/.temp
 supabase/.branches
+
+# brainstorm mockups and plan workspaces (local only)
+.superpowers/

@@ -12,6 +12,7 @@ import Legal from './views/Legal';
 import How from './views/How';
 import Alerts from './views/Alerts';
 import Brand from './Brand';
+import TabBar from './views/TabBar';
 import Feedback, { type Screen } from './views/Feedback';
 import { sendHello, sendShareEvent } from './lib/hello';
 import { SETTINGS_SUB, feedbackFrom, pageKey, tabIndex } from './lib/nav';
@@ -32,15 +33,6 @@ function useHash() {
   return h;
 }
 
-const TABS = [
-  ['#/', 'tabNow', 'M4 11l8-6 8 6v8h-5v-5H9v5H4z'],
-  // calendar with a trend line crossing its open corner: planning and trends live together
-  ['#/plan', 'plan', 'M10 20H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3M3 10h16M7 3v4M15 3v4M12 20l3.5-3.5 2.5 2 4-5M19 13.5h3v3'],
-  ['#/map', 'map', 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14'],
-  ['#/cameras', 'cameras', 'M4 7h3l2-2h6l2 2h3v12H4z M12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],
-  // sliders: settings, feedback and the about pages
-  ['#/settings', 'settings', 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'],
-] as const;
 export default function App() {
   const { t, direction, setDirection, network, lang, themePref, snapshot } = useApp();
   const hash = useHash();
@@ -94,6 +86,12 @@ export default function App() {
     if (install === 'invite' && r === 'refused') setInstallNote(true);
     setInstall(null);
   };
+  // the first-load show plays once per visit: once the times are in and it has run, pages and data changes only slide and morph
+  useEffect(() => {
+    if (!snapshot) return;
+    const id = setTimeout(() => document.documentElement.classList.add('settled'), 1600);
+    return () => clearTimeout(id);
+  }, [!!snapshot]); // eslint-disable-line react-hooks/exhaustive-deps
   const sharing = useRef<Sharing | null>(null);
 
   const geoZones: GeoZone[] = useMemo(
@@ -171,19 +169,7 @@ export default function App() {
           {view}
         </div>
       </main>
-      <nav className="tabs" aria-label="Main">
-        {TABS.map(([href, key, d]) => {
-          const active = href === '#/' ? hash === '#/' || hash === ''
-            : hash === href || hash.startsWith(`${href}/`) || (href === '#/map' && hash.startsWith('#/routes')) || (href === '#/plan' && hash === '#/trends')
-              || (href === '#/settings' && SETTINGS_SUB.includes(hash));
-          return (
-            <a key={href} href={href} aria-current={active ? 'page' : undefined}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
-              <span>{t[key]}</span>
-            </a>
-          );
-        })}
-      </nav>
+      <TabBar hash={hash} />
       {install && !consentOpen ? <InstallSheet from={install} onClose={closeInstall} /> : null}
       {/* always there, so screen readers announce the note when it appears; the link inside keeps its meaning */}
       <div role="status" className="install-status">{installNote ? <a className="install-note" href="#/settings" onClick={() => setInstallNote(false)}>{t.installNote}</a> : null}</div>

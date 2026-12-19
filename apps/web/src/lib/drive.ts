@@ -34,6 +34,8 @@ export type DriveInputs = {
   crowdN?: number | null;
   /** LTA camera counts ÷ the usual count this hour, per stage they show (from cameras.json queues) */
   cams?: Partial<Record<keyof Stages, number>> | null;
+  /** at least this many minutes per part: a queue seen on a camera that far before the checkpoint (crawl time) */
+  camFloors?: Partial<Record<keyof Stages, number>> | null;
   /** minutes since each live reading was taken; missing: fresh */
   ages?: Partial<Record<'road' | 'jb' | 'bridge' | 'crowd' | 'cams', number | null>> | null;
 };
@@ -179,6 +181,10 @@ export function fresh(age?: number | null): number {
   if (age == null || !Number.isFinite(age) || age <= 10) return 1;
   return age >= 20 ? 0 : (20 - age) / 10;
 }
+/** the "at least" minutes per stage from a snapshot's camera queues; entries from older snapshots have none */
+export function floorsOf(q: Partial<Record<keyof Stages, [number, string] | [number, string, number]>> | null | undefined): Partial<Record<keyof Stages, number>> | null {
+  return q ? Object.fromEntries(Object.entries(q).flatMap(([k, v]) => (v && v[2] != null ? [[k, v[2]]] : []))) : null;
+}
 /** minutes since the oldest camera reading; a missing or unreadable time counts as long stale (fresh() gives 0) */
 export function camsAge(ats: string[], now: number): number {
   const t = ats.map((a) => Date.parse(a));
@@ -274,6 +280,18 @@ function parts(i: DriveInputs, live: string[]) {
     for (const [x, w] of src[p]) { n += w * x; d += w; }
     out[p] = n / d;
   }
+  // a queue seen on a camera far back means at least the crawl time from there; it only ever raises a part.
+  // That queue stands on the road before it (the approach road for the first checkpoint, the bridge for the second),
+  // so what that road already runs over its usual is taken off the floor, not counted twice.
+  const near: Part = i.direction === 'sg_to_jb' ? 'sg' : 'jb';
+  for (const p of ['sg', 'bridge', 'jb'] as const) {
+    const f = i.camFloors?.[p];
+    if (!ok(f)) continue;
+    const before: Part | null = p === 'bridge' ? null : p === near ? 'road' : 'bridge';
+    const over = before ? Math.max(0, out[before] - prior[before] * m[before]) : 0;
+    const floor = f * m[p] * fresh(age.cams) - over;
+    if (floor > out[p]) { out[p] = floor; seen('cams'); }
+  }
   // TomTom's trip runs through both checkpoints, so its delay covers any checkpoint slow-down we already count. It only
   // pulls the road up: quiet road + its delay, less what the checkpoints already run over their quiet time.
   if (ok(i.ttDelay)) {
@@ -296,7 +314,7 @@ function parts(i: DriveInputs, live: string[]) {
 // what each live condition adds: the estimate with it, minus the estimate without it
 const WITHOUT: Record<string, Partial<DriveInputs>> = {
   incident: { incidents: null }, rain: { rainMm: null }, holiday: { holiday: null }, crowd: { crowd: null },
-  bridge: { bridge: null }, queue: { slowKmLocal: null }, jb: { jbKmh: null }, jam: { jams: { sg: 0, jb: 0 } }, tomtom: { ttDelay: null }, cams: { cams: null },
+  bridge: { bridge: null }, queue: { slowKmLocal: null }, jb: { jbKmh: null }, jam: { jams: { sg: 0, jb: 0 } }, tomtom: { ttDelay: null }, cams: { cams: null, camFloors: null },
 };
 
 /** every live condition that can show as a reason chip */

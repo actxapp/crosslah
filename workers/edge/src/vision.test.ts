@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { jpegSize, newFrames, packPoints, vehiclePoints } from './vision';
-import { dirCounts, keepPoints, stageQueues, STAGES, type CamUsual } from './lanes';
+import { dirCounts, keepPoints, stageQueues, STAGES, REACH_KM, QUEUE_MIN, type CamUsual } from './lanes';
 
 describe('jpegSize', () => {
   it('reads width and height from the frame header', () => {
@@ -93,7 +93,7 @@ describe('stageQueues: camera counts against the usual for the hour, per trip st
   const u = (cam: string, dir: 'jb' | 'sg', med: number, days = 14): CamUsual => ({ cam, dir, hr: 17, med, days });
   it('sums the cameras that show one stage (Woodlands checkpoint and the BKE into it)', () => {
     const q = stageQueues({ '2702': { jb: [12, at] }, '2704': { jb: [30, at] } }, [u('2702', 'jb', 6), u('2704', 'jb', 15)], now);
-    expect(q.causeway_sg_to_jb?.sg).toEqual([2, at]);
+    expect(q.causeway_sg_to_jb?.sg).toEqual([2, at, 27]); // both queued: the BKE camera 1.8 km back sets at least 27 min
   });
   it('counts the 4713 lorry and bus road towards Johor with the rest of the Tuas queue', () => {
     expect(STAGES['4713'].jb).toEqual(['second_link_sg_to_jb', 'sg']);
@@ -108,5 +108,32 @@ describe('stageQueues: camera counts against the usual for the hour, per trip st
   it('rounds the ratio to 2 decimals and keeps the oldest time used', () => {
     const q = stageQueues({ '2702': { jb: [10, at] }, '2704': { jb: [10, '2026-12-28T09:50:00Z'] } }, [u('2702', 'jb', 6), u('2704', 'jb', 6)], now);
     expect(q.causeway_sg_to_jb?.sg).toEqual([1.67, '2026-12-28T09:50:00Z']);
+  });
+});
+
+describe('queue reach: the furthest camera showing a queue sets an "at least" time (19 Dec 2026)', () => {
+  const now = Date.parse('2026-12-28T10:00:00Z');
+  const at = '2026-12-28T09:55:00Z';
+  const u = (cam: string, dir: 'jb' | 'sg', med: number): CamUsual => ({ cam, dir, hr: 17, med, days: 14 });
+  it('knows how far back each camera is', () => {
+    expect(REACH_KM).toEqual({ '2702': 0.1, '2704': 1.8, '2701': 0.3, '4713': 0.1, '4712': 1.0, '4703': 0.3 });
+  });
+  it('a queue at the checkpoint camera alone is a short floor', () => {
+    expect(stageQueues({ '2702': { jb: [16, at] } }, [u('2702', 'jb', 8)], now).causeway_sg_to_jb?.sg).toEqual([2, at, 2]);
+  });
+  it('a few cars in a quiet hour are not a queue, however many times the usual (under 15 in the frame)', () => {
+    expect(QUEUE_MIN).toBe(15);
+    expect(stageQueues({ '2704': { jb: [6, at] } }, [u('2704', 'jb', 3)], now).causeway_sg_to_jb?.sg).toEqual([2, at]);
+    expect(stageQueues({ '2704': { jb: [14, at] } }, [u('2704', 'jb', 4)], now).causeway_sg_to_jb?.sg).toEqual([3.5, at]);
+  });
+  it('the far camera queued with the near one not queued still sets the far floor', () => {
+    const q = stageQueues({ '2702': { jb: [8, at] }, '2704': { jb: [30, at] } }, [u('2702', 'jb', 8), u('2704', 'jb', 12)], now);
+    expect(q.causeway_sg_to_jb?.sg).toEqual([1.9, at, 27]);
+  });
+  it('below 1.8 times the usual is not a queue, so no floor', () => {
+    expect(stageQueues({ '2704': { jb: [17, at] } }, [u('2704', 'jb', 10)], now).causeway_sg_to_jb?.sg).toEqual([1.7, at]);
+  });
+  it('a queue 1 km back on the Tuas approach means at least 15 min', () => {
+    expect(stageQueues({ '4712': { jb: [20, at] } }, [u('4712', 'jb', 10)], now).second_link_sg_to_jb?.sg).toEqual([2, at, 15]);
   });
 });

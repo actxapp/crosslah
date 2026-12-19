@@ -173,7 +173,7 @@ export function BestTime({ crossing, compact }: { crossing?: Crossing; compact?:
           const r = b.m == null ? 0 : b.m / quiet;
           const past = offset === 0 && b.hr < hour;
           const cls = b.m == null ? 'none' : past ? 'past' : r < 1.4 ? 's1' : r < 2 ? 's2' : 's3';
-          return <span key={`${c}${offset}${mode}${b.hr}`} className={`hb ${cls}`} style={{ height: `${b.m == null ? 4 : Math.max(6, (b.m / max) * 100)}%`, animationDelay: `${i * 25}ms` }} />;
+          return <span key={b.hr} className={`hb ${cls}`} style={{ height: `${b.m == null ? 4 : Math.max(6, (b.m / max) * 100)}%`, animationDelay: `${i * 25}ms` }} />;
         })}
         {nowIdx >= 0 ? <span className="seek now" aria-hidden="true" style={{ left: `calc(${(nowIdx / bars.length) * 100}% - 3px)`, width: `calc(${100 / bars.length}% + 6px)` }}><b>{t.nowTag}</b></span> : null}
       </div>

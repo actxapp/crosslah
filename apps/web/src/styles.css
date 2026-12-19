@@ -44,7 +44,9 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); }
 /* Archivo (self-hosted, OFL): grotesque with sturdy figures that read in sunlight. No CJK/Tamil glyphs: those fall through to the system face. */
-:root { --font: 'Archivo', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans Tamil', 'Tamil Sangam MN', 'Latha', sans-serif; --ease: cubic-bezier(0.2, 0.7, 0.2, 1); }
+:root { --font: 'Archivo', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans Tamil', 'Tamil Sangam MN', 'Latha', sans-serif; --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* motion: one curve; quick feedback, a state change, a move between places */
+  --t-fast: 0.15s; --t-state: 0.24s; --t-move: 0.34s; }
 body {
   font: 400 16px/1.45 var(--font);
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
@@ -59,7 +61,7 @@ button, select { font: inherit; color: inherit; }
 .small { font-size: 0.85rem; }
 
 .app { min-height: 100dvh; display: flex; flex-direction: column; }
-main { flex: 1; padding-bottom: 84px; overflow-x: clip; }
+main { flex: 1; padding-bottom: calc(118px + env(safe-area-inset-bottom)); overflow-x: clip; } /* room for the floating tab bar */
 
 /* top bar */
 .top {
@@ -101,13 +103,6 @@ main { flex: 1; padding-bottom: 84px; overflow-x: clip; }
 .banner { margin: 0; padding: 8px 14px; background: var(--surface-2); border-bottom: 1px solid var(--line); font-size: 0.9rem; }
 
 /* bottom tabs */
-.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-.tabs a { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 10px; font-size: 0.72rem; font-weight: 500; color: var(--ink-2); text-decoration: none; transition: color 0.15s; -webkit-tap-highlight-color: transparent; }
-.tabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.tabs a[aria-current='page'] { color: var(--accent); font-weight: 600; }
-.tabs a[aria-current='page']::before { content: ''; position: absolute; top: 0; left: 30%; right: 30%; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); animation: tab-in 0.3s var(--ease); }
-.tabs svg { transition: transform 0.15s var(--ease); }
-.tabs a:active svg { transform: scale(0.84); }
 
 /* views */
 .view { max-width: 760px; margin: 0 auto; padding: 12px 14px; }
@@ -295,7 +290,7 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .cam figcaption { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
 
 /* consent */
-.scrim { animation: fade-in 0.2s ease-out both; position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.45); display: grid; place-items: end center; }
+.scrim { animation: fade-in var(--t-state) var(--ease) both; position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.45); display: grid; place-items: end center; }
 .consent { animation: sheet-up 0.34s var(--ease) both; background: var(--surface); color: var(--ink); width: min(560px, 100%); max-height: 90dvh; overflow: auto; border-radius: 18px 18px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); }
 .consent h2 { margin: 0 0 8px; }
 .consent ul { padding-left: 18px; }
@@ -341,7 +336,9 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @keyframes bump { 0% { background: color-mix(in srgb, var(--signal) 45%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--signal) 45%, transparent); } 100% { background: transparent; box-shadow: 0 0 0 4px transparent; } }
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+/* reduced motion: no movement, but colour and fade changes still show what changed */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+  transition-property: color, background-color, border-color, opacity !important; transition-duration: var(--t-state) !important; scroll-behavior: auto !important; } }
 
 /* Trends: hour-by-hour bars for one day */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -379,7 +376,7 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .heat-legend .legend-src { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
 
 /* First-visit location prompt: a non-blocking sheet above the tab bar */
-.consent.first { position: fixed; left: 50%; bottom: calc(64px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 45; width: min(560px, calc(100% - 16px)); max-height: 70dvh; border-radius: 18px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.28); border: 1px solid var(--line); padding: 16px 16px 12px; animation: prompt-up 0.4s var(--ease) both; }
+.consent.first { position: fixed; left: 50%; bottom: calc(104px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 45; width: min(560px, calc(100% - 16px)); max-height: 70dvh; border-radius: 18px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.28); border: 1px solid var(--line); padding: 16px 16px 12px; animation: prompt-up 0.4s var(--ease) both; }
 .consent.first h2 { font-size: 1.1rem; }
 .consent.first > p { margin: 0 0 8px; }
 .consent.first .row { margin-top: 10px; }
@@ -451,7 +448,6 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .disclaimer p { margin: 0; }
 /* Tamil words run long: let the segmented controls wrap instead of overflowing */
 .seg { flex-wrap: wrap; }
-[data-lang='ta'] .tabs span { font-size: 0.62rem; }
 
 /* live arrivals (LTA-run routes): minutes + a load pip, colour = seats / standing / full */
 .tag.live { border-color: var(--l1); color: var(--ink); }
@@ -525,14 +521,9 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
   border: 1px solid var(--line); border-radius: 22px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: 0.95rem; cursor: pointer; }
 .dir-pill svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.35s var(--ease); }
 .dir-pill:active svg { transform: rotate(180deg); }
-.dir-label { animation: dir-in 0.3s var(--ease); white-space: nowrap; }
+.dir-label { animation: dir-in var(--t-move) var(--ease); white-space: nowrap; }
 @keyframes dir-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .top-actions { margin-left: 4px; }
-.tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
-.tabs a { font-size: 0.75rem; min-height: 52px; justify-content: center; border-radius: 14px; padding: 6px 2px; text-align: center; line-height: 1.15; transition: background-color 0.2s var(--ease), color 0.2s var(--ease); }
-.tabs a[aria-current='page'] { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
-.tabs a[aria-current='page']::before { content: none; }
-:lang(ta) .tabs a { font-size: 0.68rem; }
 
 /* hero (A) */
 .home { display: flex; flex-direction: column; gap: 12px; }
@@ -545,7 +536,7 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .status.s2 { background: var(--busy-bg); color: var(--busy-ink); } .status.s2 i { background: var(--busy); }
 .status.s3 { background: var(--jam-bg); color: var(--jam-ink); } .status.s3 i { background: var(--jam); }
 /* the chip settles in once when the status changes (it is re-keyed by level) */
-.status { animation: chip-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.status { animation: chip-in 0.24s var(--ease) both; }
 @keyframes chip-in { from { opacity: 0.5; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 .big { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .big .num { font-size: clamp(4.5rem, 22vw, 6rem); line-height: 0.9; font-weight: 800; letter-spacing: -0.04em; animation: count-in 0.6s var(--ease) both; }
@@ -573,7 +564,7 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .stage { display: flex; flex-direction: column; gap: 10px; }
 .stage-ends { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 700; color: var(--ink-2); }
 .stage-bar { display: flex; gap: 4px; height: 14px; }
-.stage-bar .seg { position: relative; border-radius: 3px; transform-origin: left; animation: grow 0.6s var(--ease) both; }
+.stage-bar .seg { position: relative; border-radius: 3px; transform-origin: left; animation: grow 0.6s var(--ease) both; transition: flex-grow var(--t-move) var(--ease), background-color var(--t-state) var(--ease); }
 .stage-bar .seg:first-child { border-radius: 7px 3px 3px 7px; }
 .stage-bar .seg:last-child { border-radius: 3px 7px 7px 3px; animation-delay: 0.15s; }
 .stage-bar .road { background: var(--stage-road); }
@@ -629,7 +620,8 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .chips button { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--line); background: transparent; color: var(--ink); font-weight: 600; cursor: pointer; }
 .chips button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .hour-bars { position: relative; height: 150px; display: flex; align-items: flex-end; gap: 3px; margin-top: 6px; }
-.hb { flex: 1 1 0; border-radius: 4px 4px 2px 2px; background: var(--l0); transform-origin: bottom; animation: bar-up 0.5s var(--ease) both; }
+.hb { flex: 1 1 0; border-radius: 4px 4px 2px 2px; background: var(--l0); transform-origin: bottom; animation: bar-up 0.5s var(--ease) both;
+  transition: height var(--t-move) var(--ease), background-color var(--t-state) var(--ease); } /* a new crossing, mode or direction morphs the bars */
 .hb.s1 { background: var(--ok); } .hb.s2 { background: var(--busy); } .hb.s3 { background: var(--jam); opacity: 0.85; }
 .hb.past, .hb.none { background: var(--line); }
 .hb.pick { background: var(--accent); }
@@ -651,11 +643,11 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .board-row { border-top: 1px solid var(--board-line); padding-top: 6px; padding-bottom: 6px; }
 .board-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .board-name strong { font-size: 1rem; line-height: 1.2; }
-.board-status { font-size: 0.75rem; font-weight: 600; color: var(--board-sub); animation: chip-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.board-status { font-size: 0.75rem; font-weight: 600; color: var(--board-sub); animation: chip-in 0.24s var(--ease) both; }
 .board-status.s1 { color: #7fe0b0; } .board-status.s2 { color: #ffb27a; } .board-status.s3 { color: #ff8a80; }
 .cell { justify-self: end; min-width: 56px; min-height: 52px; padding: 0 8px; border: 0; border-radius: 12px; background: transparent; color: var(--board-num);
   font: 800 2.1rem/1 'Archivo', var(--font); letter-spacing: -0.03em; font-stretch: 85%; text-align: right; cursor: pointer;
-  transition: background-color 0.24s cubic-bezier(0.16, 1, 0.3, 1), color 0.24s, transform 0.12s cubic-bezier(0.16, 1, 0.3, 1); -webkit-tap-highlight-color: transparent; }
+  transition: background-color var(--t-state) var(--ease), color var(--t-state) var(--ease), transform var(--t-fast) var(--ease); -webkit-tap-highlight-color: transparent; }
 .cell:active { transform: scale(0.97); }
 .cell.w3 { font-size: 1.6rem; letter-spacing: -0.04em; }
 .cell[aria-pressed='true'] { background: var(--board-num); color: var(--board); }
@@ -669,7 +661,7 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .cell.jam[aria-pressed='true'] { background: #ff8a80; color: var(--board); }
 .cell:focus-visible { outline: 3px solid var(--board-num); outline-offset: 2px; }
 /* digits flip once when a number changes (the span is re-keyed by its value) */
-.flip { display: inline-block; transform-origin: center; animation: flip 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.flip { display: inline-block; transform-origin: center; animation: flip var(--t-move) var(--ease) both; }
 @keyframes flip { from { transform: rotateX(90deg); opacity: 0.3; } to { transform: none; opacity: 1; } }
 .board-note { margin: 0; padding: 8px 16px 6px; border-top: 1px solid var(--board-line); font-size: 0.75rem; color: var(--board-sub); }
 
@@ -714,7 +706,7 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 
 /* why chips: each live condition and its minutes */
 .why { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.why li { font-size: 0.8rem; padding: 3px 9px; border-radius: 12px; background: var(--surface-2); color: var(--ink); animation: chip-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.why li { font-size: 0.8rem; padding: 3px 9px; border-radius: 12px; background: var(--surface-2); color: var(--ink); animation: chip-in 0.24s var(--ease) both; }
 .why li b { font-variant-numeric: tabular-nums; }
 .why li.up b { color: var(--busy-ink); }
 .why li.down b { color: var(--ok-ink); }
@@ -834,8 +826,8 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 
 /* ================= v1.0.7: settings tab, page transitions, interactions ================= */
 /* pages: each view slides in from the side of the tab it came from (App.tsx: page-fwd / page-back) */
-.page-fwd { animation: page-in-r 0.3s var(--ease) backwards; }
-.page-back { animation: page-in-l 0.3s var(--ease) backwards; }
+.page-fwd { animation: page-in-r var(--t-move) var(--ease) backwards; }
+.page-back { animation: page-in-l var(--t-move) var(--ease) backwards; }
 @keyframes page-in-r { from { opacity: 0; transform: translateX(18px); } }
 @keyframes page-in-l { from { opacity: 0; transform: translateX(-18px); } }
 .back-bar { padding-bottom: 0; }
@@ -911,7 +903,7 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .fb-done > :not(svg) { animation: rise 0.4s var(--ease) 0.3s both; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 .comm-stats strong { animation: count-in 0.5s var(--ease) both; }
-.comm-thanks, .comm-ask { animation: chip-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.comm-thanks, .comm-ask { animation: chip-in 0.24s var(--ease) both; }
 .comm-thanks svg path { stroke-dasharray: 30; stroke-dashoffset: 30; animation: tick 0.4s var(--ease) 0.15s forwards; }
 @keyframes tick { to { stroke-dashoffset: 0; } }
 .banner[role='alert'] { animation: open-in 0.25s var(--ease) both; }
@@ -990,7 +982,39 @@ button.set-link { width: 100%; background: none; border: 0; font: inherit; text-
 .ios-share, .ios-plus { flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); display: inline-grid; place-items: center; }
 .ios-share { padding: 4px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ios-plus { color: var(--accent); font-weight: 800; font-size: 1.1rem; line-height: 1; }
-.install-note { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 45; max-width: calc(100% - 32px);
+.install-note { position: fixed; left: 50%; bottom: calc(108px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 45; max-width: calc(100% - 32px);
   background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: 12px; font-size: 0.875rem; font-weight: 600; text-decoration: none;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22); animation: note-up 0.3s var(--ease) both; }
 @keyframes note-up { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* bottom tabs: a floating glass capsule; Now raised in the middle; a soft capsule glides to the lit side tab */
+.tabs { position: fixed; z-index: 20; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100% - 24px));
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; height: 64px; padding: 0 6px; border-radius: 32px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 32px rgba(10, 24, 40, 0.18); }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .tabs { background: color-mix(in srgb, var(--surface) 58%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.8); backdrop-filter: blur(18px) saturate(1.8);
+    border-color: color-mix(in srgb, #ffffff 55%, transparent); box-shadow: 0 10px 32px rgba(10, 24, 40, 0.18), inset 0 1px 0 color-mix(in srgb, #ffffff 70%, transparent); }
+  [data-theme='dark'] .tabs { border-color: color-mix(in srgb, #ffffff 12%, transparent); box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 color-mix(in srgb, #ffffff 8%, transparent); }
+}
+.tabs a { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 52px; border-radius: 26px;
+  font-size: 0.68rem; font-weight: 600; line-height: 1.1; text-align: center; color: var(--ink-2); text-decoration: none; transition: color var(--t-state) var(--ease); -webkit-tap-highlight-color: transparent; }
+.tabs a[aria-current='page'] { color: var(--accent); }
+.tabs a:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.tabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s var(--ease); }
+.tabs a:active svg { transform: scale(0.84); }
+.tab-pill { position: absolute; z-index: 0; left: 0; top: 5px; height: 52px; border-radius: 26px; background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; }
+.tabs.ready .tab-pill { transition: transform var(--t-move) var(--ease), width var(--t-move) var(--ease), opacity var(--t-state) var(--ease); }
+/* Now: a round button raised out of the capsule; muted on other tabs, full blue and a touch larger on its own.
+   A fixed deep blue in both themes: the dark theme's light accent is too pale under white text. */
+.tabs a.tab-now { align-self: start; justify-self: center; width: 62px; height: 62px; margin-top: -22px; border-radius: 50%; color: #ffffff; font-weight: 800; font-size: 0.66rem;
+  background: linear-gradient(160deg, color-mix(in srgb, #1f5fbf 62%, #8a9bb3), color-mix(in srgb, #1f5fbf 62%, #3f5370));
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--surface) 80%, transparent), 0 8px 20px rgba(10, 24, 40, 0.25); transition: transform var(--t-state) var(--ease), background var(--t-state) var(--ease), box-shadow var(--t-state) var(--ease); }
+.tabs a.tab-now[aria-current='page'] { color: #ffffff; transform: scale(1.05); background: linear-gradient(160deg, #2a6ad0, #1f5fbf);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--surface) 80%, transparent), 0 10px 24px color-mix(in srgb, #1f5fbf 45%, transparent); }
+.tabs a.tab-now svg { width: 22px; height: 22px; stroke-width: 2.1; }
+:lang(ta) .tabs a { font-size: 0.6rem; }
+@media (prefers-reduced-motion: reduce) { .tabs.ready .tab-pill, .tabs a.tab-now { transition: none; } }
+
+/* the first-load show plays once per visit; after that, returning to a tab only slides the page in, and data changes morph */
+html.settled .view.home > *, html.settled .hb, html.settled .stage-bar .seg, html.settled .big .num, html.settled .best h1,
+html.settled .strip, html.settled .dbar i, html.settled .comm-stats strong { animation: none; }
