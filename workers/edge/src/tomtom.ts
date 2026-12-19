@@ -5,21 +5,70 @@
 export const TRIPS: Record<string, [[number, number], [number, number]]> = {
   causeway_sg_to_jb: [[1.3420, 103.7745], [1.4720, 103.7610]], // BKE at PIE → JB city past CIQ
   causeway_jb_to_sg: [[1.4720, 103.7610], [1.4380, 103.7720]], // JB city → BKE past Woodlands Checkpoint
-  second_link_sg_to_jb: [[1.3110, 103.7280], [1.3700, 103.6300]], // AYE at Clementi → past Sultan Abu Bakar CIQ
-  second_link_jb_to_sg: [[1.3700, 103.6300], [1.3300, 103.6500]], // past Sultan Abu Bakar CIQ → AYE past Tuas Checkpoint
+  // Second Link points sit on the expressways themselves: the first ones (checked live 20 Dec 2026) were on local roads,
+  // and TomTom drove a 34 km loop by Forest City to reach them
+  second_link_sg_to_jb: [[1.3220, 103.7026], [1.3882, 103.5921]], // AYE in Jurong → E3 past Sultan Abu Bakar CIQ
+  second_link_jb_to_sg: [[1.3957, 103.5877], [1.3441, 103.6413]], // E3 before Sultan Abu Bakar CIQ → AYE past Tuas Checkpoint
 };
 
 export function tripUrl(trip: string, key: string): string | null {
   const t = Object.hasOwn(TRIPS, trip) ? TRIPS[trip] : null;
   if (!t) return null;
   const pts = t.map(([a, b]) => `${a.toFixed(4)},${b.toFixed(4)}`).join(':');
-  return `https://api.tomtom.com/routing/1/calculateRoute/${pts}/json?traffic=true&travelMode=car&routeType=fastest&key=${encodeURIComponent(key)}`;
+  return `https://api.tomtom.com/routing/1/calculateRoute/${pts}/json?traffic=true&travelMode=car&routeType=fastest&sectionType=traffic&key=${encodeURIComponent(key)}`;
 }
 
-export function parseSummary(j: unknown): { minutes: number; delay: number } | null {
-  const s = (j as { routes?: { summary?: { travelTimeInSeconds?: number; trafficDelayInSeconds?: number } }[] })?.routes?.[0]?.summary;
+export type Part = 'road' | 'sg' | 'bridge' | 'jb';
+type Zone = 'jbRoad' | 'jbCp' | 'bridge' | 'sgCp' | 'sgRoad';
+// Where each stretch of a crossing is, from the routes TomTom drove on 20 Dec 2026. The Causeway runs north-south, so
+// by latitude: BSI from 1.463 (the bridge's Johor end, as in bridge.ts) to Tambak Johor, Woodlands from 1.436. The
+// Second Link runs east-west, so by longitude: KSAB and its E3 approach to 103.622, the bridge to 103.634, Tuas to 103.641.
+function zoneOf(trip: string, lat: number, lng: number): Zone {
+  if (trip.startsWith('causeway')) return lat > 1.4685 ? 'jbRoad' : lat > 1.463 ? 'jbCp' : lat >= 1.4485 ? 'bridge' : lat >= 1.436 ? 'sgCp' : 'sgRoad';
+  return lng < 103.59 ? 'jbRoad' : lng < 103.622 ? 'jbCp' : lng < 103.634 ? 'bridge' : lng < 103.641 ? 'sgCp' : 'sgRoad';
+}
+/** The part of the estimate (lib/drive.ts in the app) a point of this trip is in. "road" is the road to the first
+ *  checkpoint; the road after the second one counts with that checkpoint. */
+export function partOf(trip: string, lat: number, lng: number): Part {
+  const z = zoneOf(trip, lat, lng);
+  const toJb = trip.endsWith('sg_to_jb');
+  if (z === 'bridge') return 'bridge';
+  if (z === 'jbCp' || z === 'jbRoad') return z === 'jbRoad' && !toJb ? 'road' : 'jb';
+  return z === 'sgRoad' && toJb ? 'road' : 'sg';
+}
+
+type Route = {
+  summary?: { travelTimeInSeconds?: number; trafficDelayInSeconds?: number };
+  legs?: { points?: { latitude: number; longitude: number }[] }[];
+  sections?: { sectionType?: string; startPointIndex?: number; endPointIndex?: number; delayInSeconds?: number }[];
+};
+/** Travel time and delay in minutes, and the delay split by part: each slow stretch's delay shared by distance. */
+export function parseSummary(j: unknown, trip = ''): { minutes: number; delay: number; parts?: Record<Part, number> } | null {
+  const r = (j as { routes?: Route[] })?.routes?.[0];
+  const s = r?.summary;
   if (!s || typeof s.travelTimeInSeconds !== 'number') return null;
-  return { minutes: Math.round(s.travelTimeInSeconds / 60), delay: Math.round((s.trafficDelayInSeconds ?? 0) / 60) };
+  const out = { minutes: Math.round(s.travelTimeInSeconds / 60), delay: Math.round((s.trafficDelayInSeconds ?? 0) / 60) };
+  // section point indices run over the whole route; every trip has two points, so one leg
+  const pts = (r.legs ?? []).flatMap((l) => l.points ?? []);
+  if (!trip || !pts.length) return out;
+  const sec: Record<Part, number> = { road: 0, sg: 0, bridge: 0, jb: 0 };
+  for (const x of r.sections ?? []) {
+    if (x.sectionType !== 'TRAFFIC' || !(Number(x.delayInSeconds) > 0)) continue;
+    const a = Math.max(0, x.startPointIndex ?? 0), b = Math.min(pts.length - 1, x.endPointIndex ?? a);
+    if (b < a) continue;
+    // by distance, not by point: TomTom puts many points on a twisting checkpoint ramp and few on a straight bridge
+    const bits: [Part, number][] = [];
+    for (let k = a; k < b; k++) {
+      const p = pts[k], q = pts[k + 1];
+      const len = Math.hypot(q.latitude - p.latitude, (q.longitude - p.longitude) * Math.cos((p.latitude * Math.PI) / 180));
+      bits.push([partOf(trip, (p.latitude + q.latitude) / 2, (p.longitude + q.longitude) / 2), len]);
+    }
+    const total = bits.reduce((t, [, l]) => t + l, 0);
+    if (!(total > 0)) { sec[partOf(trip, pts[a].latitude, pts[a].longitude)] += x.delayInSeconds!; continue; }
+    for (const [part, l] of bits) sec[part] += (x.delayInSeconds! * l) / total;
+  }
+  const min = (v: number) => Math.round(v / 6) / 10;
+  return { ...out, parts: { road: min(sec.road), sg: min(sec.sg), bridge: min(sec.bridge), jb: min(sec.jb) } };
 }
 
 /** Only our own pages may spend the daily allowance. */
@@ -79,7 +128,7 @@ export async function handleTomTom(req: Request, d: TomTomDeps): Promise<Respons
     const cap = Number(d.cap) > 0 ? Math.floor(Number(d.cap)) : 600; // 600 × 31 < TomTom's 20,000 free Routing requests a month
     if (!(await d.take(cap))) return none(429); // today's allowance used up: the page hides the TomTom line
     const res = await d.fetch(target);
-    const sum = res.ok ? parseSummary(await res.json()) : null;
+    const sum = res.ok ? parseSummary(await res.json(), new URL(req.url).searchParams.get('trip') ?? '') : null;
     if (!sum) return none(502);
     return Response.json({ ...sum, at: new Date().toISOString(), source: '© TomTom' }, { headers: { 'cache-control': 'private, no-store' } });
   } catch {

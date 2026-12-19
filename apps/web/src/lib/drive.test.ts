@@ -285,6 +285,51 @@ describe('TomTom delay for this visitor', () => {
   });
 });
 
+describe('TomTom delay split by where it is (ttParts)', () => {
+  const sl: DriveInputs = { crossing: 'second_link', direction: 'jb_to_sg', mode: 'car', F: 1, roadNow: null, slowKmLocal: null, jbKmh: null, bridge: null };
+  it('puts a Johor-side delay on the Johor checkpoint, with double weight where nothing else live shows it', () => {
+    const quiet = estimateDrive(sl);
+    const e = estimateDrive({ ...sl, ttParts: { road: 0, jb: 10, bridge: 0, sg: 0 } });
+    expect(e.stages.jb - quiet.stages.jb).toBeCloseTo((4 * 10) / 5, 5);
+    expect(e.road).toBeCloseTo(quiet.road, 5);
+    expect(e.live).toContain('tomtom');
+    expect(e.reasons.find((r) => r.k === 'tomtom')?.add).toBeGreaterThan(7);
+  });
+  it('weighs 2 where other live data covers that part (buses at BSI)', () => {
+    const cw: DriveInputs = { ...sl, crossing: 'causeway', jbKmh: [8, 8] };
+    const before = estimateDrive(cw);
+    const e = estimateDrive({ ...cw, ttParts: { road: 0, jb: 10, bridge: 0, sg: 0 } });
+    expect(e.stages.jb - before.stages.jb).toBeCloseTo((2 * 10) / 5, 5);
+  });
+  it('a bridge delay raises the bridge, not the road', () => {
+    const e = estimateDrive({ ...base, ttParts: { road: 0, sg: 0, bridge: 6, jb: 0 } });
+    expect(e.road).toBeCloseTo(estimateDrive(base).road, 5);
+    expect(e.stages.bridge).toBeGreaterThan(estimateDrive(base).stages.bridge + 3);
+  });
+  it('never lowers a part other data shows slower', () => {
+    const jam = estimateDrive({ ...base, jams: { sg: 2, jb: 0 } });
+    const e = estimateDrive({ ...base, jams: { sg: 2, jb: 0 }, ttParts: { road: 0, sg: 0, bridge: 0, jb: 0 } });
+    expect(e.stages).toEqual(jam.stages);
+    expect(e.road).toBeCloseTo(jam.road, 5);
+  });
+  it('does not count the delay it placed a second time', () => {
+    const e = estimateDrive({ ...base, ttDelay: 6, ttParts: { road: 0, sg: 0, bridge: 6, jb: 0 } });
+    expect(e.road).toBeCloseTo(estimateDrive(base).road, 5);
+  });
+  it('delay TomTom could not place (no slow stretches sent) still counts, as the whole-trip delay did', () => {
+    const e = estimateDrive({ ...base, ttDelay: 12, ttParts: { road: 0, sg: 0, bridge: 0, jb: 0 } });
+    expect(e.road).toBeCloseTo(estimateDrive({ ...base, ttDelay: 12 }).road, 5);
+    expect(e.live).toContain('tomtom');
+  });
+  it('a bridge delay comes before the camera floor, so one queue is not counted on the bridge and the checkpoint', () => {
+    const cw: DriveInputs = { ...base, direction: 'jb_to_sg', roadNow: null, slowKmLocal: null, camFloors: { sg: 20 } };
+    const withTt = estimateDrive({ ...cw, ttParts: { road: 0, sg: 0, bridge: 12, jb: 0 } });
+    const camOnly = estimateDrive(cw);
+    // the floor stands on the bridge: what TomTom put on the bridge comes off the Woodlands floor
+    expect(withTt.road + withTt.checkpoints).toBeLessThan(camOnly.road + camOnly.checkpoints + 12 - 3);
+  });
+});
+
 describe('jam reason', () => {
   it('counts the whole jam, not jam minus the incident minutes it replaces', () => {
     const inc = [{ type: 'Heavy Traffic', message: '(18/12)01:00 Heavy Traffic on BKE (towards Woodlands Checkpoint) at Woodlands Checkpoint.' }];

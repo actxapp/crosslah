@@ -130,10 +130,10 @@ function bridgeCrawlNow(adv: AdvisoriesDoc | null | undefined, c: Crossing, d: D
   return typeof v === 'number' ? v : null;
 }
 
-/** ttDelay: this visitor's TomTom delay, for their own board only (the header gauge stays on LTA data, the same for all).
+/** tt: this visitor's TomTom delay (and where it is), for their own board only (the header gauge stays on LTA data, the same for all).
  *  raw: the estimate as worked out this minute, not eased (the admin check page).
  *  mine: this visitor's own board cell, eased under its own key (driveKeys), so TomTom can come and go smoothly. */
-export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDelay?: number | null, raw = false, mine = false) {
+export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, tt?: Pick<TomTom, 'delay' | 'parts'> | null, raw = false, mine = false) {
   const app = useApp();
   const { snapshot, advisories, cameras, now } = app;
   const direction = dir ?? app.direction;
@@ -173,7 +173,8 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDel
     },
     sgShare: usualNow > 0 ? usualSg / usualNow : null,
     jams: checkpointJams(snapshot?.incidents?.filter((i) => i.crossing === c), advisories?.notices?.filter((n) => n.crossing === c), c, direction, now, bridgeCrawlNow(advisories, c, direction, now)),
-    ttDelay,
+    ttDelay: tt?.delay ?? null,
+    ttParts: tt?.parts ?? null,
   });
   // eased only once the data is in: a first guess made before it loads must not hold the number down
   const k = driveKeys(c, direction, mode, mine);
@@ -268,7 +269,7 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
   const { snapshot, network, direction, now, stops, advisories } = useApp();
   const h = useHistory(`${c}_${direction}`);
   const fresh = tt && now - Date.parse(tt.at) < TT_FRESH_MS ? tt : null;
-  const drive = useDriveEstimate(c, mode, undefined, mode === 'car' || mode === 'moto' ? fresh?.delay : null, false, mine);
+  const drive = useDriveEstimate(c, mode, undefined, mode === 'car' || mode === 'moto' ? fresh : null, false, mine);
   const adj = useHourAdj(c, 0);
   const sg = new Date(now + 8 * 3600_000);
   const dow = sg.getUTCDay(), hour = sg.getUTCHours();

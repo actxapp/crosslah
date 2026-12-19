@@ -3,7 +3,8 @@ import type { Crossing, Direction } from './types';
 import { turnstileToken } from '../tracker/sharing';
 import { inFlight } from './once';
 
-export type TomTom = { minutes: number; delay: number; at: string };
+/** minutes and delay for this visitor's trip; parts: the delay by where TomTom sees it (road, checkpoints, bridge) */
+export type TomTom = { minutes: number; delay: number; at: string; parts?: Partial<Record<'road' | 'sg' | 'bridge' | 'jb', number>> };
 
 // A 10-minute pass from our Worker, given after the (usually invisible) Turnstile check; kept in memory only.
 let pass: { p: Promise<string | null>; exp: number } | null = null;

@@ -16,7 +16,7 @@ import { BRIDGE_PAGES, bridgeCrawl, bridgeMissing, type BandLink } from './bands
 import { fuelRow } from './fuel';
 import { jbBusKmh, readVehicles } from './gtfsrt';
 import { bridgeMinutes, type BridgeRow } from './bridge';
-import { handleTomTom, sameOrigin, signPass, verifyPass } from './tomtom';
+import { handleTomTom, parseSummary, sameOrigin, signPass, tripUrl, verifyPass } from './tomtom';
 import { backfillSlots, dgsFetch } from './dgs';
 import { MY_URL, SG_24H_URL, SG_2H_URL, TEMP_URL, jbForecast, sg24Periods, sgForecast, tempNear, type JbDay, type SgForecast, type SgPeriod, type Temp } from './weather';
 import { RAIN_URL, rainNear, type Rain } from './rain';
@@ -736,6 +736,25 @@ export default {
       return Response.json(await Promise.all(got.frames.map((f) => countFrame(env, f)
         .then((r) => r && { cam: r.cam, at: r.at, total: r.total, ...dirCounts(r.cam, r.pts), ...(url.searchParams.has('pts') ? { pts: r.pts } : {}) })
         .catch((e) => ({ cam: f.id, error: String(e) })))));
+    }
+    if (url.pathname === '/traffic/__inspect' && env.DEV_TOOLS === 'true' && env.TOM_TOM_KEY && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) {
+      // dev helper: one live TomTom route for a trip, with its slow stretches, street names and the split the board gets;
+      // shown here only, never stored. Each call counts against the daily cap.
+      const trip = url.searchParams.get('trip') ?? '';
+      const u = tripUrl(trip, env.TOM_TOM_KEY);
+      if (!u) return new Response('trip?\n', { status: 400 });
+      if (!(await (await rpc(env, 'tomtom_take', { p_cap: Number(env.TOMTOM_DAILY_CAP) || 600 })).json())) return new Response('cap\n', { status: 429 });
+      const res = await fetch(`${u}&instructionsType=text`, { cache: 'no-store' });
+      if (!res.ok) return new Response(`tomtom ${res.status}\n`, { status: 502, headers: { 'cache-control': 'no-store' } });
+      const j = (await res.json()) as {
+        routes?: { summary?: unknown; guidance?: { instructions?: { pointIndex?: number; street?: string }[] }; sections?: { sectionType?: string }[] }[];
+      };
+      const r = j?.routes?.[0];
+      return Response.json({
+        split: parseSummary(j, trip), summary: r?.summary,
+        streets: (r?.guidance?.instructions ?? []).map((x) => [x.pointIndex, x.street ?? '']),
+        sections: (r?.sections ?? []).filter((x) => x.sectionType === 'TRAFFIC'),
+      }, { headers: { 'cache-control': 'no-store' } });
     }
     if (url.pathname === '/data/live.json' && req.method === 'GET') return serveLive(req, url, env, ctx);
     if (url.pathname.startsWith('/data/') && req.method === 'GET') return serveData(req, url, env, ctx);

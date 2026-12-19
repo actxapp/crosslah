@@ -30,6 +30,8 @@ export type DriveInputs = {
   jams?: { sg: 0 | 1 | 2; jb: 0 | 1 | 2 } | null;
   /** TomTom's traffic delay for this visitor's trip, minutes (fetched per visitor, never stored) */
   ttDelay?: number | null;
+  /** the same delay split by where TomTom sees it (road, checkpoints, bridge); when there, used instead of ttDelay */
+  ttParts?: Partial<Record<'road' | keyof Stages, number>> | null;
   /** people sharing their location in the zones behind `crowd` (more people, more trust); unknown: full trust */
   crowdN?: number | null;
   /** LTA camera counts ÷ the usual count this hour, per stage they show (from cameras.json queues) */
@@ -280,6 +282,24 @@ function parts(i: DriveInputs, live: string[]) {
     for (const [x, w] of src[p]) { n += w * x; d += w; }
     out[p] = n / d;
   }
+  // TomTom's delay where it sees it: each part is pulled up (never down; TomTom has few phones inside the checkpoint
+  // buildings) towards its quiet time + that delay. Where no other live reading covers the part, as on the Johor side
+  // of the Second Link, it counts double. Before the camera floors, so a floor sees the bridge or road TomTom raised.
+  if (i.ttParts) {
+    const c0 = C0[i.crossing][i.direction], b0 = Math.min(B0[i.crossing], c0 * 0.6);
+    const quiet: Record<Part, number> = { road: A0[i.crossing], sg: (c0 - b0) * share, bridge: b0, jb: (c0 - b0) * (1 - share) };
+    for (const p of ['road', 'sg', 'bridge', 'jb'] as const) {
+      const delay = i.ttParts[p];
+      if (!ok(delay) || !(delay > 0)) continue;
+      const x = Math.min(out[p], quiet[p] * m[p]) + (p === 'road' ? delay : delay * m[p]);
+      if (!(x > out[p])) continue;
+      const w = TRUST.tomtom * (src[p].length ? 1 : 2);
+      const d = W0 + src[p].reduce((a, [, v]) => a + v, 0);
+      out[p] = (d * out[p] + w * x) / (d + w);
+      wAll += w;
+      seen('tomtom');
+    }
+  }
   // a queue seen on a camera far back means at least the crawl time from there; it only ever raises a part.
   // That queue stands on the road before it (the approach road for the first checkpoint, the bridge for the second),
   // so what that road already runs over its usual is taken off the floor, not counted twice.
@@ -292,14 +312,17 @@ function parts(i: DriveInputs, live: string[]) {
     const floor = f * m[p] * fresh(age.cams) - over;
     if (floor > out[p]) { out[p] = floor; seen('cams'); }
   }
-  // TomTom's trip runs through both checkpoints, so its delay covers any checkpoint slow-down we already count. It only
-  // pulls the road up: quiet road + its delay, less what the checkpoints already run over their quiet time.
-  if (ok(i.ttDelay)) {
+  // TomTom's whole-trip delay, or the part of it TomTom did not place on a slow stretch: its trip runs through both
+  // checkpoints, so it covers any checkpoint slow-down we already count. It only pulls the road up: quiet road + the
+  // delay, less what the checkpoints already run over their quiet time.
+  const placed = i.ttParts ? Object.values(i.ttParts).reduce((a: number, v) => a + (ok(v) && v > 0 ? v : 0), 0) : 0;
+  const left = ok(i.ttDelay) ? i.ttDelay - placed : null;
+  if (ok(left) && left > 0.5) {
     const moto = i.mode === 'moto';
     const c0 = C0[i.crossing][i.direction], b0 = Math.min(B0[i.crossing], c0 * 0.6);
     const quietCp = moto ? (c0 - b0) * 0.6 + b0 * 0.8 : c0;
     const over = Math.max(0, out.sg + out.bridge + out.jb - quietCp);
-    const x = Math.min(out.road, A0[i.crossing] * m.road) + i.ttDelay - over;
+    const x = Math.min(out.road, A0[i.crossing] * m.road) + left - over;
     if (x > out.road) {
       const d = W0 + src.road.reduce((a, [, w]) => a + w, 0);
       out.road = (d * out.road + TRUST.tomtom * x) / (d + TRUST.tomtom);
@@ -314,7 +337,7 @@ function parts(i: DriveInputs, live: string[]) {
 // what each live condition adds: the estimate with it, minus the estimate without it
 const WITHOUT: Record<string, Partial<DriveInputs>> = {
   incident: { incidents: null }, rain: { rainMm: null }, holiday: { holiday: null }, crowd: { crowd: null },
-  bridge: { bridge: null }, queue: { slowKmLocal: null }, jb: { jbKmh: null }, jam: { jams: { sg: 0, jb: 0 } }, tomtom: { ttDelay: null }, cams: { cams: null, camFloors: null },
+  bridge: { bridge: null }, queue: { slowKmLocal: null }, jb: { jbKmh: null }, jam: { jams: { sg: 0, jb: 0 } }, tomtom: { ttDelay: null, ttParts: null }, cams: { cams: null, camFloors: null },
 };
 
 /** every live condition that can show as a reason chip */
