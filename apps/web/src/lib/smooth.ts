@@ -41,3 +41,11 @@ export function smoothEstimate(key: string, target: DriveEstimate, now: number, 
   const [lo, hi] = rangeOf(total, target.conf);
   return { ...target, road: s.road, checkpoints, stages: { sg: s.sg, bridge: s.bridge, jb: s.jb }, lo, hi, ratio, level: levelOf(ratio) };
 }
+
+/** Which eased number a drive estimate uses. The shared one (logo gauge, plan, the other way) stays on LTA data, the
+ *  same for everyone. This visitor's own board cells (car and motorbike, TomTom blended in while fresh) keep their
+ *  own, starting from the shared number, so TomTom arriving or expiring eases in and out instead of jumping. */
+export function driveKeys(c: string, dir: string, mode: string, mine: boolean): { key: string; pick?: { from: string; tag: string } } {
+  const lta = `${c}|${dir}|${mode}|lta`;
+  return mine ? { key: `${c}|${dir}|${mode}|mine`, pick: { from: lta, tag: 'mine' } } : { key: lta };
+}

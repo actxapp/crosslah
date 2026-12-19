@@ -37,8 +37,19 @@ describe('vehiclePoints', () => {
     expect(vehiclePoints([det('car', 0.9, 1333, 800)])).toEqual([{ x: 1000, y: 1000, k: 'car' }]);
   });
   it('names the vehicle type, keeps riders (motorbikes are often seen as a person) and drops the rest', () => {
-    const r = vehiclePoints([det('truck', 0.8, 100, 100), det('bus', 0.7, 100, 100), det('motorcycle', 0.6, 100, 100), det('person', 0.9, 100, 100), det('traffic light', 0.9, 100, 100), det('car', 0.3, 100, 100)]);
+    const r = vehiclePoints([det('truck', 0.8, 100, 100), det('bus', 0.7, 300, 100), det('motorcycle', 0.6, 500, 100), det('person', 0.9, 100, 100), det('traffic light', 0.9, 100, 100), det('car', 0.29, 100, 100)]);
     expect(r.map((v) => v.k)).toEqual(['lorry', 'bus', 'moto', 'rider']);
+  });
+  it('keeps vehicles from a score of 0.3: at night DETR is unsure of far, headlight-blurred cars in a queue', () => {
+    expect(vehiclePoints([det('car', 0.3, 100, 100), det('car', 0.29, 100, 100)]).length).toBe(1);
+  });
+  it('drops a second, lower-scored box on the same vehicle (DETR at a low score often boxes one car twice)', () => {
+    const r = vehiclePoints([det('car', 0.4, 102, 101), det('truck', 0.9, 100, 100), det('car', 0.8, 300, 300)]);
+    expect(r.map((v) => v.k)).toEqual(['lorry', 'car']);
+  });
+  it('keeps two vehicles that only touch, and a rider over a motorbike', () => {
+    expect(vehiclePoints([det('car', 0.9, 100, 100), det('car', 0.9, 112, 100)]).length).toBe(2);
+    expect(vehiclePoints([det('motorcycle', 0.9, 100, 100), det('person', 0.9, 100, 100)]).length).toBe(2);
   });
   it('packs points as x, y, type code triples for storage', () => {
     expect(packPoints([{ x: 10, y: 20, k: 'car' }, { x: 30, y: 40, k: 'rider' }])).toEqual([10, 20, 0, 30, 40, 4]);
@@ -119,12 +130,16 @@ describe('queue reach: the furthest camera showing a queue sets an "at least" ti
     expect(REACH_KM).toEqual({ '2702': 0.1, '2704': 1.8, '2701': 0.3, '4713': 0.1, '4712': 1.0, '4703': 0.3 });
   });
   it('a queue at the checkpoint camera alone is a short floor', () => {
-    expect(stageQueues({ '2702': { jb: [16, at] } }, [u('2702', 'jb', 8)], now).causeway_sg_to_jb?.sg).toEqual([2, at, 2]);
+    expect(stageQueues({ '2702': { jb: [24, at] } }, [u('2702', 'jb', 12)], now).causeway_sg_to_jb?.sg).toEqual([2, at, 2]);
   });
-  it('a few cars in a quiet hour are not a queue, however many times the usual (under 15 in the frame)', () => {
-    expect(QUEUE_MIN).toBe(15);
-    expect(stageQueues({ '2704': { jb: [6, at] } }, [u('2704', 'jb', 3)], now).causeway_sg_to_jb?.sg).toEqual([2, at]);
-    expect(stageQueues({ '2704': { jb: [14, at] } }, [u('2704', 'jb', 4)], now).causeway_sg_to_jb?.sg).toEqual([3.5, at]);
+  it('counts are on the 0.3-score scale (about 1.5x the 0.5 one): queue floor 22 vehicles, usual 5+', () => {
+    expect(QUEUE_MIN).toBe(22);
+    expect(stageQueues({ '2704': { jb: [40, at] } }, [u('2704', 'jb', 4)], now).causeway_sg_to_jb?.sg).toBeUndefined();
+    expect(stageQueues({ '2704': { jb: [40, at] } }, [u('2704', 'jb', 5)], now).causeway_sg_to_jb?.sg?.[0]).toBe(8);
+  });
+  it('a few cars in a quiet hour are not a queue, however many times the usual (under QUEUE_MIN in the frame)', () => {
+    expect(stageQueues({ '2704': { jb: [10, at] } }, [u('2704', 'jb', 5)], now).causeway_sg_to_jb?.sg).toEqual([2, at]);
+    expect(stageQueues({ '2704': { jb: [21, at] } }, [u('2704', 'jb', 6)], now).causeway_sg_to_jb?.sg).toEqual([3.5, at]);
   });
   it('the far camera queued with the near one not queued still sets the far floor', () => {
     const q = stageQueues({ '2702': { jb: [8, at] }, '2704': { jb: [30, at] } }, [u('2702', 'jb', 8), u('2704', 'jb', 12)], now);
@@ -134,6 +149,6 @@ describe('queue reach: the furthest camera showing a queue sets an "at least" ti
     expect(stageQueues({ '2704': { jb: [17, at] } }, [u('2704', 'jb', 10)], now).causeway_sg_to_jb?.sg).toEqual([1.7, at]);
   });
   it('a queue 1 km back on the Tuas approach means at least 15 min', () => {
-    expect(stageQueues({ '4712': { jb: [20, at] } }, [u('4712', 'jb', 10)], now).second_link_sg_to_jb?.sg).toEqual([2, at, 15]);
+    expect(stageQueues({ '4712': { jb: [30, at] } }, [u('4712', 'jb', 15)], now).second_link_sg_to_jb?.sg).toEqual([2, at, 15]);
   });
 });

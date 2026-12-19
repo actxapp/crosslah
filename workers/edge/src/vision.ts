@@ -1,7 +1,9 @@
 // Vehicle counts from the LTA checkpoint cameras (Workers AI object detection, @cf/facebook/detr-resnet-50).
 // Only each vehicle's rough position and type are kept, never the image. lanes.ts maps the positions to each
 // direction's lanes; the counts are collected before they are allowed to move any crossing time.
-export const MIN_SCORE = 0.5;
+// 0.3, not 0.5: at night DETR scores far, headlight-blurred cars low; on LTA frames of a full queue (19 Dec 2026)
+// 0.5 found 20-26 vehicles and 0.3 found 31-43. Counts before 21 Dec are on the 0.5 scale, so cam_usual skips them.
+export const MIN_SCORE = 0.3;
 
 export type Detection = { label: string; score: number; box: { xmin: number; ymin: number; xmax: number; ymax: number } };
 
@@ -31,12 +33,27 @@ const CODE: Kind[] = ['car', 'lorry', 'bus', 'moto', 'rider'];
 // could not, and boxes scaled from 1333 x 800 sit on the vehicles), so the frame's own size does not matter
 const SPACE = { w: 1333, h: 800 };
 
-/** Confident vehicles (and people, as motorbike riders are often seen as one) as box centres on a 0-1000 scale of the frame. */
+type Box = Detection['box'];
+const iou = (a: Box, b: Box) => {
+  const w = Math.min(a.xmax, b.xmax) - Math.max(a.xmin, b.xmin), h = Math.min(a.ymax, b.ymax) - Math.max(a.ymin, b.ymin);
+  if (w <= 0 || h <= 0) return 0;
+  const area = (x: Box) => (x.xmax - x.xmin) * (x.ymax - x.ymin);
+  return (w * h) / (area(a) + area(b) - w * h);
+};
+/** boxes overlapping a higher-scored vehicle box this much are the same vehicle seen twice */
+const SAME = 0.6;
+
+/** Confident vehicles (and people, as motorbike riders are often seen as one) as box centres on a 0-1000 scale of the frame.
+ *  A vehicle box mostly over a higher-scored one is dropped: at low scores DETR often boxes one car twice (car and truck). */
 export function vehiclePoints(dets: Detection[], minScore = MIN_SCORE): Pt[] {
+  const kept = dets.filter((d) => KIND[d.label] && d.score >= minScore);
+  const cars = kept.filter((d) => d.label !== 'person').sort((a, b) => b.score - a.score);
+  const twice = new Set<Detection>();
+  cars.forEach((d, i) => { if (cars.slice(0, i).some((e) => !twice.has(e) && iou(d.box, e.box) > SAME)) twice.add(d); });
   const out: Pt[] = [];
-  for (const d of dets) {
+  for (const d of kept) {
     const k = KIND[d.label];
-    if (!k || !(d.score >= minScore)) continue;
+    if (twice.has(d)) continue;
     const s = (v: number, max: number) => Math.min(1000, Math.max(0, Math.round((v / max) * 1000)));
     out.push({ x: s((d.box.xmin + d.box.xmax) / 2, SPACE.w), y: s((d.box.ymin + d.box.ymax) / 2, SPACE.h), k });
   }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { estimateDrive, rangeOf, type DriveEstimate, type DriveInputs } from './drive';
-import { resetSmoothing, smoothEstimate } from './smooth';
+import { resetSmoothing, smoothEstimate, driveKeys } from './smooth';
 
 const base: DriveInputs = { crossing: 'causeway', direction: 'sg_to_jb', mode: 'car', F: 1, roadNow: null, slowKmLocal: null, jbKmh: null, bridge: null };
 const T = Date.parse('2026-12-18T10:00:00Z');
@@ -86,5 +86,14 @@ describe('smoothEstimate for the picked card (18 Dec 2026)', () => {
   });
   it('shows the target as it is when the board has no number yet', () => {
     expect(smoothEstimate('sel', withRoad(16, ['tomtom']), T, pick('causeway')).road).toBe(16);
+  });
+});
+
+describe('driveKeys: which eased number a drive estimate uses (19 Dec 2026)', () => {
+  it('the shared LTA number (logo gauge, plan, other way) has its own key and no TomTom', () => {
+    expect(driveKeys('causeway', 'jb_to_sg', 'car', false)).toEqual({ key: 'causeway|jb_to_sg|car|lta' });
+  });
+  it("this visitor's board cells ease from the LTA number into their own key, TomTom or not", () => {
+    expect(driveKeys('second_link', 'sg_to_jb', 'moto', true)).toEqual({ key: 'second_link|sg_to_jb|moto|mine', pick: { from: 'second_link|sg_to_jb|moto|lta', tag: 'mine' } });
   });
 });

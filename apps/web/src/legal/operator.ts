@@ -2,7 +2,7 @@
 // (access, correction, withdrawing consent).
 export const OPERATOR = {
   email: 'hello@crosslah.app', // the one address for privacy requests and everything else
-  updated: '18 December 2026',
+  updated: '20 December 2026',
 };
 
 export const contact = () => OPERATOR.email || '[privacy contact email]';

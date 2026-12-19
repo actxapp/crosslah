@@ -31,14 +31,22 @@ async function call(trip: string, signal: AbortSignal, renew = false): Promise<T
 /** TomTom readings this old are not used in an estimate any more */
 export const TT_FRESH_MS = 10 * 60_000;
 
+type Asked = { key: string; nonce: number; tick: number; at: number };
+/** Whether to ask TomTom now. Switching to bus or walk and back, within 10 minutes and for the same trip, keeps the
+ *  reading already on screen instead of asking again: the daily cap is shared by every visitor. */
+export function ttDue(last: Asked | null, key: string, nonce: number, tick: number, now: number): boolean {
+  return !last || last.key !== key || last.nonce !== nonce || last.tick !== tick || now - last.at >= TT_FRESH_MS - 60_000;
+}
+
 /** A live TomTom reading for one crossing + direction for this visitor, through our Worker; read again every 10 minutes
  *  while the page is shown. Never cached: only a call already in flight is shared, so two cards do not make two calls. */
 export function useTomTom(c: Crossing, d: Direction, on = true, nonce = 0): TomTom | null {
   const [v, setV] = useState<TomTom | null>(null);
   const [tick, setTick] = useState(0);
   const lastAt = useRef(0);
+  const asked = useRef<Asked | null>(null);
   // a new trip starts blank; a refresh of the same trip keeps the last reading on screen until the new one lands
-  useEffect(() => { setV(null); }, [c, d, on]);
+  useEffect(() => { setV(null); }, [c, d]);
   useEffect(() => {
     if (!on) return;
     // checked each minute, so a tab coming back after a while refreshes soon, and a new trip restarts the 10 minutes
@@ -51,10 +59,14 @@ export function useTomTom(c: Crossing, d: Direction, on = true, nonce = 0): TomT
     if (!on) return;
     let live = true;
     const key = `${c}_${d}`;
+    if (!ttDue(asked.current, key, nonce, tick, Date.now())) return;
+    asked.current = { key, nonce, tick, at: Date.now() };
     lastAt.current = Date.now();
     const p = inFlight(`tomtom/${key}`, () => call(key, new AbortController().signal)).catch(() => null);
-    p.then((x) => { if (live) setV(x); });
-    return () => { live = false; };
+    let got = false;
+    p.then((x) => { got = true; if (live) setV(x); });
+    // left before the answer came: it is dropped, so the next turn on must ask again
+    return () => { live = false; if (!got) asked.current = null; };
   }, [c, d, on, nonce, tick]);
   return v;
 }

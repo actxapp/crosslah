@@ -4,7 +4,7 @@ import { useApp, useHistory } from '../lib/store';
 import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode } from '../lib/types';
 import { alertsFor } from '../lib/alerts';
 import { camsAge, checkpointJams, floorsOf, crowdNow, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
-import { smoothEstimate } from '../lib/smooth';
+import { driveKeys, smoothEstimate } from '../lib/smooth';
 import { adjustBus, busCrossing, walkParts, WALK_MIN } from '../lib/bus';
 import { usualTotal } from '../lib/journey';
 import { wxAt, wxNow, wxRainMm } from '../lib/weather';
@@ -73,7 +73,7 @@ function RoadLine({ c }: { c: Crossing }) {
     <div className="road">
       {r ? (
         <p className={r[1] != null && r[0] - r[1] >= 5 ? 'worse' : ''}>
-          {t.roadTo(ROAD[c][1], Math.round(r[0]))}{r[1] != null ? <span className="muted"> ({t.roadUsual(r[1])})</span> : null}
+          {t.roadTo(ROAD[c][1], Math.round(r[0]))}{r[1] != null ? <span className="muted"> ({t.roadUsual(Math.round(r[1]))})</span> : null}
         </p>
       ) : null}
       {inc.map((i) => <p key={i.message} className="incident">{i.message}</p>)}
@@ -130,9 +130,10 @@ function bridgeCrawlNow(adv: AdvisoriesDoc | null | undefined, c: Crossing, d: D
   return typeof v === 'number' ? v : null;
 }
 
-/** ttDelay: this visitor's TomTom delay, for their own card only (the header gauge stays on LTA data, the same for all).
- *  raw: the estimate as worked out this minute, not eased (the admin check page). */
-export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDelay?: number | null, raw = false, picked = false) {
+/** ttDelay: this visitor's TomTom delay, for their own board only (the header gauge stays on LTA data, the same for all).
+ *  raw: the estimate as worked out this minute, not eased (the admin check page).
+ *  mine: this visitor's own board cell, eased under its own key (driveKeys), so TomTom can come and go smoothly. */
+export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDelay?: number | null, raw = false, mine = false) {
   const app = useApp();
   const { snapshot, advisories, cameras, now } = app;
   const direction = dir ?? app.direction;
@@ -175,11 +176,8 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, ttDel
     ttDelay,
   });
   // eased only once the data is in: a first guess made before it loads must not hold the number down
-  // the picked card starts from the board's number and eases when TomTom comes or goes, so a tap never jumps it
-  const board = `${c}|${direction}|${mode}|lta`;
-  const shown = raw || !h || !snapshot ? est
-    : picked ? smoothEstimate(`${direction}|${mode}|picked`, est, now, { from: board, tag: c })
-    : smoothEstimate(board, est, now);
+  const k = driveKeys(c, direction, mode, mine);
+  const shown = raw || !h || !snapshot ? est : smoothEstimate(k.key, est, now, k.pick);
   return { ...shown, ready: !!h };
 }
 
@@ -264,13 +262,13 @@ export function useHourAdj(c: Crossing, offset: number) {
   };
 }
 
-/** tt: this visitor's TomTom reading for the card they are looking at (used only while under 10 minutes old).
- *  picked: this is that card, shown after the board's own numbers. */
-export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, picked = false): Answer {
+/** tt: this visitor's TomTom reading for this crossing (used only while under 10 minutes old).
+ *  mine: a cell of this visitor's own board (car and motorbike take TomTom; see useDriveEstimate). */
+export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, mine = false): Answer {
   const { snapshot, network, direction, now, stops, advisories } = useApp();
   const h = useHistory(`${c}_${direction}`);
   const fresh = tt && now - Date.parse(tt.at) < TT_FRESH_MS ? tt : null;
-  const drive = useDriveEstimate(c, mode, undefined, mode === 'car' || mode === 'moto' ? fresh?.delay : null, false, picked);
+  const drive = useDriveEstimate(c, mode, undefined, mode === 'car' || mode === 'moto' ? fresh?.delay : null, false, mine);
   const adj = useHourAdj(c, 0);
   const sg = new Date(now + 8 * 3600_000);
   const dow = sg.getUTCDay(), hour = sg.getUTCHours();
@@ -669,19 +667,23 @@ function OtherWay() {
 
 export default function Home({ sharing = false, onShare = () => {} }: { sharing?: boolean; onShare?: () => void }) {
   const { snapshot, t, favs, network, routes, n, dataDown, mode, setMode, direction } = useApp();
+  const loading = (!network || !snapshot) && !dataDown;
+  // TomTom for both crossings this way, for this visitor's own board (car and motorbike cells): two calls per
+  // 10 minutes, only while travelling by car or motorbike, after the data is in. Never stored or shared: the logo
+  // gauge, plan and share card stay on LTA data. The Worker's daily cap still applies; past it, the board goes on
+  // without TomTom.
+  const ttOn = !loading && (mode === 'car' || mode === 'moto');
+  const tt: Record<Crossing, TomTom | null> = { causeway: useTomTom('causeway', direction, ttOn), second_link: useTomTom('second_link', direction, ttOn) };
   const answers: Answers = {
-    causeway: { car: useAnswer('causeway', 'car'), moto: useAnswer('causeway', 'moto'), bus: useAnswer('causeway', 'bus'), walk: useAnswer('causeway', 'walk') },
-    second_link: { car: useAnswer('second_link', 'car'), moto: useAnswer('second_link', 'moto'), bus: useAnswer('second_link', 'bus'), walk: useAnswer('second_link', 'walk') },
+    causeway: { car: useAnswer('causeway', 'car', tt.causeway, true), moto: useAnswer('causeway', 'moto', tt.causeway, true), bus: useAnswer('causeway', 'bus'), walk: useAnswer('causeway', 'walk') },
+    second_link: { car: useAnswer('second_link', 'car', tt.second_link, true), moto: useAnswer('second_link', 'moto', tt.second_link, true), bus: useAnswer('second_link', 'bus'), walk: useAnswer('second_link', 'walk') },
   };
   const [pick, setPick] = useState<Crossing | null>(null);
   const auto: Crossing = (answers.second_link[mode].m ?? 1e9) < (answers.causeway[mode].m ?? 1e9) ? 'second_link' : 'causeway';
   const selC = pick ?? auto;
-  // TomTom only for the card being looked at, and only for car or motorbike: one call per visit, not one per card
-  const loading = (!network || !snapshot) && !dataDown;
-  // wait for the data: until then the auto-picked card is a placeholder and the call would be wasted
-  const tt = useTomTom(selC, direction, !loading && (mode === 'car' || mode === 'moto'));
-  const selA = useAnswer(selC, mode, tt, true); // after the board's numbers above, which it starts from
-  const shown: Answers = { ...answers, [selC]: { ...answers[selC], [mode]: selA } };
+  // the card explains the very number its board cell shows: same estimate, same easing, no jump on a tap
+  const selA = answers[selC][mode];
+  const shown = answers;
   const favOptions = favs.filter((f) => f.kind === 'option').map((f) => network?.options.find((o) => o.id === f.id)).filter(Boolean) as JourneyOption[];
   const favRoutes = favs.filter((f) => f.kind === 'route').map((f) => routes?.routes.find((r) => r.id === f.id)).filter(Boolean);
   return (

@@ -133,18 +133,19 @@ export type CamUsual = { cam: string; dir: Dir; hr: number; med: number; days: n
 /** latest count per camera direction: [vehicles, when the frame was taken] */
 export type CamCounts = Record<string, Partial<Record<Dir, [number, string]>>>;
 
-const FRESH_MS = 20 * 60_000, MIN_USUAL = 3, MIN_DAYS = 7;
+// counts are on the 0.3-score scale (vision.ts MIN_SCORE), about 1.5x the 0.5 one these were first set for
+const FRESH_MS = 20 * 60_000, MIN_USUAL = 5, MIN_DAYS = 7;
 /** How far before its checkpoint each camera looks, in km (straight line from the camera's position in LTA's feed,
  *  so a little under the road distance). A queue seen there stretches at least that far. */
 export const REACH_KM: Record<string, number> = { '2702': 0.1, '2704': 1.8, '2701': 0.3, '4713': 0.1, '4712': 1.0, '4703': 0.3 };
 /** a camera counting this many times its usual for the hour is looking at a queue */
 export const QUEUED = 1.8;
 /** and at least this many vehicles in the frame: a few moving cars in a quiet hour are many times a tiny usual */
-export const QUEUE_MIN = 15;
+export const QUEUE_MIN = 22;
 /** a queue to a checkpoint moves at about walking pace */
 export const CRAWL_KMH = 4;
 /** Each trip stage's vehicles now ÷ its usual for the hour, summed over the cameras that show it, with the oldest
- *  frame time used. A camera counts only with a fresh frame, 7+ days of counts and a usual of 3+ vehicles.
+ *  frame time used. A camera counts only with a fresh frame, 7+ days of counts and a usual of 5+ vehicles.
  *  When a camera there is queued (QUEUED× its usual and QUEUE_MIN+ vehicles), a third value: at least this many minutes, from the furthest
  *  queued camera's distance at crawling pace. */
 export type StageQueue = [number, string] | [number, string, number];
