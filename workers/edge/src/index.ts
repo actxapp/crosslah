@@ -741,18 +741,23 @@ export default {
       // dev helper: one live TomTom route for a trip, with its slow stretches, street names and the split the board gets;
       // shown here only, never stored. Each call counts against the daily cap.
       const trip = url.searchParams.get('trip') ?? '';
-      const u = tripUrl(trip, env.TOM_TOM_KEY);
+      // optional from=lat,lng: try another start point for this trip
+      const from = url.searchParams.get('from');
+      const u0 = tripUrl(trip, env.TOM_TOM_KEY);
+      if (from && !/^\d+\.\d+,\d+\.\d+$/.test(from)) return new Response('from=lat,lng\n', { status: 400 });
+      const u = u0 && from ? u0.replace(/calculateRoute\/[\d.]+,[\d.]+:/, `calculateRoute/${from}:`) : u0;
       if (!u) return new Response('trip?\n', { status: 400 });
       if (!(await (await rpc(env, 'tomtom_take', { p_cap: Number(env.TOMTOM_DAILY_CAP) || 600 })).json())) return new Response('cap\n', { status: 429 });
       const res = await fetch(`${u}&instructionsType=text`, { cache: 'no-store' });
       if (!res.ok) return new Response(`tomtom ${res.status}\n`, { status: 502, headers: { 'cache-control': 'no-store' } });
       const j = (await res.json()) as {
-        routes?: { summary?: unknown; guidance?: { instructions?: { pointIndex?: number; street?: string }[] }; sections?: { sectionType?: string }[] }[];
+        routes?: { summary?: unknown; legs?: { points?: { latitude: number; longitude: number }[] }[]; guidance?: { instructions?: { pointIndex?: number; street?: string }[] }; sections?: { sectionType?: string }[] }[];
       };
       const r = j?.routes?.[0];
       return Response.json({
         split: parseSummary(j, trip), summary: r?.summary,
         streets: (r?.guidance?.instructions ?? []).map((x) => [x.pointIndex, x.street ?? '']),
+        points: (r?.legs ?? []).flatMap((l) => l.points ?? []).map((p, i) => [i, p.latitude, p.longitude]).filter((_, i, all) => i % 10 === 0 || i === all.length - 1),
         sections: (r?.sections ?? []).filter((x) => x.sectionType === 'TRAFFIC'),
       }, { headers: { 'cache-control': 'no-store' } });
     }
@@ -768,6 +773,8 @@ export default {
     if (url.pathname === '/traffic/pass' && req.method === 'POST') {
       try { return await trafficPass(req, env); } catch { return new Response(null, { status: 503 }); }
     }
+    // any other path under /traffic/ (sent here first, see run_worker_first) is not a page: the asset handler errors on it
+    if (url.pathname.startsWith('/traffic/')) return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
     return env.ASSETS.fetch(req);
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {

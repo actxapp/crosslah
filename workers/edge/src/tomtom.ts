@@ -4,11 +4,13 @@
 /** [lat, lng] from where our road part starts to just past the far checkpoint. */
 export const TRIPS: Record<string, [[number, number], [number, number]]> = {
   causeway_sg_to_jb: [[1.3420, 103.7745], [1.4720, 103.7610]], // BKE at PIE → JB city past CIQ
-  causeway_jb_to_sg: [[1.4720, 103.7610], [1.4380, 103.7720]], // JB city → BKE past Woodlands Checkpoint
+  // JB → SG starts well back on the main way in (TomTom's own fastest: Lebuhraya Tebrau, then Lingkaran Dalam; the E3
+  // south of the Gelang Patah interchange), so a long queue to the Johor checkpoint is on the route (checked live 20 Dec)
+  causeway_jb_to_sg: [[1.4932, 103.7666], [1.4380, 103.7720]], // Lebuhraya Tebrau → BKE past Woodlands Checkpoint
   // Second Link points sit on the expressways themselves: the first ones (checked live 20 Dec 2026) were on local roads,
   // and TomTom drove a 34 km loop by Forest City to reach them
   second_link_sg_to_jb: [[1.3220, 103.7026], [1.3882, 103.5921]], // AYE in Jurong → E3 past Sultan Abu Bakar CIQ
-  second_link_jb_to_sg: [[1.3957, 103.5877], [1.3441, 103.6413]], // E3 before Sultan Abu Bakar CIQ → AYE past Tuas Checkpoint
+  second_link_jb_to_sg: [[1.4250, 103.6022], [1.3441, 103.6413]], // E3 before Sultan Abu Bakar CIQ → AYE past Tuas Checkpoint
 };
 
 export function tripUrl(trip: string, key: string): string | null {
@@ -22,10 +24,11 @@ export type Part = 'road' | 'sg' | 'bridge' | 'jb';
 type Zone = 'jbRoad' | 'jbCp' | 'bridge' | 'sgCp' | 'sgRoad';
 // Where each stretch of a crossing is, from the routes TomTom drove on 20 Dec 2026. The Causeway runs north-south, so
 // by latitude: BSI from 1.463 (the bridge's Johor end, as in bridge.ts) to Tambak Johor, Woodlands from 1.436. The
-// Second Link runs east-west, so by longitude: KSAB and its E3 approach to 103.622, the bridge to 103.634, Tuas to 103.641.
+// Second Link runs east-west, so by longitude: the bridge from 103.622 to 103.634, Tuas to 103.641; west of the bridge the
+// E3 runs north, so KSAB is south of 1.392 (a 5 km/h stretch at 1.378 on 20 Dec) and the E3 north of it is the road.
 function zoneOf(trip: string, lat: number, lng: number): Zone {
   if (trip.startsWith('causeway')) return lat > 1.4685 ? 'jbRoad' : lat > 1.463 ? 'jbCp' : lat >= 1.4485 ? 'bridge' : lat >= 1.436 ? 'sgCp' : 'sgRoad';
-  return lng < 103.59 ? 'jbRoad' : lng < 103.622 ? 'jbCp' : lng < 103.634 ? 'bridge' : lng < 103.641 ? 'sgCp' : 'sgRoad';
+  return lng < 103.622 ? (lat > 1.392 ? 'jbRoad' : 'jbCp') : lng < 103.634 ? 'bridge' : lng < 103.641 ? 'sgCp' : 'sgRoad';
 }
 /** The part of the estimate (lib/drive.ts in the app) a point of this trip is in. "road" is the road to the first
  *  checkpoint; the road after the second one counts with that checkpoint. */

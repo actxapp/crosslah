@@ -23,7 +23,9 @@ describe('tomtom pass-through', () => {
     expect(tripUrl('causeway_jb_to_sg', 'KEY')).toContain('sectionType=traffic');
     // checked live 20 Dec 2026: the old points sat on local roads, and TomTom drove a 34 km loop by Forest City
     expect(TRIPS.second_link_sg_to_jb).toEqual([[1.3220, 103.7026], [1.3882, 103.5921]]);
-    expect(TRIPS.second_link_jb_to_sg).toEqual([[1.3957, 103.5877], [1.3441, 103.6413]]);
+    expect(TRIPS.second_link_jb_to_sg).toEqual([[1.4250, 103.6022], [1.3441, 103.6413]]);
+    // JB → SG start further back on the main way in, so a long queue to the Johor checkpoint shows (checked live 20 Dec)
+    expect(TRIPS.causeway_jb_to_sg[0]).toEqual([1.4932, 103.7666]);
   });
 
   it('places a point of each trip on its road, checkpoints or bridge', () => {
@@ -35,8 +37,10 @@ describe('tomtom pass-through', () => {
     expect(partOf('causeway_jb_to_sg', 1.4300, 103.762)).toBe('sg');
     expect(partOf('causeway_sg_to_jb', 1.4300, 103.762)).toBe('road');
     expect(partOf('causeway_sg_to_jb', 1.4720, 103.761)).toBe('jb');
-    // Second Link by longitude: the E3 and KSAB, the bridge, Tuas, the AYE
+    // Second Link: the bridge, Tuas and the AYE by longitude; west of the bridge the E3 by latitude (KSAB south of 1.392)
     expect(partOf('second_link_jb_to_sg', 1.3957, 103.5877)).toBe('road');
+    expect(partOf('second_link_jb_to_sg', 1.4100, 103.5950)).toBe('road'); // the E3 north of KSAB, east of 103.59
+    expect(partOf('causeway_jb_to_sg', 1.4932, 103.7666)).toBe('road');
     expect(partOf('second_link_jb_to_sg', 1.3784, 103.5974)).toBe('jb');
     expect(partOf('second_link_jb_to_sg', 1.3539, 103.6290)).toBe('bridge');
     expect(partOf('second_link_jb_to_sg', 1.3484, 103.6370)).toBe('sg');
