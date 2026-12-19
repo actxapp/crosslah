@@ -172,3 +172,36 @@ export function stageQueues(counts: CamCounts, usual: CamUsual[], now: number): 
   }
   return out;
 }
+
+/** the last few counts per camera direction, oldest first: [vehicles, frame time] */
+export type RecentCounts = Record<string, Partial<Record<Dir, [number, string][]>>>;
+const STEADY_FRAMES = 3;
+/** Adds new frame counts to the last 3 per camera direction and gives, for each, the middle of those under 20 minutes
+ *  old (the average of two, or the one) with the newest frame's time. LTA frames come about every 5 minutes, and one
+ *  frame can read 3 and the next 38 with the queue barely changed; the middle value steadies that. */
+export function steadyCounts(prev: RecentCounts | undefined, rows: { cam: string; jb: number | null; sg: number | null; at: string }[], now: number): { recent: RecentCounts; counts: CamCounts } {
+  const recent: RecentCounts = {};
+  for (const [cam, dirs] of Object.entries(prev ?? {})) recent[cam] = { jb: dirs.jb?.slice(), sg: dirs.sg?.slice() };
+  for (const r of rows) {
+    if (r.jb == null || r.sg == null) continue;
+    const c = (recent[r.cam] ??= {});
+    for (const dir of ['jb', 'sg'] as const) {
+      const list = c[dir] ?? [];
+      // a frame counted again (an older cameras.json read back) or older than the last one would vote twice
+      if (list.length && Date.parse(r.at) <= Date.parse(list[list.length - 1][1])) continue;
+      c[dir] = [...list, [r[dir]!, r.at] as [number, string]].slice(-STEADY_FRAMES);
+    }
+  }
+  const counts: CamCounts = {};
+  for (const [cam, dirs] of Object.entries(recent)) {
+    for (const dir of ['jb', 'sg'] as const) {
+      const list = dirs[dir];
+      if (!list?.length) continue;
+      const last = list[list.length - 1];
+      const ns = list.filter(([, at]) => now - Date.parse(at) < FRESH_MS).map(([n]) => n).sort((a, b) => a - b);
+      const mid = ns.length ? (ns.length % 2 ? ns[(ns.length - 1) / 2] : Math.round((ns[ns.length / 2 - 1] + ns[ns.length / 2]) / 2)) : last[0];
+      (counts[cam] ??= {})[dir] = [mid, last[1]];
+    }
+  }
+  return { recent, counts };
+}

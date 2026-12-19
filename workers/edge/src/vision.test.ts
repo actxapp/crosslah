@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { jpegSize, newFrames, packPoints, vehiclePoints } from './vision';
-import { dirCounts, keepPoints, stageQueues, STAGES, REACH_KM, QUEUE_MIN, type CamUsual } from './lanes';
+import { dirCounts, keepPoints, stageQueues, steadyCounts, STAGES, REACH_KM, QUEUE_MIN, type CamUsual } from './lanes';
 
 describe('jpegSize', () => {
   it('reads width and height from the frame header', () => {
@@ -150,5 +150,43 @@ describe('queue reach: the furthest camera showing a queue sets an "at least" ti
   });
   it('a queue 1 km back on the Tuas approach means at least 15 min', () => {
     expect(stageQueues({ '4712': { jb: [30, at] } }, [u('4712', 'jb', 15)], now).second_link_sg_to_jb?.sg).toEqual([2, at, 15]);
+  });
+});
+
+describe('steadyCounts: the middle of the last 3 frames, so one odd frame does not swing the queue', () => {
+  const now = Date.parse('2026-12-28T10:00:00Z');
+  const ago = (m: number) => new Date(now - m * 60_000).toISOString();
+  const row = (cam: string, jb: number | null, sg: number | null, m: number) => ({ cam, jb, sg, at: ago(m) });
+  it('uses the middle of the last 3 counts, with the newest frame time', () => {
+    let s = steadyCounts(undefined, [row('2701', 3, 5, 10)], now);
+    s = steadyCounts(s.recent, [row('2701', 38, 18, 5)], now);
+    s = steadyCounts(s.recent, [row('2701', 17, 9, 0)], now);
+    expect(s.counts['2701']).toEqual({ jb: [17, ago(0)], sg: [9, ago(0)] });
+  });
+  it('keeps only the last 3 frames', () => {
+    let s = steadyCounts(undefined, [row('2702', 100, 0, 15)], now);
+    for (const [n, m] of [[10, 10], [12, 5], [14, 0]]) s = steadyCounts(s.recent, [row('2702', n, 0, m)], now);
+    expect(s.recent['2702']?.jb?.map((x) => x[0])).toEqual([10, 12, 14]);
+    expect(s.counts['2702']?.jb).toEqual([12, ago(0)]);
+  });
+  it('leaves out frames over 20 minutes old; two left give their average, one gives itself', () => {
+    let s = steadyCounts(undefined, [row('4713', 40, 0, 30)], now);
+    s = steadyCounts(s.recent, [row('4713', 10, 0, 5)], now);
+    s = steadyCounts(s.recent, [row('4713', 13, 0, 0)], now);
+    expect(s.counts['4713']?.jb).toEqual([12, ago(0)]);
+    expect(steadyCounts(undefined, [row('4712', 7, 1, 0)], now).counts['4712']).toEqual({ jb: [7, ago(0)], sg: [1, ago(0)] });
+  });
+  it('a frame counted again (an older cameras.json read back) or older than the last one is not added twice', () => {
+    let s = steadyCounts(undefined, [row('2701', 3, 0, 10)], now);
+    s = steadyCounts(s.recent, [row('2701', 38, 0, 5)], now);
+    s = steadyCounts(s.recent, [row('2701', 38, 0, 5)], now);
+    s = steadyCounts(s.recent, [row('2701', 50, 0, 8)], now);
+    expect(s.recent['2701']?.jb).toEqual([[3, ago(10)], [38, ago(5)]]);
+    expect(s.counts['2701']?.jb).toEqual([21, ago(5)]);
+  });
+  it('skips a frame with no lane counts and keeps other cameras', () => {
+    const s = steadyCounts(steadyCounts(undefined, [row('2704', 5, 0, 5)], now).recent, [row('2704', null, null, 0), row('2702', 9, 2, 0)], now);
+    expect(s.counts['2704']?.jb).toEqual([5, ago(5)]);
+    expect(s.counts['2702']?.jb).toEqual([9, ago(0)]);
   });
 });

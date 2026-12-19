@@ -9,7 +9,7 @@
 import { LIVE_PARTS, liveBundle } from './live';
 import { handleFeedback, handleHello } from './usage';
 import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
-import { dirCounts, keepPoints, stageQueues, vehicles, type CamCounts, type CamUsual } from './lanes';
+import { dirCounts, keepPoints, stageQueues, steadyCounts, vehicles, type CamCounts, type CamUsual, type RecentCounts } from './lanes';
 import { mergeAlerts, type Alert, type Incident } from './alerts';
 import { KEEP_MS, SIGNED_KEEP_MS, mergeFrames, type Frame } from './cams';
 import { BRIDGE_PAGES, bridgeCrawl, bridgeMissing, type BandLink } from './bands';
@@ -87,6 +87,8 @@ type CamDoc = {
   generated_at: string; attribution: string; source: string; mock?: boolean; frames: Frame[]; history?: Record<string, [string, string][]>;
   /** latest vehicles per camera direction (cars, lorries, buses) and the queue ratios built from them (lanes.ts) */
   counts?: CamCounts; queues?: ReturnType<typeof stageQueues>;
+  /** the last 3 counts per camera direction; counts is the middle of them (lanes.ts steadyCounts) */
+  recent?: RecentCounts;
 };
 const REPLAY_MS = 65 * 60_000;
 
@@ -175,13 +177,11 @@ async function countCams(env: Env, frames: Frame[], prev: Frame[] | undefined, d
   await rpc(env, 'ingest_cam_counts', { p: rows.map(({ pts: _pts, ...r }) => r) });
   if (!doc) return;
   const now = Date.now();
-  const counts: CamCounts = { ...doc.counts };
-  for (const r of rows) {
-    if (r.jb == null || r.sg == null) continue;
-    counts[r.cam] = { jb: [r.jb, r.at], sg: [r.sg, r.at] };
-  }
+  // a doc from before the last 3 were kept starts from its latest counts
+  const prevRecent = doc.recent ?? Object.fromEntries(Object.entries(doc.counts ?? {}).map(([cam, d]) => [cam, { jb: d.jb && [d.jb], sg: d.sg && [d.sg] }]));
+  const { recent, counts } = steadyCounts(prevRecent, rows, now);
   const queues = stageQueues(counts, await camUsual(env, now), now);
-  await publish(env, 'cameras.json', JSON.stringify({ ...doc, counts, queues }), 60);
+  await publish(env, 'cameras.json', JSON.stringify({ ...doc, counts, queues, recent }), 60);
 }
 
 /** Every minute: publish the cameras, then count vehicles in the new frames (after, so counting never delays them). */
@@ -226,7 +226,7 @@ async function writeCameras(env: Env) {
   // after a failed fetch the file keeps the time LTA last answered, so "Updated" does not claim fresh data
   const at = got || !prev ? new Date().toISOString() : prev.generated_at;
   // the camera counts and queues carry over until countCams writes new ones
-  const doc: CamDoc = { generated_at: at, attribution: 'Source: LTA', ...out, history, counts: prev?.counts, queues: prev?.queues };
+  const doc: CamDoc = { generated_at: at, attribution: 'Source: LTA', ...out, history, counts: prev?.counts, queues: prev?.queues, recent: prev?.recent };
   await publish(env, 'cameras.json', JSON.stringify(doc), 60);
   return { got, prev, doc };
 }
