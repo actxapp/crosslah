@@ -1,6 +1,6 @@
 // Driving estimate = road to the checkpoint + checkpoints & bridge. Pure; inputs come from LTA / data.gov.my data.
 // Constants are calibration guesses (see docs/superpowers/specs/2026-12-16-driving-routes-cameras-design.md).
-import type { Crossing, Direction } from './types';
+import type { AdvisoriesDoc, Crossing, Direction } from './types';
 
 export type DriveInputs = {
   crossing: Crossing;
@@ -28,6 +28,8 @@ export type DriveInputs = {
   sgShare?: number | null;
   /** checkpoint jams LTA reports for this trip, 0 none, 1 likely, 2 reported (see checkpointJams) */
   jams?: { sg: 0 | 1 | 2; jb: 0 | 1 | 2 } | null;
+  /** motorbikes: the cameras see almost none going this way (bikesFew), so a car jam is not theirs */
+  bikesFew?: boolean;
   /** TomTom's traffic delay for this visitor's trip, minutes (fetched per visitor, never stored) */
   ttDelay?: number | null;
   /** the same delay split by where TomTom sees it (road, checkpoints, bridge); when there, used instead of ttDelay */
@@ -139,6 +141,27 @@ function jamOf(inc: { type: string; message: string }, c: Crossing, direction: D
   return direction === 'sg_to_jb' && CHECKPOINT[c].test(placePart(inc.message)) ? 'sg' : null;
 }
 
+/** Minutes since LTA posted an incident, from the "(dd/mm)HH:MM" it starts with (Singapore time), or null when it
+ *  has no time we can trust (then it counts as new, as before). A time up to an hour ahead of our clock is new (0). */
+export function reportAge(message: string, now: number): number | null {
+  const m = /^\((\d{1,2})\/(\d{1,2})\)(\d{1,2}):(\d{2})/.exec(message.trim());
+  if (!m) return null;
+  const [, d, mo, h, mi] = m.map(Number);
+  if (h > 23 || mi > 59) return null;
+  const sg = new Date(now + 8 * 3600_000);
+  // a report from December read in January is from the year before
+  const year = sg.getUTCFullYear() - (mo === 12 && sg.getUTCMonth() === 0 ? 1 : 0);
+  const t = Date.UTC(year, mo - 1, d, h - 8, mi);
+  const back = new Date(t + 8 * 3600_000);
+  if (back.getUTCDate() !== d || back.getUTCMonth() !== mo - 1) return null; // no such date (31/02)
+  const age = (now - t) / 60_000;
+  return age >= 0 ? age : age >= -60 ? 0 : null;
+}
+/** LTA leaves a heavy-traffic report up long after the queue has gone (20 Dec 2026: one from 14:53 still listed at
+ *  1 am, cameras and TomTom clear). It counts fully for 2 hours, then as likely, and not from 4 hours, unless a live
+ *  reading (jamSigns) still shows that checkpoint backed up. */
+const REPORT_FULL_MIN = 120, REPORT_GONE_MIN = 240;
+
 /** How jammed each checkpoint is for this trip, from LTA. Heavy traffic on the way into the SG checkpoint: the SG side.
  *  Heavy traffic on the bridge: the checkpoint at its far end is backing up. A notice of heavy traffic entering the
  *  checkpoint (under 4 hours old): likely. LTA only covers Singapore roads, so a JB jam shows only via the bridge. */
@@ -148,13 +171,18 @@ export function checkpointJams(
   c: Crossing, direction: Direction, now: number,
   /** share (0–1) of the SG half of the bridge crawling under 20 km/h in this trip's direction (LTA speed bands) */
   crawl: number | null = null,
+  /** live readings still showing each checkpoint backed up (jamSigns): an old report keeps counting fully */
+  confirm: { sg: boolean; jb: boolean } | null = null,
 ): { sg: 0 | 1 | 2; jb: 0 | 1 | 2 } {
   const out = { sg: 0 as 0 | 1 | 2, jb: 0 as 0 | 1 | 2 };
   // the bridge runs into the arrival checkpoint: a crawl on it is that checkpoint's queue backing up
   if (crawl != null && crawl >= 0.3) out[direction === 'sg_to_jb' ? 'jb' : 'sg'] = crawl >= 0.6 ? 2 : 1;
   for (const inc of incidents ?? []) {
     const side = jamOf(inc, c, direction);
-    if (side) out[side] = 2;
+    if (!side) continue;
+    const age = reportAge(inc.message, now);
+    const lvl: 0 | 1 | 2 = confirm?.[side] || age == null || age <= REPORT_FULL_MIN ? 2 : age <= REPORT_GONE_MIN ? 1 : 0;
+    if (lvl > out[side]) out[side] = lvl;
   }
   if (direction === 'sg_to_jb' && !out.sg) {
     for (const n of notices ?? []) {
@@ -163,6 +191,55 @@ export function checkpointJams(
     }
   }
   return out;
+}
+
+/** a camera stage reading: [now ÷ usual, frame time] and, when it sees a queue, the minutes that queue stands for */
+type StageReading = [number, string] | [number, string, number];
+/** slow roads into the SG checkpoint (LTA speed bands) that confirm a jam there */
+export const CONFIRM_SLOW_KM = 0.5;
+/** LTA's expressway time to the checkpoint at this many times its free-flow time confirms a jam there: the queue LTA
+ *  reports "at Woodlands Checkpoint Exit" stands on the BKE (the AYE for Tuas), which the slow-roads reading leaves out */
+export const CONFIRM_ROAD_RATIO = 1.5;
+const SIGN_FRESH_MS = 20 * 60_000;
+/** Live readings that still show each checkpoint backed up: slow roads into the SG checkpoint, the expressway to it
+ *  crawling, or a camera queue there (SG → JB); a crawl on the bridge or a camera queue on it for the checkpoint at its
+ *  far end. Nothing live sees the JB checkpoint on the way into Singapore. They only keep an LTA report counting; they
+ *  never lower anything. A camera reading over 20 minutes old counts for nothing. */
+export function jamSigns(
+  c: Crossing, direction: Direction,
+  o: { now: number; slowKm?: number | null; crawl?: number | null; roadNow?: number | null; queue?: Partial<Record<'sg' | 'bridge' | 'jb', StageReading>> | null },
+): { sg: boolean; jb: boolean } {
+  const queued = (r?: StageReading) => !!r && r.length === 3 && r[2] > 0 && o.now - Date.parse(r[1]) < SIGN_FRESH_MS;
+  const bridge = (o.crawl != null && o.crawl >= 0.3) || queued(o.queue?.bridge);
+  if (direction === 'jb_to_sg') return { sg: bridge || queued(o.queue?.sg), jb: false };
+  const road = o.roadNow != null && Number.isFinite(o.roadNow) && o.roadNow >= CONFIRM_ROAD_RATIO * FREE[c];
+  return { sg: (o.slowKm != null && o.slowKm >= CONFIRM_SLOW_KM) || road || queued(o.queue?.sg), jb: bridge };
+}
+
+/** the cameras on each crossing, all of which must have a fresh frame to judge the motorbikes */
+const BIKE_CAMS: Record<Crossing, string[]> = { causeway: ['2701', '2702', '2704'], second_link: ['4703', '4712', '4713'] };
+/** Motorbikes going this way across a crossing's cameras, at or under which the bike lanes are taken as empty. Seen
+ *  18–20 Dec 2026: quiet late nights 0–3 a frame, busy hours 10–24 and up to 37. */
+export const FEW_BIKES = 4;
+const BIKE_FRESH_MS = 20 * 60_000;
+/** True when every camera on the crossing has a fresh count and together they see FEW_BIKES or fewer motorbikes
+ *  going this way. Anything less certain is false, so the motorbike time keeps the full jam. */
+type BikeCounts = Record<string, Partial<Record<'jb' | 'sg', [number, string]>>>;
+/** Motorbikes going this way across the crossing's cameras, or null unless every one of them has a fresh count. */
+export function bikeSum(bikes: BikeCounts | null | undefined, c: Crossing, direction: Direction, now: number): number | null {
+  if (!bikes) return null;
+  const dir = direction === 'sg_to_jb' ? 'jb' : 'sg';
+  let n = 0;
+  for (const cam of BIKE_CAMS[c]) {
+    const r = bikes[cam]?.[dir];
+    if (!r || !(now - Date.parse(r[1]) < BIKE_FRESH_MS)) return null;
+    n += r[0];
+  }
+  return n;
+}
+export function bikesFew(bikes: BikeCounts | null | undefined, c: Crossing, direction: Direction, now: number): boolean {
+  const n = bikeSum(bikes, c, direction, now);
+  return n != null && n <= FEW_BIKES;
 }
 
 /** Road factor for the heaviest 5-minute rainfall near the checkpoint. */
@@ -270,10 +347,12 @@ function parts(i: DriveInputs, live: string[]) {
     const r = i.cams?.[p];
     if (ok(r) && add(p, usual[p] * clamp(r, 0.6, 3), TRUST.cams * fresh(age.cams))) seen('cams');
   }
-  // a checkpoint LTA reports as jammed pulls strongly towards its jam time (motorbikes queue there too)
+  // a checkpoint LTA reports as jammed pulls strongly towards its jam time. Motorbikes queue there too, unless the
+  // cameras see almost no bikes going this way: then the jam is the cars', and bikes get it scaled like the rest.
+  const bikesJammed = !(i.mode === 'moto' && i.bikesFew);
   for (const p of ['sg', 'jb'] as const) {
     const lvl = i.jams?.[p];
-    if (lvl && add(p, JAM_FLOOR[i.crossing][lvl], lvl === 2 ? TRUST.jamReported : TRUST.jamLikely, true)) seen('jam');
+    if (lvl && add(p, JAM_FLOOR[i.crossing][lvl], lvl === 2 ? TRUST.jamReported : TRUST.jamLikely, bikesJammed)) seen('jam');
   }
 
   const out = {} as Record<Part, number>;
@@ -381,3 +460,35 @@ export function crowdNow(zones: Record<string, ZoneNow> | undefined, ciqTypical:
   return usual > 0 ? { r: live / usual, n } : null;
 }
 export const crowdFactor = (...a: Parameters<typeof crowdNow>): number | null => crowdNow(...a)?.r ?? null;
+
+/** Slow stretches on the roads into the SG checkpoint (LTA Traffic Speed Bands, refreshed in batches every ~16 min). */
+/** Road-speed batches under 45 min old, summed per road into this checkpoint: road -> [km, km under 20 km/h]. */
+export function queueRoads(advisories: AdvisoriesDoc | null | undefined, c: Crossing, now: number) {
+  const fresh = Object.values(advisories?.queue ?? {}).filter((q) => now - Date.parse(q.at) < 45 * 60_000);
+  const roads: Record<string, [number, number]> = {};
+  for (const q of fresh) {
+    for (const [key, [len, slow]] of Object.entries(q.roads)) {
+      const [cr, road] = key.split('|');
+      if (cr !== c) continue;
+      const r = (roads[road] ??= [0, 0]);
+      r[0] += len;
+      r[1] += slow;
+    }
+  }
+  return { fresh, roads };
+}
+
+/** Km of slow non-expressway road into the SG checkpoint (expressway slow-downs are inside LTA's expressway time). */
+export function slowLocalKm(advisories: AdvisoriesDoc | null | undefined, c: Crossing, now: number): number | null {
+  const { fresh, roads } = queueRoads(advisories, c, now);
+  if (!fresh.length) return null;
+  return queueKm(roads);
+}
+
+/** Share (0–1) of the SG half of the bridge crawling under 20 km/h this way (LTA speed bands), while under 10 min old. */
+export function bridgeCrawlNow(adv: AdvisoriesDoc | null | undefined, c: Crossing, d: Direction, now: number): number | null {
+  const b = adv?.bridges;
+  if (!b || !(now - Date.parse(b.at) < 10 * 60_000)) return null;
+  const v = b[`${c}_${d}`];
+  return typeof v === 'number' ? v : null;
+}

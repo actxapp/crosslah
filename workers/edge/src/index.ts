@@ -9,7 +9,8 @@
 import { LIVE_PARTS, liveBundle } from './live';
 import { handleFeedback, handleHello } from './usage';
 import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
-import { dirCounts, keepPoints, stageQueues, steadyCounts, vehicles, type CamCounts, type CamUsual, type RecentCounts } from './lanes';
+import { jamChecks } from './jamcheck';
+import { bikeCounts, dirCounts, keepPoints, stageQueues, steadyCounts, vehicles, type CamCounts, type CamUsual, type RecentCounts } from './lanes';
 import { mergeAlerts, type Alert, type Incident } from './alerts';
 import { KEEP_MS, SIGNED_KEEP_MS, mergeFrames, type Frame } from './cams';
 import { BRIDGE_PAGES, bridgeCrawl, bridgeMissing, type BandLink } from './bands';
@@ -89,6 +90,8 @@ type CamDoc = {
   counts?: CamCounts; queues?: ReturnType<typeof stageQueues>;
   /** the last 3 counts per camera direction; counts is the middle of them (lanes.ts steadyCounts) */
   recent?: RecentCounts;
+  /** motorbikes per camera direction (middle of the last 3 frames), and those last 3 */
+  bikes?: CamCounts; bikes_recent?: RecentCounts;
 };
 const REPLAY_MS = 65 * 60_000;
 
@@ -149,7 +152,7 @@ async function countFrame(env: Env, f: Frame) {
   const pts = vehiclePoints(Array.isArray(dets) ? dets : []);
   const kept = keepPoints(f.id, pts); // no people: riders become their motorbike, anyone else is dropped
   const d = dirCounts(f.id, kept);
-  return { cam: f.id, at: f.captured_at, total: kept.length, v: packPoints(kept), jb: d ? vehicles(d.jb) : null, sg: d ? vehicles(d.sg) : null, pts };
+  return { cam: f.id, at: f.captured_at, total: kept.length, v: packPoints(kept), jb: d ? vehicles(d.jb) : null, sg: d ? vehicles(d.sg) : null, bikes: bikeCounts(f.id, kept), pts };
 }
 
 /** The usual count per camera direction and Singapore hour (14-day median), kept in its own file and refreshed hourly:
@@ -174,14 +177,17 @@ async function countCams(env: Env, frames: Frame[], prev: Frame[] | undefined, d
   const rows = (await Promise.all(newFrames(frames, prev).map((f) => countFrame(env, f).catch((e) => { console.error(String(e)); return null; }))))
     .filter((r) => r != null);
   if (!rows.length) return;
-  await rpc(env, 'ingest_cam_counts', { p: rows.map(({ pts: _pts, ...r }) => r) });
+  await rpc(env, 'ingest_cam_counts', { p: rows.map(({ pts: _pts, bikes: _bikes, ...r }) => r) });
   if (!doc) return;
   const now = Date.now();
   // a doc from before the last 3 were kept starts from its latest counts
   const prevRecent = doc.recent ?? Object.fromEntries(Object.entries(doc.counts ?? {}).map(([cam, d]) => [cam, { jb: d.jb && [d.jb], sg: d.sg && [d.sg] }]));
   const { recent, counts } = steadyCounts(prevRecent, rows, now);
   const queues = stageQueues(counts, await camUsual(env, now), now);
-  await publish(env, 'cameras.json', JSON.stringify({ ...doc, counts, queues, recent }), 60);
+  // motorbikes each way, steadied the same way: the app keeps a car jam off the motorbike time when there are almost none.
+  // bikeCounts is null only for a camera with no lanes drawn; steadyCounts skips those rows, as it does for the cars.
+  const b = steadyCounts(doc.bikes_recent, rows.map((r) => ({ cam: r.cam, at: r.at, jb: r.bikes?.jb ?? null, sg: r.bikes?.sg ?? null })), now);
+  await publish(env, 'cameras.json', JSON.stringify({ ...doc, counts, queues, recent, bikes: b.counts, bikes_recent: b.recent }), 60);
 }
 
 /** Every minute: publish the cameras, then count vehicles in the new frames (after, so counting never delays them). */
@@ -226,7 +232,7 @@ async function writeCameras(env: Env) {
   // after a failed fetch the file keeps the time LTA last answered, so "Updated" does not claim fresh data
   const at = got || !prev ? new Date().toISOString() : prev.generated_at;
   // the camera counts and queues carry over until countCams writes new ones
-  const doc: CamDoc = { generated_at: at, attribution: 'Source: LTA', ...out, history, counts: prev?.counts, queues: prev?.queues, recent: prev?.recent };
+  const doc: CamDoc = { generated_at: at, attribution: 'Source: LTA', ...out, history, counts: prev?.counts, queues: prev?.queues, recent: prev?.recent, bikes: prev?.bikes, bikes_recent: prev?.bikes_recent };
   await publish(env, 'cameras.json', JSON.stringify(doc), 60);
   return { got, prev, doc };
 }
@@ -570,6 +576,16 @@ async function publishAdvisories(env: Env, m: number) {
   await publish(env, 'advisories.json', JSON.stringify(doc), 60);
 }
 
+/** Every 5 minutes: when LTA or a camera sees a checkpoint jammed, what the other sources saw (jamcheck.ts). Reads
+ *  the files the app reads, so it logs exactly what visitors are shown. Watch-only; LTA and camera data only. */
+async function logJamChecks(env: Env) {
+  const get = (f: string) => fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/${f}`)
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const [snapshot, advisories, cameras] = await Promise.all([get('snapshot.json'), get('advisories.json'), get('cameras.json')]);
+  const rows = jamChecks(snapshot as never, advisories as never, cameras as never, Date.now());
+  if (rows.length) await rpc(env, 'log_jam_checks', { p: rows });
+}
+
 // ---------- cron dispatch ----------
 async function runCron(env: Env, when: Date, force = false) {
   const m = when.getUTCMinutes();
@@ -580,6 +596,7 @@ async function runCron(env: Env, when: Date, force = false) {
   if (force || m % 5 === 0) jobs.push(pollRoads(env));
   if (force || m % 2 === 0) jobs.push(pollBusLoad(env), pollJbBuses(env, !force));
   if (force || m % 2 === 1) jobs.push(publishAdvisories(env, m)); // notices + taxis every 2 min, road speeds in 8 batches
+  if (m % 5 === 2) jobs.push(logJamChecks(env).catch((e) => console.error(String(e)))); // watch-only (jamcheck.ts)
   if (force || m % 10 === 3) jobs.push(pollMrt(env, force || (when.getUTCHours() === 16 && m === 23))); // forecast daily ~00:23 SGT
   if (force || m === 5) {
     for (const j of HEADLINES) jobs.push(copy(env, 'build_history', `history/${j}.json`, 600, { p_journey: j }));

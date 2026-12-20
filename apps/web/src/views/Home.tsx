@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, type ComponentType } from 'react';
 import { useApp, useHistory } from '../lib/store';
 import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode } from '../lib/types';
 import { alertsFor } from '../lib/alerts';
-import { camsAge, checkpointJams, floorsOf, crowdNow, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
+import { bikesFew, bridgeCrawlNow, camsAge, checkpointJams, floorsOf, jamSigns, slowLocalKm, crowdNow, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
 import { driveKeys, smoothEstimate } from '../lib/smooth';
 import { adjustBus, busCrossing, walkParts, WALK_MIN } from '../lib/bus';
 import { usualTotal } from '../lib/journey';
@@ -18,7 +18,7 @@ import { LiveFrame } from './LiveFrame';
 import { BestTime } from './Plan';
 import { NextBuses } from './Routes';
 import { IcaPosts } from './IcaPosts';
-import { CausewayBuses, Notices, QueueLine, TaxiLine, busesOnBridge, slowLocalKm } from './Advisories';
+import { CausewayBuses, Notices, QueueLine, TaxiLine, busesOnBridge } from './Advisories';
 
 // who uses crosslah, the share links and the image card: below the board, so it loads after the first screen;
 // offline it is left out (its counts and links need the internet anyway)
@@ -126,12 +126,6 @@ function StopLine({ o }: { o: JourneyOption }) {
 const BRIDGE: Record<Direction, string> = { sg_to_jb: 'cw_bus_sg_jb', jb_to_sg: 'cw_bus_jb_sg' };
 
 /** LTA speed bands on the SG half of the bridge, this trip's direction; readings over 10 minutes old are not used */
-function bridgeCrawlNow(adv: AdvisoriesDoc | null | undefined, c: Crossing, d: Direction, now: number): number | null {
-  const b = adv?.bridges;
-  if (!b || !(now - Date.parse(b.at) < 10 * 60_000)) return null;
-  const v = b[`${c}_${d}`];
-  return typeof v === 'number' ? v : null;
-}
 
 /** tt: this visitor's TomTom delay (and where it is), for their own board only (the header gauge stays on LTA data, the same for all).
  *  raw: the estimate as worked out this minute, not eased (the admin check page).
@@ -156,11 +150,13 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, tt?: 
   const roadAge = (k: string) => minsSince(road?.[k] ? road[k][2] * 1000 : null);
   const crowd = crowdNow(snapshot?.zones, h?.ciq_typical, sg.getUTCDay(), sg.getUTCHours());
   const q = cameras?.queues?.[`${c}_${direction}`];
+  const slowKm = direction === 'sg_to_jb' ? slowLocalKm(advisories, c, now) : null;
+  const crawl = bridgeCrawlNow(advisories, c, direction, now);
   const est = estimateDrive({
     crossing: c, direction, mode: mode === 'moto' ? 'moto' : 'car',
     F: quietest > 0 ? usualNow / quietest : null,
     roadNow: direction === 'sg_to_jb' ? road?.[ROAD[c][0]]?.[0] ?? null : null,
-    slowKmLocal: direction === 'sg_to_jb' ? slowLocalKm(advisories, c, now) : null,
+    slowKmLocal: slowKm,
     jbKmh: direction === 'jb_to_sg' && c === 'causeway' ? pair('jb_ciq_bus_kmh') : null,
     bridge: c === 'causeway' ? pair(BRIDGE[direction]) : null,
     incidents: snapshot?.incidents?.filter((i) => i.crossing === c) ?? null,
@@ -175,7 +171,9 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, tt?: 
       crowd: minsSince(Date.parse(snapshot?.computed_at ?? snapshot?.generated_at ?? '')), cams: q ? camsAge(Object.values(q).map(([, at]) => at), now) : null,
     },
     sgShare: usualNow > 0 ? usualSg / usualNow : null,
-    jams: checkpointJams(snapshot?.incidents?.filter((i) => i.crossing === c), advisories?.notices?.filter((n) => n.crossing === c), c, direction, now, bridgeCrawlNow(advisories, c, direction, now)),
+    jams: checkpointJams(snapshot?.incidents?.filter((i) => i.crossing === c), advisories?.notices?.filter((n) => n.crossing === c), c, direction, now, crawl,
+      jamSigns(c, direction, { now, slowKm, crawl, queue: q, roadNow: direction === 'sg_to_jb' ? road?.[ROAD[c][0]]?.[0] ?? null : null })),
+    bikesFew: mode === 'moto' && bikesFew(cameras?.bikes, c, direction, now),
     ttDelay: tt?.delay ?? null,
     ttParts: tt?.parts ?? null,
   });

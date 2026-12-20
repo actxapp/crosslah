@@ -1,4 +1,4 @@
-import { queueKm } from '../lib/drive';
+import { queueRoads } from '../lib/drive';
 import { useApp } from '../lib/store';
 import { fmtTime } from '../lib/i18n';
 import type { AdvisoriesDoc, Crossing, Direction, NextBus, StopsDoc } from '../lib/types';
@@ -104,30 +104,6 @@ export function TaxiLine({ c }: { c: Crossing }) {
 const ROAD_SHORT: Record<string, string> = { 'BUKIT TIMAH EXPRESSWAY': 'BKE', 'AYER RAJAH EXPRESSWAY': 'AYE' };
 const roadName = (r: string) =>
   ROAD_SHORT[r] ?? r.toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase()).replace(/ Road$/, ' Rd').replace(/ Drive$/, ' Dr');
-
-/** Slow stretches on the roads into the SG checkpoint (LTA Traffic Speed Bands, refreshed in batches every ~16 min). */
-/** Road-speed batches under 45 min old, summed per road into this checkpoint: road -> [km, km under 20 km/h]. */
-export function queueRoads(advisories: AdvisoriesDoc | null | undefined, c: Crossing, now: number) {
-  const fresh = Object.values(advisories?.queue ?? {}).filter((q) => now - Date.parse(q.at) < 45 * 60_000);
-  const roads: Record<string, [number, number]> = {};
-  for (const q of fresh) {
-    for (const [key, [len, slow]] of Object.entries(q.roads)) {
-      const [cr, road] = key.split('|');
-      if (cr !== c) continue;
-      const r = (roads[road] ??= [0, 0]);
-      r[0] += len;
-      r[1] += slow;
-    }
-  }
-  return { fresh, roads };
-}
-
-/** Km of slow non-expressway road into the SG checkpoint (expressway slow-downs are inside LTA's expressway time). */
-export function slowLocalKm(advisories: AdvisoriesDoc | null | undefined, c: Crossing, now: number): number | null {
-  const { fresh, roads } = queueRoads(advisories, c, now);
-  if (!fresh.length) return null;
-  return queueKm(roads);
-}
 
 export function QueueLine({ c }: { c: Crossing }) {
   const { advisories, direction, t, now } = useApp();

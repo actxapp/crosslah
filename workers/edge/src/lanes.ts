@@ -112,6 +112,13 @@ export function dirCounts(cam: string, pts: Pt[]): { jb: Counts; sg: Counts; len
   return { ...out, lent };
 }
 
+/** Motorbikes each way in one frame (lone riders in a bike lane included), or null for a camera with no lanes drawn.
+ *  The app uses them to tell an empty bike lane from a car jam (drive.ts bikesFew). */
+export function bikeCounts(cam: string, pts: Pt[]): { jb: number; sg: number } | null {
+  const d = dirCounts(cam, pts);
+  return d ? { jb: d.jb.moto, sg: d.sg.moto } : null;
+}
+
 // ---------- camera queues for the driving estimate ----------
 /** Cars, lorries and buses: the car queue. Motorbikes keep to their own lanes, so they are left out. */
 export const vehicles = (c: Counts) => c.car + c.lorry + c.bus;

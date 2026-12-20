@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { camsAge, checkpointJams, crowdFactor, crowdNow, estimateDrive, floorsOf, fresh, incidentDirection, incidentMinutes, queueKm, rangeOf, type DriveInputs } from './drive';
+import { bikeSum, bikesFew, camsAge, checkpointJams, jamSigns, crowdFactor, crowdNow, estimateDrive, floorsOf, fresh, incidentDirection, incidentMinutes, queueKm, rangeOf, type DriveInputs } from './drive';
 import prior from './drive.prior.json';
 
 const base: DriveInputs = {
@@ -333,7 +333,7 @@ describe('TomTom delay split by where it is (ttParts)', () => {
 describe('jam reason', () => {
   it('counts the whole jam, not jam minus the incident minutes it replaces', () => {
     const inc = [{ type: 'Heavy Traffic', message: '(18/12)01:00 Heavy Traffic on BKE (towards Woodlands Checkpoint) at Woodlands Checkpoint.' }];
-    const jams = checkpointJams(inc as never, [], 'causeway', 'sg_to_jb', Date.now());
+    const jams = checkpointJams(inc as never, [], 'causeway', 'sg_to_jb', Date.parse('2026-12-17T17:30:00Z'));
     const e = estimateDrive({ ...base, incidents: inc as never, jams });
     const none = estimateDrive({ ...base, incidents: inc as never, jams: { sg: 0, jb: 0 } });
     const r = e.reasons.find((x) => x.k === 'jam');
@@ -492,5 +492,103 @@ describe('camera queue reach floors (19 Dec 2026)', () => {
     const plain = estimateDrive(q);
     const low = estimateDrive({ ...q, camFloors: { sg: 0.5 }, ages: { cams: 2 } });
     expect(low.stages.sg).toBeCloseTo(plain.stages.sg, 9);
+  });
+});
+
+describe('old LTA jam reports fade unless something live confirms them (20 Dec 2026, 1 am: a 14:53 report still listed)', () => {
+  const now = Date.parse('2026-12-19T17:00:00Z'); // 20 Dec, 1:00 am in Singapore
+  const at = (hhmm: string, day = '20/12') => ({ type: 'Heavy Traffic', message: `(${day})${hhmm} Heavy Traffic on BKE (towards W'lands) at Woodlands Checkpoint Exit.` });
+  const jam = (inc: { type: string; message: string }, confirm?: { sg: boolean; jb: boolean }) =>
+    checkpointJams([inc], [], 'causeway', 'sg_to_jb', now, null, confirm).sg;
+  it('counts fully for 2 hours, then as likely, then not after 4 hours', () => {
+    expect(jam(at('23:30', '19/12'))).toBe(2);
+    expect(jam(at('22:00', '19/12'))).toBe(1);
+    expect(jam(at('14:53', '19/12'))).toBe(0);
+  });
+  it('keeps counting fully while a live reading confirms it', () => {
+    expect(jam(at('22:00', '19/12'), { sg: true, jb: false })).toBe(2);
+    expect(jam(at('14:53', '19/12'), { sg: true, jb: false })).toBe(2);
+    expect(jam(at('14:53', '19/12'), { sg: false, jb: true })).toBe(0);
+  });
+  it('a report timed a little ahead of our clock counts as new, not as a year old', () => {
+    expect(jam(at('01:20'))).toBe(2);
+  });
+  it('a date that does not exist is read as no time (counts as before)', () => {
+    expect(jam(at('14:53', '31/02'))).toBe(2);
+  });
+  it('a report with no time on it counts as before', () => {
+    expect(jam({ type: 'Heavy Traffic', message: "Heavy Traffic on BKE (towards W'lands) at Woodlands Checkpoint Exit." })).toBe(2);
+  });
+  it('reads a report from the last day of the year just after midnight', () => {
+    const ny = Date.parse('2026-12-31T16:30:00Z'); // 1 Jan 2027, 0:30 am
+    const inc = { type: 'Heavy Traffic', message: "(31/12)23:30 Heavy Traffic on BKE (towards W'lands) at Woodlands Checkpoint Exit." };
+    expect(checkpointJams([inc], [], 'causeway', 'sg_to_jb', ny).sg).toBe(2);
+  });
+  it('an old report on the bridge is kept by a live sign at the far checkpoint', () => {
+    const inc = { type: 'Heavy Traffic', message: '(19/12)14:53 Heavy Traffic on Woodlands Causeway (towards Johor).' };
+    expect(checkpointJams([inc], [], 'causeway', 'sg_to_jb', now).jb).toBe(0);
+    expect(checkpointJams([inc], [], 'causeway', 'sg_to_jb', now, null, { sg: false, jb: true }).jb).toBe(2);
+  });
+  it('the bridge crawl is live, so it does not fade', () => {
+    expect(checkpointJams([], [], 'second_link', 'sg_to_jb', now, 0.65)).toEqual({ sg: 0, jb: 2 });
+  });
+});
+
+describe('jamSigns: live readings that confirm a checkpoint jam', () => {
+  const now = Date.parse('2026-12-19T17:00:00Z');
+  const t = '2026-12-20T00:56:00+08:00', old = '2026-12-20T00:30:00+08:00';
+  const sg = (o: Omit<Parameters<typeof jamSigns>[2], 'now'>) => jamSigns('causeway', 'sg_to_jb', { ...o, now });
+  it('SG → JB: slow roads into the checkpoint, a crawling expressway or a camera queue there confirm the SG side', () => {
+    expect(sg({ slowKm: 0.6 })).toEqual({ sg: true, jb: false });
+    expect(sg({ slowKm: 0.2 })).toEqual({ sg: false, jb: false });
+    expect(sg({ roadNow: 14 })).toEqual({ sg: true, jb: false }); // BKE at 1.5x its free-flow 9 min
+    expect(sg({ roadNow: 12 })).toEqual({ sg: false, jb: false });
+    expect(jamSigns('second_link', 'sg_to_jb', { now, roadNow: 41 })).toEqual({ sg: true, jb: false }); // AYE, free-flow 27
+    expect(sg({ queue: { sg: [2.1, t, 27] } })).toEqual({ sg: true, jb: false });
+    expect(sg({ queue: { sg: [1.1, t] } })).toEqual({ sg: false, jb: false });
+  });
+  it('a bridge crawl or a bridge camera queue confirms the far (JB) side', () => {
+    expect(sg({ crawl: 0.3 })).toEqual({ sg: false, jb: true });
+    expect(sg({ queue: { bridge: [2, t, 5] } })).toEqual({ sg: false, jb: true });
+  });
+  it('a camera queue over 20 minutes old confirms nothing', () => {
+    expect(sg({ queue: { sg: [2.1, old, 27], bridge: [2, old, 5] } })).toEqual({ sg: false, jb: false });
+  });
+  it('JB → SG: the bridge or a queue at the SG booths confirms the SG side; nothing live sees the JB side', () => {
+    expect(jamSigns('causeway', 'jb_to_sg', { now, crawl: 0.4 })).toEqual({ sg: true, jb: false });
+    expect(jamSigns('causeway', 'jb_to_sg', { now, slowKm: 5, roadNow: 40, queue: { bridge: [2, t, 5] } })).toEqual({ sg: true, jb: false });
+    expect(jamSigns('second_link', 'jb_to_sg', { now, queue: { sg: [2, t, 2] } })).toEqual({ sg: true, jb: false });
+    expect(jamSigns('causeway', 'jb_to_sg', { now, roadNow: 40 })).toEqual({ sg: false, jb: false });
+  });
+});
+
+describe('bikesFew: the cameras see almost no motorbikes going this way', () => {
+  const now = Date.parse('2026-12-19T17:00:00Z');
+  const t = '2026-12-20T00:56:00+08:00', old = '2026-12-20T00:30:00+08:00';
+  const cw = (a: number, b: number, c: number, at = t) => ({ '2701': { jb: [a, at] as [number, string] }, '2702': { jb: [b, t] as [number, string] }, '2704': { jb: [c, t] as [number, string] } });
+  it('4 or fewer across the crossing\'s cameras, each with a fresh frame', () => {
+    expect(bikesFew(cw(0, 3, 1), 'causeway', 'sg_to_jb', now)).toBe(true);
+    expect(bikesFew(cw(2, 3, 1), 'causeway', 'sg_to_jb', now)).toBe(false);
+  });
+  it('bikeSum: the total, or null when not every camera is fresh', () => {
+    expect(bikeSum(cw(1, 3, 1), 'causeway', 'sg_to_jb', now)).toBe(5);
+    expect(bikeSum(cw(0, 0, 0, old), 'causeway', 'sg_to_jb', now)).toBeNull();
+  });
+  it('not judged without every camera fresh, or for the other way', () => {
+    expect(bikesFew(cw(0, 0, 0, old), 'causeway', 'sg_to_jb', now)).toBe(false);
+    expect(bikesFew({ '2701': { jb: [0, t] } }, 'causeway', 'sg_to_jb', now)).toBe(false);
+    expect(bikesFew(cw(0, 0, 0), 'causeway', 'jb_to_sg', now)).toBe(false);
+    expect(bikesFew(null, 'causeway', 'sg_to_jb', now)).toBe(false);
+  });
+});
+
+describe('motorbike jam time follows the bikes on camera', () => {
+  it('with bikes nearly absent, the jam minutes are scaled like the rest of the checkpoint', () => {
+    const e = estimateDrive({ ...base, mode: 'moto', jams: { sg: 2, jb: 0 }, bikesFew: true });
+    expect(e.stages.sg).toBeCloseTo((0.6 * 3.5 + 4 * 45 * 0.6) / 5, 5);
+  });
+  it('a car is not changed by it', () => {
+    const a = estimateDrive({ ...base, jams: { sg: 2, jb: 0 } }), b = estimateDrive({ ...base, jams: { sg: 2, jb: 0 }, bikesFew: true });
+    expect(b.stages.sg).toBe(a.stages.sg);
   });
 });

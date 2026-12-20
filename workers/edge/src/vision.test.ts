@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { jpegSize, newFrames, packPoints, vehiclePoints } from './vision';
-import { dirCounts, keepPoints, stageQueues, steadyCounts, STAGES, REACH_KM, QUEUE_MIN, type CamUsual } from './lanes';
+import { bikeCounts, dirCounts, keepPoints, stageQueues, steadyCounts, STAGES, REACH_KM, QUEUE_MIN, type CamUsual } from './lanes';
 
 describe('jpegSize', () => {
   it('reads width and height from the frame header', () => {
@@ -188,5 +188,18 @@ describe('steadyCounts: the middle of the last 3 frames, so one odd frame does n
     const s = steadyCounts(steadyCounts(undefined, [row('2704', 5, 0, 5)], now).recent, [row('2704', null, null, 0), row('2702', 9, 2, 0)], now);
     expect(s.counts['2704']?.jb).toEqual([5, ago(5)]);
     expect(s.counts['2702']?.jb).toEqual([9, ago(0)]);
+  });
+});
+
+describe('bikeCounts: motorbikes each way, for telling an empty bike lane from a car jam', () => {
+  const pt = (x: number, y: number, k: 'car' | 'moto' | 'rider') => ({ x, y, k });
+  it('counts motorbikes (and lone riders in a bike lane) by direction, and no cars', () => {
+    // 2702: (789, 700) and (760, 600) are on the motorbike road towards the Causeway, (200, 900) on the one out to the
+    // BKE; the rider just above the first bike is its rider, the one at (760, 600) rides alone; the car is on the car road
+    const r = bikeCounts('2702', [pt(789, 700, 'moto'), pt(792, 690, 'rider'), pt(760, 600, 'rider'), pt(200, 900, 'moto'), pt(650, 900, 'car')]);
+    expect(r).toEqual({ jb: 2, sg: 1 });
+  });
+  it('null for a camera with no lanes drawn', () => {
+    expect(bikeCounts('9999', [pt(1, 1, 'moto')])).toBeNull();
   });
 });
