@@ -3,6 +3,8 @@ import { useApp, useHistory } from '../lib/store';
 import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode } from '../lib/types';
 import { alertsFor } from '../lib/alerts';
 import { cardDue } from '../lib/autodir';
+import { TripStrip } from './TripStrip';
+import type { LiveTrip } from '../tracker/trip';
 import { bikesFew, bridgeCrawlNow, camsAge, checkpointJams, floorsOf, jamSigns, slowLocalKm, crowdNow, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
 import { driveKeys, smoothEstimate } from '../lib/smooth';
 import { adjustBus, busCrossing, walkParts, WALK_MIN } from '../lib/bus';
@@ -676,7 +678,7 @@ function OtherWay() {
   );
 }
 
-export default function Home({ sharing = false, onShare = () => {}, askWay = false, tripsVersion = 0 }: { sharing?: boolean; onShare?: () => void; askWay?: boolean; tripsVersion?: number }) {
+export default function Home({ sharing = false, onShare = () => {}, askWay = false, tripsVersion = 0, live = null }: { sharing?: boolean; onShare?: () => void; askWay?: boolean; tripsVersion?: number; live?: LiveTrip | null }) {
   const { snapshot, t, favs, network, routes, n, dataDown, mode, setMode, direction, setDirection } = useApp();
   const trips = useMemo(hasTrips, [tripsVersion]);
   const loading = (!network || !snapshot) && !dataDown;
@@ -711,6 +713,7 @@ export default function Home({ sharing = false, onShare = () => {}, askWay = fal
           </div>
         </section>
       ) : null}
+      <TripStrip live={live} />
       {trips ? <Suspense fallback={null}><CrossingCard version={tripsVersion} /></Suspense> : null}
       {loading ? <><Skeleton /><Skeleton /></> : (
         <>

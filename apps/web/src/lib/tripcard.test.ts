@@ -29,6 +29,16 @@ function fakeCtx() {
 const texts = (calls: Call[]) => calls.filter((c) => c[0] === 'fillText');
 
 describe('tripModel', () => {
+  it('an estimated crossing says "about", and so does the row worked out', () => {
+    const est: Trip = { ...DEC20, estimated: true, total: 55, stages: [{ kind: 'dep', zone: 'my_bsi_dep', min: 24 }, { kind: 'arr', zone: null, min: 11, est: true }] };
+    const m = tripModel(est, 'en', en);
+    expect(m.title).toBe('I crossed JB → Singapore in about 55 min');
+    const { ctx, calls } = fakeCtx();
+    drawTrip(ctx, m, 'light');
+    const said = texts(calls).map((c) => String(c[1][0]));
+    expect(said).toContain('about 11 min');
+    expect(said).toContain('24 min');
+  });
   it('says the trip in the person\'s own words and Singapore time', () => {
     const m = tripModel(DEC20, 'en', en);
     expect(m.title).toBe('I crossed JB → Singapore in 57 min');

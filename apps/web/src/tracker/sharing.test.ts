@@ -144,7 +144,7 @@ describe('direction from your side and your crossing (v1.3.0)', () => {
   const props = new Map([
     ['my_bsi_dep', { id: 'my_bsi_dep', kind: 'ciq_departure', dir: 'jb_to_sg', crossing: 'causeway' }],
     ['causeway_jb_sg', { id: 'causeway_jb_sg', kind: 'bridge', dir: 'jb_to_sg', crossing: 'causeway' }],
-    ['sg_woodlands_arr', { id: 'sg_woodlands_arr', kind: 'ciq_arrival', dir: 'jb_to_sg', crossing: 'causeway' }],
+    ['sg_woodlands_arr', { id: 'sg_woodlands_arr', kind: 'ciq_arrival', dir: 'jb_to_sg', crossing: 'causeway', lat: P.arr[0], lng: P.arr[1] }],
   ]) as unknown as Map<string, import('../lib/types').ZoneProps>;
   const T0 = Date.parse('2026-12-20T06:41:00Z');
   const at = (p: readonly [number, number], min: number) => {
@@ -205,6 +205,82 @@ describe('direction from your side and your crossing (v1.3.0)', () => {
     expect(got).toHaveBeenCalledTimes(1);
     expect(got.mock.calls[0][0].end).toBe(T0 + 57 * 60_000);
     s.pause();
+  });
+  it('locked through Woodlands, opened again in Singapore: an estimated crossing', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    const geo = browser();
+    const s = new Sharing(zones, 'jb_to_sg');
+    s.setProps(props);
+    const got = vi.fn();
+    s.onTrip = got;
+    await s.start();
+    for (const [p, m] of [[P.dep, 0], [P.dep, 1], [P.dep, 24]] as const) geo.ok!(at(p, m));
+    expect(s.status.trip).toMatchObject({ kind: 'dep', zone: 'my_bsi_dep', start: T0 });
+    geo.ok!(at(P.kranji, 50)); geo.ok!(at(P.kranji, 50)); // 26 min after BSI (2 fixes to confirm leaving it): the arrival hall was missed
+    expect(got).toHaveBeenCalledTimes(1);
+    expect(got.mock.calls[0][0]).toMatchObject({ estimated: true, end: T0 + 37 * 60_000, total: 37 });
+    expect(s.status.trip).toBeNull();
+    s.pause();
+  });
+  it('rough fixes on the far side are not the first sighting there', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    const geo = browser();
+    const s = new Sharing(zones, 'jb_to_sg');
+    s.setProps(props);
+    const got = vi.fn();
+    s.onTrip = got;
+    await s.start();
+    for (const [p, m] of [[P.dep, 0], [P.dep, 1], [P.dep, 24], [P.sentral, 25], [P.sentral, 25]] as const) geo.ok!(at(p, m)); // out of BSI, JB side
+    for (let i = 0; i < 3; i++) geo.ok!({ ...at(P.kranji, 45), coords: { latitude: P.kranji[0], longitude: P.kranji[1], accuracy: 200, speed: null } });
+    expect(got).not.toHaveBeenCalled();
+    geo.ok!(at(P.kranji, 50)); geo.ok!(at(P.kranji, 50));
+    expect(got.mock.calls[0]?.[0]).toMatchObject({ estimated: true, end: T0 + 37 * 60_000 });
+    s.pause();
+  });
+  it('stuck on the road into Woodlands with the screen on: no guess, the arrival hall still counts', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    const geo = browser();
+    const s = new Sharing(zones, 'jb_to_sg');
+    s.setProps(props);
+    const got = vi.fn();
+    s.onTrip = got;
+    await s.start();
+    const road = [1.449, 103.7684] as const; // between the bridge and the arrival hall, Singapore side
+    for (const [p, m] of [[P.dep, 0], [P.dep, 1], [P.dep, 24], [P.bridge, 30], [P.bridge, 31]] as const) geo.ok!(at(p, m));
+    for (let m = 32; m <= 55; m++) geo.ok!(at(road, m));
+    expect(got).not.toHaveBeenCalled();
+    for (const [p, m] of [[P.arr, 56], [P.arr, 57], [P.arr, 66], [P.kranji, 67], [P.kranji, 68], [P.kranji, 75]] as const) geo.ok!(at(p, m));
+    expect(got).toHaveBeenCalledTimes(1);
+    expect(got.mock.calls[0][0].estimated).toBeUndefined();
+    s.pause();
+  });
+  it('location turned off mid-crossing: the strip goes', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    const geo = browser();
+    const s = new Sharing(zones, 'jb_to_sg');
+    s.setProps(props);
+    await s.start();
+    for (const [p, m] of [[P.dep, 0], [P.dep, 1]] as const) geo.ok!(at(p, m));
+    expect(s.status.trip).not.toBeNull();
+    geo.err!({ code: 1, PERMISSION_DENIED: 1 });
+    expect(s.status.trip).toBeNull();
+  });
+  it('the crossing under way shows in the status, and goes when sharing pauses', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    const geo = browser();
+    const s = new Sharing(zones, 'jb_to_sg');
+    s.setProps(props);
+    await s.start();
+    expect(s.status.trip).toBeNull();
+    for (const [p, m] of [[P.dep, 0], [P.dep, 1], [P.bridge, 30], [P.bridge, 31]] as const) geo.ok!(at(p, m));
+    expect(s.status.trip).toMatchObject({ kind: 'bridge', at: T0 + 30 * 60_000 });
+    s.pause();
+    expect(s.status.trip).toBeNull();
   });
   it('a new anonymous ID wipes the crossings but keeps the count', async () => {
     browser();

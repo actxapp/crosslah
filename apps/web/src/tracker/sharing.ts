@@ -1,20 +1,23 @@
 // Browser glue: watchPosition (foreground only, after opt-in) -> Geofence -> VisitQueue -> Supabase RPC.
 // the geofence (and turf.js under it) is loaded only when sharing starts, so people who never share don't download it
 import type { Direction, GeoZone, Geofence, ZoneEvent } from './geofence';
-import type { Trip, TripTracker } from './trip';
+import type { LiveTrip, Trip, TripTracker } from './trip';
 import type { Side } from '../lib/side';
 import type { ZoneProps } from '../lib/types';
 import { VisitQueue, peekAnon, rpcSender } from './visits';
 import { withTimeout } from '../lib/once';
 
 export type ShareState = 'off' | 'verifying' | 'on' | 'paused' | 'denied' | 'unsupported' | 'error';
-export interface ShareStatus { state: ShareState; zone: string | null; pending: number }
+/** trip: the crossing under way (where the phone last saw you), for the strip on the board */
+export interface ShareStatus { state: ShareState; zone: string | null; pending: number; trip: LiveTrip | null }
 
 const SUPA_URL = import.meta.env.VITE_SUPABASE_URL as string;
 const SUPA_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
 const TURNSTILE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string) || '1x00000000000000000000AA';
 const SKEY = 'bp.session.v1';
-const TRIPS_KEY = 'bp.trips.v1'; // trip.ts TRIPS_KEY; written out here so this file doesn't load trip.ts up front
+const TRIPS_KEY = 'bp.trips.v1';
+const GOOD_M = 75; // geofence.ts MAX_ACCURACY_M: fixes rougher than this say nothing about where you are
+const NEAR_ARR_M = 1000; // this close to the arrival checkpoint, you may still be on its approach road or in it // trip.ts TRIPS_KEY; written out here so this file doesn't load trip.ts up front
 
 declare global {
   interface Window { turnstile?: { render: (el: HTMLElement, o: Record<string, unknown>) => string; remove: (id: string) => void } }
@@ -75,6 +78,7 @@ export class Sharing {
   private trips: TripTracker | null = null;
   private tripLib: typeof import('./trip') | null = null;
   private sideOf: typeof import('../lib/side').sideOf | null = null;
+  private nearAny: typeof import('../lib/side').nearAny | null = null;
   private props = new Map<string, ZoneProps>();
   /** a finished crossing, with how many this phone has shared */
   onTrip: (t: Trip, count: number) => void = () => {};
@@ -89,7 +93,7 @@ export class Sharing {
   private timer: ReturnType<typeof setInterval> | null = null;
   private wanted = false;
   private token: string | null = null;
-  status: ShareStatus = { state: 'off', zone: null, pending: 0 };
+  status: ShareStatus = { state: 'off', zone: null, pending: 0, trip: null };
   onChange: (s: ShareStatus) => void = () => {};
   /** the first location fix after start(): the phone has really let us share */
   onGranted: () => void = () => {};
@@ -109,7 +113,15 @@ export class Sharing {
   }
   setZones(z: GeoZone[]) { this.zones = z; this.geo?.setZones(z); }
   setProps(m: Map<string, ZoneProps>) { this.props = m; this.trips?.setZones(m); }
-  setDirection(d: Direction) { this.dir = d; this.geo?.setDirection(d); this.trips?.setDirection(d); this.queue.abandon(); }
+  setDirection(d: Direction) { this.dir = d; this.geo?.setDirection(d); this.trips?.setDirection(d); this.queue.abandon(); if (this.trips) this.emit({}); }
+  /** within reach of an arrival checkpoint this way */
+  private nearArrival(lat: number, lng: number) {
+    const pts: [number, number][] = [];
+    for (const p of this.props.values()) {
+      if (p.kind === 'ciq_arrival' && (p.dir === 'both' || p.dir === this.dir) && Number.isFinite(p.lat) && Number.isFinite(p.lng)) pts.push([p.lat, p.lng]);
+    }
+    return !!this.nearAny?.(lat, lng, pts, NEAR_ARR_M);
+  }
   /** a crossing is under way (ends one that is already over first) */
   get tripOpen() { this.tickTrip(Date.now()); return this.trips?.open ?? false; }
   private keep(t: Trip | null, now: number) {
@@ -127,11 +139,12 @@ export class Sharing {
   private async loadGeo() {
     if (this.geo) return true;
     try {
-      const [{ Geofence }, lib, { sideOf }] = await Promise.all([import('./geofence'), import('./trip'), import('../lib/side')]);
+      const [{ Geofence }, lib, { sideOf, nearAny }] = await Promise.all([import('./geofence'), import('./trip'), import('../lib/side')]);
       this.geo ??= new Geofence(this.zones, this.dir);
       this.tripLib = lib;
       this.trips ??= new lib.TripTracker(this.props, this.dir);
       this.sideOf = sideOf;
+      this.nearAny = nearAny;
       return true;
     } catch {
       return false; // offline or a new deploy replaced the file: report an error, the user can try again
@@ -204,6 +217,7 @@ export class Sharing {
     if (this.watchId !== null || !geo) return;
     geo.resume(Date.now());
     this.tickTrip(Date.now()); // back after a while: a crossing may have ended meanwhile
+    this.emit({});
     this.watchId = navigator.geolocation.watchPosition(
       (pos) => {
         if (!this.fixed) { this.fixed = true; this.onGranted(); }
@@ -215,12 +229,13 @@ export class Sharing {
         this.track(evs, ts, now);
         const side = this.sideOf?.(lat, lng, accuracy) ?? null;
         // outside every area on the far side: a crossing under way is over, or was missed (phone locked through it)
-        if (!geo.current && this.trips) this.keep(this.trips.onSide(side, now), now);
+        // only good fixes, and not one that may already be in an area the geofence has yet to confirm
+        if (!geo.current && this.trips && accuracy <= GOOD_M && !geo.pending) this.keep(this.trips.onSide(side, now, this.nearArrival(lat, lng)), now);
         this.onSide(side, geo.current !== null, this.trips?.open ?? false);
         this.emit({});
       },
       (err) => {
-        if (err.code === err.PERMISSION_DENIED) { this.wanted = false; this.unwatch(); this.emit({ state: 'denied' }); }
+        if (err.code === err.PERMISSION_DENIED) { this.wanted = false; this.unwatch(); this.trips?.drop(); this.emit({ state: 'denied' }); }
       },
       { enableHighAccuracy: true, maximumAge: 10_000, timeout: 60_000 },
     );
@@ -247,7 +262,7 @@ export class Sharing {
     } else if (this.wanted) this.watch();
   };
   private emit(p: Partial<ShareStatus>) {
-    this.status = { ...this.status, ...p, zone: p.zone !== undefined ? p.zone : this.geo?.current ?? null, pending: this.queue.pending };
+    this.status = { ...this.status, ...p, zone: p.zone !== undefined ? p.zone : this.geo?.current ?? null, pending: this.queue.pending, trip: this.trips?.live ?? null };
     this.onChange(this.status);
   }
 }

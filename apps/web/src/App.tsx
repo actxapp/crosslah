@@ -68,7 +68,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const other: Direction = direction === 'sg_to_jb' ? 'jb_to_sg' : 'sg_to_jb';
-  const [share, setShare] = useState<ShareStatus>({ state: 'off', zone: null, pending: 0 });
+  const [share, setShare] = useState<ShareStatus>({ state: 'off', zone: null, pending: 0, trip: null });
   // First-visit prompt: shown until answered; after "Not now" it may ask again after a week.
   const [consentOpen, setConsentOpen] = useState(
     () => !lsGet('bp.consent', false) && Date.now() - lsGet<number>('bp.askedAt', 0) > 7 * DAY_MS,
@@ -211,7 +211,7 @@ export default function App() {
   else if (hash === '#/feedback') view = <Suspense fallback={<div className="view" />}><Feedback from={fromScreen.current ?? 'settings'} /></Suspense>;
   else if (hash === '#/check') view = <Suspense fallback={<div className="view" />}><Check /></Suspense>;
   else if (hash === '#/settings') view = <Suspense fallback={<div className="view" />}><Settings share={share} onShare={askShare} onPause={pause} onRenewId={renewId} onInstall={way === 'installed' ? null : () => setInstall('settings')} /></Suspense>;
-  else view = <Home sharing={share.state === 'on' || share.state === 'verifying'} onShare={askShare} askWay={!dirKnown && autoDone} tripsVersion={tripsVersion} />;
+  else view = <Home sharing={share.state === 'on' || share.state === 'verifying'} onShare={askShare} askWay={!dirKnown && autoDone} tripsVersion={tripsVersion} live={share.trip} />;
 
   return (
     <div className="app">

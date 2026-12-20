@@ -11,13 +11,14 @@ const TripShare = lazy((): Promise<{ default: (p: { trip: Trip }) => ReactElemen
 
 function Stages({ trip }: { trip: Trip }) {
   const { t, lang } = useApp();
-  const rows = crossingRows(trip, t, CROSSING_WORDS[lang]);
+  const cw = CROSSING_WORDS[lang];
+  const rows = crossingRows(trip, t, cw);
   return (
     <ol className="xing-stages">
       {rows.map((r) => (
-        <li key={r.kind} className={`xing-${r.kind}`}>
+        <li key={r.kind} className={`xing-${r.kind}${r.est ? ' xing-est' : ''}`}>
           <span className="xing-label">{r.label}</span>
-          <b>{r.min} {t.min}</b>
+          <b>{r.est ? cw.about(r.min, t.min) : `${r.min} ${t.min}`}</b>
           <i aria-hidden="true" style={{ width: `${Math.max(4, Math.round((100 * r.min) / Math.max(1, trip.total)))}%` }} />
         </li>
       ))}
@@ -47,8 +48,9 @@ export function CrossingCard({ version }: { version: number }) {
         </button>
       </div>
       <p className="xing-sub">{t[trip.dir]} · {t[trip.crossing]} · {w.day}, {w.from}–{w.to}</p>
-      <p className="xing-total"><strong>{trip.total}</strong> {t.min}</p>
+      <p className="xing-total">{trip.estimated ? <span className="xing-about">{cw.aboutWord} </span> : null}<strong>{trip.total}</strong> {t.min}</p>
       <Stages trip={trip} />
+      {trip.estimated ? <p className="muted small">{cw.estNote(crossingRows(trip, t, cw).at(-1)!.label)}</p> : null}
       {ms ? <p className="xing-ms">{ms === 1 ? cw.ms1 : cw.msN(ms)}</p> : null}
       <p className="muted small">{trip.counted ? cw.countedYes : cw.countedNo}</p>
       <Suspense fallback={null}><TripShare trip={trip} /></Suspense>
@@ -73,7 +75,7 @@ export function CrossingList({ version }: { version: number }) {
             return (
               <li key={tr.id}>
                 <details>
-                  <summary><span>{t[tr.dir]} · {t[tr.crossing]}<small>{w.day}, {w.from}</small></span><b>{tr.total} {t.min}</b></summary>
+                  <summary><span>{t[tr.dir]} · {t[tr.crossing]}<small>{w.day}, {w.from}</small></span><b>{tr.estimated ? cw.about(tr.total, t.min) : `${tr.total} ${t.min}`}</b></summary>
                   <Stages trip={tr} />
                 </details>
               </li>

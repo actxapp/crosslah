@@ -51,6 +51,8 @@ export class Geofence {
   get current() { return this.cur?.z.id ?? null; }
   /** the last time an accepted fix was inside the current area (rough or outside fixes don't move it) */
   get lastIn() { return this.cur?.lastIn ?? null; }
+  /** a fix in an area that is not confirmed yet: maybe already in it */
+  get pending() { return this.cand !== null; }
 
   setDirection(d: Direction) {
     if (d !== this.direction) {

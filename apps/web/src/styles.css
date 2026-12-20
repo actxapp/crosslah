@@ -1062,6 +1062,34 @@ html.settled .strip, html.settled .dbar i, html.settled .comm-stats strong { ani
 .xing-list details .xing-stages { padding: 10px 10px 4px; }
 .xing-count { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .way-ask, .xing { animation: none; } }
+/* v1.3.1: estimated crossings and the "Timing your crossing" strip */
+.xing-about { font-size: 1.1rem; font-weight: 700; color: var(--ink-2); }
+.xing-stages .xing-est i { background: none; border: 2px dashed var(--accent); height: 4px; opacity: 0.9; }
+.xing-stages .xing-est b { color: var(--ink-2); }
+.trip-live { margin: 12px 0; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; animation: chip-in 0.24s var(--ease) both; }
+.trip-live h2 { margin: 0; font-size: 0.95rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.trip-live p { margin: 0; line-height: 1.35; }
+.trip-seen { font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.trip-hint { font-size: 0.82rem; color: var(--ink-2); }
+.trip-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 50%, transparent); animation: trip-pulse 2s ease-out infinite; flex: none; }
+@keyframes trip-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+.trip-stops { list-style: none; margin: 2px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); font-size: 0.75rem; color: var(--ink-2); }
+.trip-stops li { position: relative; padding-top: 16px; text-align: center; }
+.trip-stops li:first-child { text-align: left; }
+.trip-stops li:last-child { text-align: right; }
+.trip-stops li::before { content: ''; position: absolute; top: 5px; left: 0; right: 0; height: 2px; background: var(--line); }
+.trip-stops li:first-child::before { left: 5px; }
+.trip-stops li:last-child::before { right: 5px; }
+.trip-stops li::after { content: ''; position: absolute; top: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line); box-sizing: border-box; left: calc(50% - 5px); }
+.trip-stops li:first-child::after { left: 0; }
+.trip-stops li:last-child::after { left: auto; right: 0; }
+.trip-stops li.done::before, .trip-stops li.here::before { background: var(--accent); }
+.trip-stops li.here:not(:first-child)::before { background: linear-gradient(90deg, var(--accent) 50%, var(--line) 50%); }
+.trip-stops li:first-child.here::before { background: var(--line); }
+.trip-stops li.done::after { background: var(--accent); border-color: var(--accent); }
+.trip-stops li.here::after { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
+.trip-stops li.here span { color: var(--ink); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .trip-live, .trip-dot { animation: none; } }
 .xing-share { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; font-weight: 600; }
 /* v1.3.0: the notice the Privacy Notice promises before a change to location sharing */
 .share-new { margin: 6px 0 0; color: var(--ink-2); }

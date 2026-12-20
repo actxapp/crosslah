@@ -13,6 +13,9 @@ const en = {
   ms1: 'Your first shared crossing. Thank you!', msN: (n: number) => `${n} crossings shared.`,
   sharedCount: (n: number) => `You've shared ${n} crossing${n === 1 ? '' : 's'}`,
   tripTitle: (d: string, m: number) => `I crossed ${d} in ${m} min`,
+  tripTitleAbout: (d: string, m: number) => `I crossed ${d} in about ${m} min`,
+  about: (n: number, min: string) => `about ${n} ${min}`, aboutWord: 'about',
+  estNote: (place: string) => `${place} is estimated: your phone was locked there. Open crosslah there next time for the exact time.`,
 };
 export type CrossingWords = typeof en;
 const ms: CrossingWords = {
@@ -26,6 +29,9 @@ const ms: CrossingWords = {
   ms1: 'Lintasan pertama yang anda kongsi. Terima kasih!', msN: (n: number) => `${n} lintasan dikongsi.`,
   sharedCount: (n: number) => `Anda telah berkongsi ${n} lintasan`,
   tripTitle: (d: string, m: number) => `Saya melintas ${d} dalam ${m} min`,
+  tripTitleAbout: (d: string, m: number) => `Saya melintas ${d} dalam kira-kira ${m} min`,
+  about: (n: number, min: string) => `kira-kira ${n} ${min}`, aboutWord: 'kira-kira',
+  estNote: (place: string) => `${place} dianggarkan: telefon anda dikunci di sana. Buka crosslah di sana lain kali untuk masa yang tepat.`,
 };
 const zh: CrossingWords = {
   shareNew: '新功能：分享时，你的手机也会保存你自己的过关记录 48 小时，方便你查看。不会发送任何新数据。',
@@ -38,6 +44,9 @@ const zh: CrossingWords = {
   ms1: '你第一次分享过关。谢谢！', msN: (n: number) => `已分享 ${n} 次过关。`,
   sharedCount: (n: number) => `你已分享 ${n} 次过关`,
   tripTitle: (d: string, m: number) => `我 ${m} 分钟过关（${d}）`,
+  tripTitleAbout: (d: string, m: number) => `我约 ${m} 分钟过关（${d}）`,
+  about: (n: number, min: string) => `约 ${n} ${min}`, aboutWord: '约',
+  estNote: (place: string) => `${place}为估算：当时手机已锁屏。下次在那里打开 crosslah，就能得到准确时间。`,
 };
 const ta: CrossingWords = {
   shareNew: 'புதியது: நீங்கள் பகிரும்போது, உங்கள் சொந்தக் கடப்புகளை உங்களுக்குக் காட்ட உங்கள் தொலைபேசி 48 மணி நேரம் வைத்திருக்கும். புதிதாக எதுவும் அனுப்பப்படாது.',
@@ -50,5 +59,8 @@ const ta: CrossingWords = {
   ms1: 'நீங்கள் பகிர்ந்த முதல் கடப்பு. நன்றி!', msN: (n: number) => `${n} கடப்புகள் பகிரப்பட்டன.`,
   sharedCount: (n: number) => `நீங்கள் ${n} கடப்புகளைப் பகிர்ந்துள்ளீர்கள்`,
   tripTitle: (d: string, m: number) => `${d}: ${m} நிமிடத்தில் கடந்தேன்`,
+  tripTitleAbout: (d: string, m: number) => `${d}: சுமார் ${m} நிமிடத்தில் கடந்தேன்`,
+  about: (n: number, min: string) => `சுமார் ${n} ${min}`, aboutWord: 'சுமார்',
+  estNote: (place: string) => `${place} மதிப்பீடு: அங்கே உங்கள் தொலைபேசி பூட்டப்பட்டிருந்தது. அடுத்த முறை அங்கே crosslah-ஐத் திறந்தால் சரியான நேரம் கிடைக்கும்.`,
 };
 export const CROSSING_WORDS: Record<Lang, CrossingWords> = { en, ms, zh, ta };

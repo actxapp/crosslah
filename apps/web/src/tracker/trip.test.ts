@@ -28,10 +28,17 @@ const DEC20: ZoneEvent[] = [
 ];
 const no = () => false;
 
-function run(evs: ZoneEvent[], pub: (z: string) => boolean = no) {
+// `outside`: the app stayed open, so there were fixes outside every area between sightings (half a minute after
+// each exit); without it the phone was locked between areas
+function run(evs: ZoneEvent[], pub: (z: string) => boolean = no, outside = true) {
   const tr = new TripTracker(ZONES, 'jb_to_sg');
   const out: Trip[] = [];
-  for (const e of evs) { const t = tr.onEvents([e], e.ts, pub); if (t) out.push(t); }
+  evs.forEach((e, i) => {
+    const t = tr.onEvents([e], e.ts, pub);
+    if (t) out.push(t);
+    const next = evs[i + 1]?.ts ?? Infinity;
+    if (outside && e.op === 'exit' && next > e.ts + 30_000) tr.onSide(null, e.ts + 30_000);
+  });
   return { tr, out };
 }
 
@@ -84,6 +91,60 @@ describe('TripTracker', () => {
     const { out } = run(DEC20, (id) => id === 'my_bsi_dep');
     expect(out[0]?.counted).toBe(true);
   });
+  it('phone locked between areas: the unknown gap is split halfway, not counted as "in between"', () => {
+    const { out } = run(DEC20, no, false);
+    expect(out[0]).toMatchObject({ total: 57 });
+    expect(out[0]!.stages.map((s) => [s.kind, s.min])).toEqual([['dep', 30], ['bridge', 13], ['arr', 14]]);
+    expect(out[0]!.estimated).toBeUndefined();
+  });
+  it('arrival hall missed: an estimated crossing, ending halfway to the first fix in Singapore', () => {
+    const { tr } = run(DEC20.slice(0, 10)); // bridge last seen 07:24:20, then locked
+    const t = tr.onSide('sg', T('07:47:00')); // opened again in Singapore, 22 min later
+    expect(t).toMatchObject({ estimated: true, end: T('07:35:40'), total: 55 });
+    expect(t!.stages.map((s) => [s.kind, s.min, !!s.est])).toEqual([['dep', 24, false], ['between', 13, false], ['bridge', 7, false], ['arr', 11, true]]);
+    expect(t!.stages.at(-1)!.zone).toBeNull();
+    expect(tr.open).toBe(false);
+  });
+  it('first seen in Singapore and then locked: the clock alone waits an hour (a fix could still show the arrival)', () => {
+    const { tr } = run(DEC20.slice(0, 10));
+    expect(tr.onSide('sg', T('07:30:00'))).toBeNull(); // only 6 min after the bridge
+    expect(tr.tick(T('07:44:30'))).toBeNull();
+    expect(tr.tick(T('08:24:00'))).toBeNull();
+    expect(tr.tick(T('08:24:30'))).toMatchObject({ estimated: true, end: T('07:27:10') });
+  });
+  it('a far fix too soon after the bridge to have passed the arrival hall: no guess', () => {
+    const { tr } = run(DEC20.slice(0, 10));
+    tr.onSide('sg', T('07:25:00')); // 40 s after the bridge, yet well away from the checkpoint: a GPS jump
+    expect(tr.tick(T('08:30:00'))).toBeNull();
+  });
+  it('fixes near the arrival hall (its approach road, or inside before it is confirmed) are not "arrived"', () => {
+    const { tr } = run(DEC20.slice(0, 10));
+    expect(tr.onSide('sg', T('07:47:00'), true)).toBeNull(); // stuck in the jam outside Woodlands, 22 min on
+    expect(tr.open).toBe(true);
+    let t: Trip | null = null;
+    for (const e of [ev('enter', 'sg_woodlands_arr', '07:55:00'), ev('exit', 'sg_woodlands_arr', '08:05:00'), ev('enter', 'sg_kranji_mrt', '08:15:00')]) t ??= tr.onEvents([e], e.ts, no);
+    expect(t).toMatchObject({ end: T('08:05:00') });
+    expect(t!.estimated).toBeUndefined();
+  });
+  it('the arrival hall seen at last wins over a guess that was due', () => {
+    const { tr } = run(DEC20.slice(0, 10));
+    tr.onSide('sg', T('07:30:00'));
+    expect(tr.onEvents([ev('enter', 'sg_woodlands_arr', '08:30:00')], T('08:30:00'), no)).toBeNull();
+    expect(tr.open).toBe(true);
+  });
+  it('back at the departure checkpoint after a fix on the far side: not a crossing yet', () => {
+    const { tr } = run(DEC20.slice(0, 8)); // BSI until 07:05:03
+    tr.onSide('sg', T('07:06:00')); // GPS jumped over the water
+    tr.onEvents([ev('enter', 'my_bsi_dep', '07:10:00')], T('07:10:00'), no);
+    expect(tr.tick(T('07:40:00'))).toBeNull();
+    expect(tr.open).toBe(true);
+  });
+  it('live: the area last seen and when, gone once finished', () => {
+    const { tr } = run(DEC20.slice(0, 9));
+    expect(tr.live).toEqual({ dir: 'jb_to_sg', crossing: 'causeway', start: T('06:41:02'), kind: 'bridge', zone: 'causeway_jb_sg', at: T('07:17:24') });
+    tr.onEvents(DEC20.slice(9), T('07:47:28'), no);
+    expect(tr.live).toBeNull();
+  });
   it('reaching the other side outside any area with no arrival seen: dropped, the pill is free again', () => {
     const { tr } = run(DEC20.slice(0, 8)); // BSI only, then the phone was locked
     expect(tr.onSide('my', T('07:20:00'))).toBeNull();
@@ -91,10 +152,19 @@ describe('TripTracker', () => {
     expect(tr.onSide('sg', T('08:30:00'))).toBeNull();
     expect(tr.open).toBe(false);
   });
-  it('just off the bridge, on the way into the arrival hall: still crossing', () => {
+  it('just off the bridge, on the way into the arrival hall: still crossing, and the arrival still counts', () => {
     const { tr } = run(DEC20.slice(0, 10)); // bridge left at 07:24:20
     expect(tr.onSide('sg', T('07:24:30'))).toBeNull();
     expect(tr.open).toBe(true);
+    let t: Trip | null = null;
+    for (const e of DEC20.slice(10)) t ??= tr.onEvents([e], e.ts, no);
+    expect(t).toMatchObject({ total: 57 });
+    expect(t!.estimated).toBeUndefined();
+  });
+  it('seen in Singapore an hour or more after the last checkpoint: we cannot tell, no card', () => {
+    const { tr } = run(DEC20.slice(0, 10));
+    expect(tr.onSide('sg', T('08:25:00'))).toBeNull();
+    expect(tr.open).toBe(false);
   });
   it('arrival seen, then a fix on the other side outside any area: finished now', () => {
     const { tr } = run(DEC20.slice(0, 12)); // left Woodlands at 07:30, bounce window still open
@@ -123,6 +193,16 @@ describe('trip storage', () => {
     expect(saveTrip(s, trip(NOW - 49 * 3600_000), NOW)).toBe(1);
     expect(saveTrip(s, trip(NOW - 1000), NOW)).toBe(2);
     expect(loadTrips(s, NOW).map((t) => t.end)).toEqual([NOW - 1000]);
+  });
+  it('an estimated crossing is kept as estimated; older ones stay exact', () => {
+    const store = kv();
+    const est: Trip = { ...trip(NOW - 60_000), id: 'e', estimated: true, stages: [{ kind: 'dep', zone: null, min: 24 }, { kind: 'arr', zone: null, min: 11, est: true }] };
+    saveTrip(store, trip(NOW - 120_000), NOW);
+    saveTrip(store, est, NOW);
+    const [old, got] = loadTrips(store, NOW);
+    expect(old!.estimated).toBeUndefined();
+    expect(got).toMatchObject({ estimated: true });
+    expect(got!.stages[1]).toMatchObject({ est: true });
   });
   it('bad or odd saved data is ignored', () => {
     const s = kv();

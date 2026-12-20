@@ -9,16 +9,17 @@ import {
 } from './storycard';
 import type { Trip } from '../tracker/trip';
 
-export interface TripCardModel { title: string; when: string; crossing: string; rows: CrossingRow[]; minWord: string; ask: string; file: string }
+export interface TripCardModel { title: string; when: string; crossing: string; rows: CrossingRow[]; minWord: string; about: (n: number, min: string) => string; ask: string; file: string }
 
 export function tripModel(trip: Trip, lang: Lang, t: Dict): TripCardModel {
   const w = tripWhen(trip, lang), cw = CROSSING_WORDS[lang];
   return {
-    title: cw.tripTitle(t[trip.dir], trip.total),
+    title: (trip.estimated ? cw.tripTitleAbout : cw.tripTitle)(t[trip.dir], trip.total),
     when: `${w.day}, ${w.from}`,
     crossing: t[trip.crossing],
     rows: crossingRows(trip, t, cw),
     minWord: t.min,
+    about: cw.about,
     ask: STORY_WORDS[lang].storyAsk,
     file: storyFileName(trip.end),
   };
@@ -47,15 +48,19 @@ export function drawTrip(ctx: CanvasRenderingContext2D, m: TripCardModel, theme:
   ctx.beginPath(); ctx.roundRect(PAD, top, W - 2 * PAD, 40 + m.rows.length * rowH, 40); ctx.fill();
   let ty = top + 32;
   for (const r of m.rows) {
-    const mins = `${r.min} ${m.minWord}`;
+    const mins = r.est ? m.about(r.min, m.minWord) : `${r.min} ${m.minWord}`, cap = r.est ? 400 : 260;
     ctx.font = storyFont(800, 48);
-    const mw = Math.min(260, ctx.measureText(mins).width);
+    const mw = Math.min(cap, ctx.measureText(mins).width);
     ctx.textAlign = 'left'; ctx.fillStyle = p.ink; storyFit(ctx, r.label, inX, ty + 56, inW - mw - 24, 700, 36);
-    ctx.textAlign = 'right'; storyFit(ctx, mins, inX + inW, ty + 58, 260, 800, 48);
+    ctx.textAlign = 'right'; storyFit(ctx, mins, inX + inW, ty + 58, cap, 800, 48);
     ctx.textAlign = 'left';
     ctx.fillStyle = p.line; ctx.beginPath(); ctx.roundRect(inX, ty + 84, inW, 20, 10); ctx.fill();
     ctx.fillStyle = r.kind === 'between' ? p.off : r.kind === 'bridge' ? p.ink2 : BAR[theme];
-    ctx.beginPath(); ctx.roundRect(inX, ty + 84, Math.max(20, (inW * r.min) / total), 20, 10); ctx.fill();
+    const bw = Math.max(20, (inW * r.min) / total);
+    if (r.est) { // worked out, not seen: an outline, not a solid bar
+      ctx.strokeStyle = BAR[theme]; ctx.lineWidth = 4; ctx.setLineDash([14, 10]);
+      ctx.beginPath(); ctx.roundRect(inX + 2, ty + 86, bw - 4, 16, 8); ctx.stroke(); ctx.setLineDash([]);
+    } else { ctx.beginPath(); ctx.roundRect(inX, ty + 84, bw, 20, 10); ctx.fill(); }
     ty += rowH;
   }
 
