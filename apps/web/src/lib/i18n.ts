@@ -8,6 +8,9 @@ const en = {
   sg_to_jb: 'Singapore → JB', jb_to_sg: 'JB → Singapore',
   causeway: 'Causeway', second_link: 'Second Link', rts: 'RTS Link',
   min: 'min', minShort: 'm', now: 'now',
+  // v1.3.0: the direction follows your side of the border (the crossing words are in i18n-crossing.ts)
+  autoDirNote: (d: string, where: string) => `Showing ${d} because you're in ${where}`, inJohor: 'Johor', inSingapore: 'Singapore',
+  whichWay: 'Which way are you going?',
   updated: 'Updated', ago: 'ago', stale: 'Data is more than 3 minutes old. Showing the last values we have.',
   offline: 'Offline. Showing the last values we have.',
   noData: 'No recent data', typically: 'Usually', lowData: 'Not enough reports yet',
@@ -208,6 +211,8 @@ export type Dict = typeof en;
 
 const ms: Dict = {
   ...en,
+  autoDirNote: (d: string, where: string) => `Memaparkan ${d} kerana anda berada di ${where}`, inJohor: 'Johor', inSingapore: 'Singapura',
+  whichWay: 'Anda pergi ke arah mana?',
   tagline: 'Barisan bas di Tambak dan Laluan Kedua, daripada orang yang beratur.',
   home: 'Utama', plan: 'Rancang', planTrip: 'Perjalanan', navTo: 'Arah ke pusat pemeriksaan:', usuallyWorst: (d, h) => `Biasanya paling sesak: ${d} ${h}`, nextLong: (r) => `Cuti panjang seterusnya: ${r}`, fuelH: (d) => `Harga pam mulai ${d}, seliter`, fuelCardH: 'Minyak di Malaysia', ron95Short: 'Bukan untuk kereta berdaftar asing', diesel: 'Diesel', ron95Note: '(RON95 bukan untuk kereta berdaftar asing)', planCross: 'Sebelum menyeberang', crossLink: 'Apa perlu dibawa dan peraturan setiap hala', routes: 'Laluan', map: 'Peta', trends: 'Trend', cameras: 'Kamera', settings: 'Tetapan',
   sg_to_jb: 'Singapura → JB', jb_to_sg: 'JB → Singapura', causeway: 'Tambak', second_link: 'Laluan Kedua',
@@ -404,6 +409,8 @@ const ms: Dict = {
 
 const zh: Dict = {
   ...en,
+  autoDirNote: (d: string, where: string) => `显示${d}，因为你在${where}`, inJohor: '柔佛', inSingapore: '新加坡',
+  whichWay: '你要往哪个方向？',
   tagline: '长堤与第二通道巴士排队情况，来自正在排队的人。',
   home: '首页', plan: '规划', planTrip: '行程', navTo: '导航到关卡：', usuallyWorst: (d, h) => `通常最堵：${d} ${h}`, nextLong: (r) => `下一个长周末：${r}`, fuelH: (d) => `${d} 起的油价，每公升`, fuelCardH: '马来西亚油价', ron95Short: '外国注册车辆不能购买', diesel: '柴油', ron95Note: '（外国注册车辆不能购买 RON95）', planCross: '过关须知', crossLink: '要带什么，以及两个方向的规定', routes: '路线', map: '地图', trends: '趋势', cameras: '摄像头', settings: '设置',
   sg_to_jb: '新加坡 → 新山', jb_to_sg: '新山 → 新加坡', causeway: '长堤', second_link: '第二通道', rts: 'RTS 捷运',
@@ -602,6 +609,8 @@ const zh: Dict = {
 // Tamil: machine-assisted draft, to be checked by a native speaker before launch. Missing keys fall back to English.
 const ta: Dict = {
   ...en,
+  autoDirNote: (d: string, where: string) => `நீங்கள் ${where}-இல் இருப்பதால் ${d} காட்டப்படுகிறது`, inJohor: 'ஜொகூர்', inSingapore: 'சிங்கப்பூர்',
+  whichWay: 'நீங்கள் எந்தப் பக்கம் போகிறீர்கள்?',
   tagline: 'காஸ்வே மற்றும் இரண்டாவது இணைப்பில் பேருந்து வரிசைகள், வரிசையில் நிற்பவர்களிடமிருந்து.',
   home: 'முகப்பு', plan: 'திட்டம்', planTrip: 'பயணம்', navTo: 'சாவடிக்கு வழி:', usuallyWorst: (d: string, h: string) => `பொதுவாக அதிக நெரிசல்: ${d} ${h}`, nextLong: (r: string) => `அடுத்த நீண்ட வார இறுதி: ${r}`, fuelH: (d: string) => `${d} முதல் விலை, லிட்டருக்கு`, fuelCardH: 'மலேசியாவில் எரிபொருள்', ron95Short: 'வெளிநாட்டுப் பதிவு கார்களுக்கு இல்லை', diesel: 'டீசல்', ron95Note: '(வெளிநாட்டுப் பதிவு கார்களுக்கு RON95 இல்லை)', planCross: 'கடப்பதற்கு முன்', crossLink: 'என்ன கொண்டுவர வேண்டும், இரு திசை விதிகள்', routes: 'வழிகள்', map: 'வரைபடம்', trends: 'போக்குகள்', cameras: 'கேமராக்கள்', settings: 'அமைப்புகள்',
   sg_to_jb: 'சிங்கப்பூர் → JB', jb_to_sg: 'JB → சிங்கப்பூர்',

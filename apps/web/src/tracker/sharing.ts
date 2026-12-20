@@ -1,6 +1,9 @@
 // Browser glue: watchPosition (foreground only, after opt-in) -> Geofence -> VisitQueue -> Supabase RPC.
 // the geofence (and turf.js under it) is loaded only when sharing starts, so people who never share don't download it
-import type { Direction, GeoZone, Geofence } from './geofence';
+import type { Direction, GeoZone, Geofence, ZoneEvent } from './geofence';
+import type { Trip, TripTracker } from './trip';
+import type { Side } from '../lib/side';
+import type { ZoneProps } from '../lib/types';
 import { VisitQueue, peekAnon, rpcSender } from './visits';
 import { withTimeout } from '../lib/once';
 
@@ -11,6 +14,7 @@ const SUPA_URL = import.meta.env.VITE_SUPABASE_URL as string;
 const SUPA_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
 const TURNSTILE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string) || '1x00000000000000000000AA';
 const SKEY = 'bp.session.v1';
+const TRIPS_KEY = 'bp.trips.v1'; // trip.ts TRIPS_KEY; written out here so this file doesn't load trip.ts up front
 
 declare global {
   interface Window { turnstile?: { render: (el: HTMLElement, o: Record<string, unknown>) => string; remove: (id: string) => void } }
@@ -67,6 +71,17 @@ async function getSession(force = false): Promise<string | null> {
 
 export class Sharing {
   private geo: Geofence | null = null;
+  // your own crossing and the side of the border: loaded with the geofence, worked out on the phone only
+  private trips: TripTracker | null = null;
+  private tripLib: typeof import('./trip') | null = null;
+  private sideOf: typeof import('../lib/side').sideOf | null = null;
+  private props = new Map<string, ZoneProps>();
+  /** a finished crossing, with how many this phone has shared */
+  onTrip: (t: Trip, count: number) => void = () => {};
+  /** each fix: the side of the border, whether the phone is in an area, whether a crossing is under way */
+  onSide: (s: Side | null, inZone: boolean, tripOpen: boolean) => void = () => {};
+  /** is this area on the live board right now (5 or more sharing) */
+  published: (zone: string) => boolean = () => false;
   private zones: GeoZone[];
   private dir: Direction;
   private queue: VisitQueue;
@@ -93,12 +108,30 @@ export class Sharing {
     document.addEventListener('visibilitychange', this.onVis);
   }
   setZones(z: GeoZone[]) { this.zones = z; this.geo?.setZones(z); }
-  setDirection(d: Direction) { this.dir = d; this.geo?.setDirection(d); this.queue.abandon(); }
+  setProps(m: Map<string, ZoneProps>) { this.props = m; this.trips?.setZones(m); }
+  setDirection(d: Direction) { this.dir = d; this.geo?.setDirection(d); this.trips?.setDirection(d); this.queue.abandon(); }
+  /** a crossing is under way (ends one that is already over first) */
+  get tripOpen() { this.tickTrip(Date.now()); return this.trips?.open ?? false; }
+  private keep(t: Trip | null, now: number) {
+    if (!t || !this.tripLib) return;
+    this.onTrip(t, this.tripLib.saveTrip(localStorage, t, now));
+  }
+  private tickTrip(now: number) { this.keep(this.trips?.tick(now) ?? null, now); }
+  private track(evs: ZoneEvent[], ts: number, now: number) {
+    if (!this.trips) return;
+    const here = this.geo?.current, lastIn = this.geo?.lastIn;
+    // the last time a good fix was really inside, not this fix's time (it may be rough, or already outside)
+    const seen: ZoneEvent[] = here && lastIn != null ? [{ op: 'seen', zone: here, ts: Math.min(ts, lastIn), acc: 0 }] : [];
+    this.keep(this.trips.onEvents([...evs, ...seen], now, this.published), now);
+  }
   private async loadGeo() {
     if (this.geo) return true;
     try {
-      const { Geofence } = await import('./geofence');
+      const [{ Geofence }, lib, { sideOf }] = await Promise.all([import('./geofence'), import('./trip'), import('../lib/side')]);
       this.geo ??= new Geofence(this.zones, this.dir);
+      this.tripLib = lib;
+      this.trips ??= new lib.TripTracker(this.props, this.dir);
+      this.sideOf = sideOf;
       return true;
     } catch {
       return false; // offline or a new deploy replaced the file: report an error, the user can try again
@@ -131,6 +164,7 @@ export class Sharing {
     this.wanted = false;
     this.unwatch();
     this.geo?.abandon();
+    this.trips?.drop(); // a half-shared crossing is not a crossing
     this.queue.abandon();
     void this.queue.flush(Date.now(), true);
     this.emit({ state: 'paused', zone: null });
@@ -153,6 +187,8 @@ export class Sharing {
       if (!res.ok) return false;
     }
     this.geo?.abandon();
+    this.trips?.drop();
+    try { localStorage.removeItem(TRIPS_KEY); } catch { /* ignore */ } // your crossings go too; the count stays
     this.queue.clear(); // drops queued items under the old ID and the ID itself
     try { localStorage.removeItem(SKEY); } catch { /* ignore */ }
     this.token = null;
@@ -167,12 +203,20 @@ export class Sharing {
     const geo = this.geo;
     if (this.watchId !== null || !geo) return;
     geo.resume(Date.now());
+    this.tickTrip(Date.now()); // back after a while: a crossing may have ended meanwhile
     this.watchId = navigator.geolocation.watchPosition(
       (pos) => {
         if (!this.fixed) { this.fixed = true; this.onGranted(); }
-        const evs = geo.onFix({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy, ts: pos.timestamp || Date.now(), speed: pos.coords.speed });
-        this.queue.add(evs, Date.now());
-        void this.queue.flush(Date.now());
+        const now = Date.now(), ts = pos.timestamp || now;
+        const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        const evs = geo.onFix({ lat, lng, accuracy, ts, speed: pos.coords.speed });
+        this.queue.add(evs, now);
+        void this.queue.flush(now);
+        this.track(evs, ts, now);
+        const side = this.sideOf?.(lat, lng, accuracy) ?? null;
+        // outside every area on the far side: a crossing under way is over, or was missed (phone locked through it)
+        if (!geo.current && this.trips) this.keep(this.trips.onSide(side, now), now);
+        this.onSide(side, geo.current !== null, this.trips?.open ?? false);
         this.emit({});
       },
       (err) => {
@@ -183,6 +227,7 @@ export class Sharing {
     this.timer = setInterval(() => {
       const now = Date.now();
       geo.tick(now);
+      this.tickTrip(now);
       if (!geo.current) this.queue.abandon();
       this.queue.add([], now);
       void this.queue.flush(now);

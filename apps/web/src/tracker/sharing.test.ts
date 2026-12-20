@@ -131,3 +131,88 @@ describe('the geofence file failing to load (offline at the checkpoint)', () => 
     expect(watch).not.toHaveBeenCalled();
   });
 });
+
+describe('direction from your side and your crossing (v1.3.0)', () => {
+  // ~100 m squares around the real places
+  const sq = (lat: number, lng: number) => ({ type: 'Polygon' as const, coordinates: [[[lng - 0.001, lat - 0.001], [lng + 0.001, lat - 0.001], [lng + 0.001, lat + 0.001], [lng - 0.001, lat + 0.001], [lng - 0.001, lat - 0.001]]] });
+  const P = { dep: [1.46466, 103.76617], bridge: [1.4535, 103.7685], arr: [1.44521, 103.76825], kranji: [1.42517, 103.76197], sentral: [1.4614, 103.7615] } as const;
+  const zones = [
+    { id: 'my_bsi_dep', dir: 'jb_to_sg' as const, geom: sq(...P.dep) },
+    { id: 'causeway_jb_sg', dir: 'jb_to_sg' as const, geom: sq(...P.bridge) },
+    { id: 'sg_woodlands_arr', dir: 'jb_to_sg' as const, geom: sq(...P.arr) },
+  ];
+  const props = new Map([
+    ['my_bsi_dep', { id: 'my_bsi_dep', kind: 'ciq_departure', dir: 'jb_to_sg', crossing: 'causeway' }],
+    ['causeway_jb_sg', { id: 'causeway_jb_sg', kind: 'bridge', dir: 'jb_to_sg', crossing: 'causeway' }],
+    ['sg_woodlands_arr', { id: 'sg_woodlands_arr', kind: 'ciq_arrival', dir: 'jb_to_sg', crossing: 'causeway' }],
+  ]) as unknown as Map<string, import('../lib/types').ZoneProps>;
+  const T0 = Date.parse('2026-12-20T06:41:00Z');
+  const at = (p: readonly [number, number], min: number) => {
+    vi.setSystemTime(T0 + min * 60_000);
+    return { coords: { latitude: p[0], longitude: p[1], accuracy: 10, speed: null }, timestamp: T0 + min * 60_000 };
+  };
+
+  it('tells the app which side the phone is on, outside the areas', async () => {
+    vi.useFakeTimers();
+    const geo = browser();
+    const s = new Sharing(zones, 'sg_to_jb');
+    s.setProps(props);
+    const side = vi.fn();
+    s.onSide = side;
+    await s.start();
+    geo.ok!(at(P.sentral, 0));
+    expect(side).toHaveBeenLastCalledWith('my', false, false);
+    s.pause();
+  });
+
+  it('a whole crossing ends in one trip, kept on the phone and counted', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    const geo = browser();
+    const s = new Sharing(zones, 'jb_to_sg');
+    s.setProps(props);
+    const got = vi.fn();
+    s.onTrip = got;
+    await s.start();
+    const path: [readonly [number, number], number][] = [
+      [P.dep, 0], [P.dep, 1], [P.dep, 20], [P.dep, 24], [P.bridge, 36], [P.bridge, 37], [P.bridge, 43],
+      [P.arr, 44], [P.arr, 45], [P.arr, 57], [P.kranji, 58], [P.kranji, 59], [P.kranji, 66],
+    ];
+    for (const [p, m] of path) geo.ok!(at(p, m));
+    expect(got).toHaveBeenCalledTimes(1);
+    const [trip, count] = got.mock.calls[0];
+    expect(count).toBe(1);
+    expect(trip).toMatchObject({ dir: 'jb_to_sg', crossing: 'causeway' });
+    expect(trip.total).toBeGreaterThanOrEqual(55);
+    expect(JSON.parse(localStorage.getItem('bp.trips.v1')!)).toHaveLength(1);
+    expect(s.tripOpen).toBe(false);
+    s.pause();
+  });
+
+  it('fixes too rough for the geofence do not stretch the arrival time', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    const geo = browser();
+    const s = new Sharing(zones, 'jb_to_sg');
+    s.setProps(props);
+    const got = vi.fn();
+    s.onTrip = got;
+    await s.start();
+    const path: [readonly [number, number], number][] = [[P.dep, 0], [P.dep, 1], [P.dep, 24], [P.bridge, 36], [P.bridge, 37], [P.bridge, 43], [P.arr, 44], [P.arr, 45], [P.arr, 57]];
+    for (const [p, m] of path) geo.ok!(at(p, m));
+    for (let m = 58; m <= 70; m++) geo.ok!({ ...at(P.arr, m), coords: { latitude: P.arr[0], longitude: P.arr[1], accuracy: 200, speed: null } });
+    for (const m of [71, 72, 80]) geo.ok!(at(P.kranji, m));
+    expect(got).toHaveBeenCalledTimes(1);
+    expect(got.mock.calls[0][0].end).toBe(T0 + 57 * 60_000);
+    s.pause();
+  });
+  it('a new anonymous ID wipes the crossings but keeps the count', async () => {
+    browser();
+    localStorage.setItem('bp.trips.v1', '[{"end":1,"total":5,"stages":[]}]');
+    localStorage.setItem('bp.shareCount', '3');
+    const s = new Sharing(zones, 'jb_to_sg');
+    await expect(s.renewId()).resolves.toBe(true);
+    expect(localStorage.getItem('bp.trips.v1')).toBeNull();
+    expect(localStorage.getItem('bp.shareCount')).toBe('3');
+  });
+});

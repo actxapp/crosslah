@@ -1,0 +1,86 @@
+// "Your crossing": the Home card after a shared crossing, and the recent list on Now. Read from the phone only
+// (tracker/trip.ts); loaded on demand, and only when the phone has kept a crossing.
+import { lazy, Suspense, useMemo, useState, type ReactElement } from 'react';
+import { lsGet, lsSet, useApp } from '../lib/store';
+import { crossingRows, tripWhen } from '../lib/crossing';
+import { CROSSING_WORDS } from '../lib/i18n-crossing';
+import { loadTrips, milestone, tripCount, type Trip } from '../tracker/trip';
+
+const SHOW_MS = 6 * 3600_000;
+const TripShare = lazy((): Promise<{ default: (p: { trip: Trip }) => ReactElement | null }> => import('./TripShare').catch(() => ({ default: () => null })));
+
+function Stages({ trip }: { trip: Trip }) {
+  const { t, lang } = useApp();
+  const rows = crossingRows(trip, t, CROSSING_WORDS[lang]);
+  return (
+    <ol className="xing-stages">
+      {rows.map((r) => (
+        <li key={r.kind} className={`xing-${r.kind}`}>
+          <span className="xing-label">{r.label}</span>
+          <b>{r.min} {t.min}</b>
+          <i aria-hidden="true" style={{ width: `${Math.max(4, Math.round((100 * r.min) / Math.max(1, trip.total)))}%` }} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** the latest crossing, at the top of Home, until closed or 6 hours after it ended */
+export function CrossingCard({ version }: { version: number }) {
+  const { t, lang } = useApp();
+  const cw = CROSSING_WORDS[lang];
+  const [closed, setClosed] = useState(() => lsGet<string | null>('bp.tripSeen', null));
+  const { trip, count } = useMemo(() => {
+    const all = loadTrips(localStorage, Date.now());
+    return { trip: all[all.length - 1] ?? null, count: tripCount(localStorage) };
+  }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!trip || trip.id === closed || Date.now() - trip.end > SHOW_MS) return null;
+  const w = tripWhen(trip, lang);
+  const ms = milestone(count);
+  const close = () => { lsSet('bp.tripSeen', trip.id); setClosed(trip.id); };
+  return (
+    <section className="xing" aria-labelledby="h-xing">
+      <div className="xing-head">
+        <h2 id="h-xing" className="section-h">{cw.yourCrossing}</h2>
+        <button type="button" className="icon-btn" onClick={close} aria-label={t.installClose}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+      </div>
+      <p className="xing-sub">{t[trip.dir]} · {t[trip.crossing]} · {w.day}, {w.from}–{w.to}</p>
+      <p className="xing-total"><strong>{trip.total}</strong> {t.min}</p>
+      <Stages trip={trip} />
+      {ms ? <p className="xing-ms">{ms === 1 ? cw.ms1 : cw.msN(ms)}</p> : null}
+      <p className="muted small">{trip.counted ? cw.countedYes : cw.countedNo}</p>
+      <Suspense fallback={null}><TripShare trip={trip} /></Suspense>
+    </section>
+  );
+}
+
+/** Now: the crossings this phone kept (48 hours) and how many it has shared */
+export function CrossingList({ version }: { version: number }) {
+  const { t, lang } = useApp();
+  const cw = CROSSING_WORDS[lang];
+  const { trips, count } = useMemo(() => ({ trips: loadTrips(localStorage, Date.now()).reverse(), count: tripCount(localStorage) }), [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!count && !trips.length) return null;
+  return (
+    <section className="comm xing-list" aria-labelledby="h-xings">
+      <h2 id="h-xings" className="section-h">{cw.yourCrossings}</h2>
+      {count ? <p className="xing-count">{cw.sharedCount(count)}</p> : null}
+      {trips.length ? (
+        <ul>
+          {trips.map((tr) => {
+            const w = tripWhen(tr, lang);
+            return (
+              <li key={tr.id}>
+                <details>
+                  <summary><span>{t[tr.dir]} · {t[tr.crossing]}<small>{w.day}, {w.from}</small></span><b>{tr.total} {t.min}</b></summary>
+                  <Stages trip={tr} />
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
+  );
+}

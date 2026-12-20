@@ -6,12 +6,14 @@ import { useApp } from '../lib/store';
 import { shareLinks } from '../lib/share';
 import { platformOf } from '../lib/hello';
 import StoryShare from './StoryShare';
+import { CrossingList } from './MyCrossing';
+import { CROSSING_WORDS } from '../lib/i18n-crossing';
 
 const EARLY = 50;
 const SITE = 'https://crosslah.app/';
 
-export default function Community({ sharing, onShare }: { sharing: boolean; onShare: () => void }) {
-  const { t, community } = useApp();
+export default function Community({ sharing, onShare, tripsVersion = 0 }: { sharing: boolean; onShare: () => void; tripsVersion?: number }) {
+  const { t, community, lang } = useApp();
   const [copied, setCopied] = useState(false);
   const early = !community || community.people_today < EARLY;
   const links = shareLinks(SITE, t.shareText);
@@ -27,13 +29,17 @@ export default function Community({ sharing, onShare }: { sharing: boolean; onSh
   const shared = community?.shared_today ?? 0;
 
   const ask = sharing ? (
-    <p className="comm-thanks" role="status">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>{t.sharingThanks}
-    </p>
+    <>
+      <p className="comm-thanks" role="status">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>{t.sharingThanks}
+      </p>
+      <p className="small share-new">{CROSSING_WORDS[lang].shareNew}</p>
+    </>
   ) : (
     <div className="comm-ask">
       <button type="button" className="btn primary" onClick={onShare}>{t.helpShare}</button>
       <p className="muted small">{t.helpShareNote}</p>
+      <p className="small share-new">{CROSSING_WORDS[lang].shareNew}</p>
     </div>
   );
 
@@ -59,6 +65,7 @@ export default function Community({ sharing, onShare }: { sharing: boolean; onSh
         )}
         {ask}
       </section>
+      <CrossingList version={tripsVersion} />
       <section className="comm comm-share" aria-labelledby="h-tell">
         <h2 id="h-tell" className="section-h">{t.tellFriend}</h2>
         <div className="comm-links">

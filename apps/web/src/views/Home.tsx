@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useMemo, useState, type ComponentType } from 'react';
 import { useApp, useHistory } from '../lib/store';
 import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode } from '../lib/types';
 import { alertsFor } from '../lib/alerts';
+import { cardDue } from '../lib/autodir';
 import { bikesFew, bridgeCrawlNow, camsAge, checkpointJams, floorsOf, jamSigns, slowLocalKm, crowdNow, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
 import { driveKeys, smoothEstimate } from '../lib/smooth';
 import { adjustBus, busCrossing, walkParts, WALK_MIN } from '../lib/bus';
@@ -22,7 +23,10 @@ import { CausewayBuses, Notices, QueueLine, TaxiLine, busesOnBridge } from './Ad
 
 // who uses crosslah, the share links and the image card: below the board, so it loads after the first screen;
 // offline it is left out (its counts and links need the internet anyway)
-const Community = lazy((): Promise<{ default: ComponentType<{ sharing: boolean; onShare: () => void }> }> => import('./Community').catch(() => ({ default: () => null })));
+const Community = lazy((): Promise<{ default: ComponentType<{ sharing: boolean; onShare: () => void; tripsVersion: number }> }> => import('./Community').catch(() => ({ default: () => null })));
+// your own crossing: only loaded when the phone has kept one
+const CrossingCard = lazy(() => import('./MyCrossing').then((m) => ({ default: m.CrossingCard })).catch(() => ({ default: () => null })));
+const hasTrips = () => { try { return cardDue(localStorage.getItem('bp.trips.v1'), localStorage.getItem('bp.tripSeen'), Date.now()); } catch { return false; } };
 
 const CROSSINGS: Crossing[] = ['causeway', 'second_link'];
 
@@ -672,8 +676,9 @@ function OtherWay() {
   );
 }
 
-export default function Home({ sharing = false, onShare = () => {} }: { sharing?: boolean; onShare?: () => void }) {
-  const { snapshot, t, favs, network, routes, n, dataDown, mode, setMode, direction } = useApp();
+export default function Home({ sharing = false, onShare = () => {}, askWay = false, tripsVersion = 0 }: { sharing?: boolean; onShare?: () => void; askWay?: boolean; tripsVersion?: number }) {
+  const { snapshot, t, favs, network, routes, n, dataDown, mode, setMode, direction, setDirection } = useApp();
+  const trips = useMemo(hasTrips, [tripsVersion]);
   const loading = (!network || !snapshot) && !dataDown;
   // TomTom for both crossings this way, for this visitor's own board (car and motorbike cells): two calls per
   // 10 minutes, only while travelling by car or motorbike, after the data is in. Never stored or shared: the logo
@@ -697,6 +702,16 @@ export default function Home({ sharing = false, onShare = () => {} }: { sharing?
     <div className="view home" aria-busy={loading}>
       <Updated at={snapshot?.generated_at} loading={loading} countdown />
       {dataDown ? <p className="banner" role="status">{t.dataDown}</p> : null}
+      {askWay ? (
+        <section className="way-ask" aria-labelledby="h-way">
+          <h2 id="h-way">{t.whichWay}</h2>
+          <div className="row">
+            <button type="button" className="btn" onClick={() => setDirection('sg_to_jb')}>{t.sg_to_jb}</button>
+            <button type="button" className="btn" onClick={() => setDirection('jb_to_sg')}>{t.jb_to_sg}</button>
+          </div>
+        </section>
+      ) : null}
+      {trips ? <Suspense fallback={null}><CrossingCard version={tripsVersion} /></Suspense> : null}
       {loading ? <><Skeleton /><Skeleton /></> : (
         <>
           <Board answers={shown} sel={{ c: selC, m: mode }} onPick={(c, m) => { setPick(c); setMode(m); }}><OtherWay /></Board>
@@ -705,7 +720,7 @@ export default function Home({ sharing = false, onShare = () => {} }: { sharing?
         </>
       )}
       <LiveStrip first={selC} />
-      <Suspense fallback={null}><Community sharing={sharing} onShare={onShare} /></Suspense>
+      <Suspense fallback={null}><Community sharing={sharing} onShare={onShare} tripsVersion={tripsVersion} /></Suspense>
       <Notices />
       <IcaPosts />
       {mode === 'bus' && (favOptions.length > 0 || favRoutes.length > 0) ? (

@@ -1,7 +1,10 @@
 import Cross from './Cross';
 import { worstWindow } from '../lib/peak';
 import { nextLongWeekend } from '../lib/holidays';
-import { useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
+import { lazyPage } from './PageBoundary';
+// Trends loads on demand (v1.3.0: keeps the first file under its budget); warmed with the other pages
+const Trends = lazyPage(() => import('./Trends'));
 import distance from '@turf/distance';
 import { lsGet, lsSet, useApp } from '../lib/store';
 import { wxAt } from '../lib/weather';
@@ -12,7 +15,6 @@ import { usualTotal } from '../lib/journey';
 import { useHistory } from '../lib/store';
 import type { Crossing } from '../lib/types';
 import { Seg, Updated } from '../ui';
-import Trends from './Trends';
 
 /** The Plan tab: plan a trip, or look at the usual week (trends). Each has its own address so Back works. */
 export default function Plan({ sub }: { sub: 'trip' | 'trends' | 'cross' }) {
@@ -24,7 +26,7 @@ export default function Plan({ sub }: { sub: 'trip' | 'trends' | 'cross' }) {
         <Seg<'trip' | 'trends' | 'cross'> label={t.plan} value={sub} onChange={(v) => { location.hash = v === 'trip' ? '#/plan' : `#/plan/${v}`; }}
           options={[{ v: 'trip', label: t.planTrip }, { v: 'trends', label: t.trends }, { v: 'cross', label: t.planCross }]} />
       </div>
-      {sub === 'trip' ? <PlanTrip /> : sub === 'trends' ? <Trends /> : <Cross />}
+      {sub === 'trip' ? <PlanTrip /> : sub === 'trends' ? <Suspense fallback={null}><Trends /></Suspense> : <Cross />}
     </>
   );
 }

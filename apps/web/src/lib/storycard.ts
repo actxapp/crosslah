@@ -175,21 +175,22 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, x: number, y: number,
   return 2;
 }
 
-/** Paints the card at 1080 × 1920. */
-export function drawStory(ctx: CanvasRenderingContext2D, s: StoryModel, theme: StoryTheme, t: Dict): void {
-  const p = PAL[theme];
-  ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
-  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+// shared with the trip card (lib/tripcard.ts)
+export const STORY_W = W, STORY_H = H, STORY_PAD = PAD;
+export const storyPalette = (theme: StoryTheme) => PAL[theme];
+export { fit as storyFit, wrap as storyWrap, font as storyFont };
 
-  // logo tile and wordmark ("cr" + the gauge dial as the "o" + "sslah!")
-  let y = 112;
+/** the logo tile and wordmark ("cr" + the gauge dial as the "o" + "sslah!") at the top of a card */
+export function drawBrand(ctx: CanvasRenderingContext2D, theme: StoryTheme, deg: number): void {
+  const p = PAL[theme];
+  const y = 112;
   inBox(ctx, PAD, y + 4, 80 / 64, 0, 0, () => {
     shape(ctx, 'M15 0h34a15 15 0 0 1 15 15v34a15 15 0 0 1 -15 15h-34a15 15 0 0 1 -15 -15v-34a15 15 0 0 1 15 -15z', { fill: BLUE });
     ctx.globalAlpha = 0.55; shape(ctx, 'M8 52h48', { stroke: '#fff', width: 3 }); ctx.globalAlpha = 1;
     shape(ctx, dot(15, 52, 3.6), { fill: '#f2b705' }); shape(ctx, dot(49, 52, 3.6), { fill: '#f2b705' });
     shape(ctx, dot(15.09, 46.16, 3.25), { fill: G }); shape(ctx, dot(48.91, 46.16, 3.25), { fill: R });
     for (const [d, c] of ARCS) { ctx.lineCap = 'butt'; const q = new Path2D(d); ctx.strokeStyle = c; ctx.lineWidth = 6.5; ctx.stroke(q); }
-    needle(ctx, s.deg, '#fff', BLUE);
+    needle(ctx, deg, '#fff', BLUE);
   });
   const mx = PAD + 80 + 20, my = y + 62;
   ctx.fillStyle = p.ink; ctx.font = font(800, 52, FACE.mark);
@@ -198,13 +199,36 @@ export function drawStory(ctx: CanvasRenderingContext2D, s: StoryModel, theme: S
   inBox(ctx, mx + crW + 2, my - 26, 34 / 42, 11, 17, () => {
     shape(ctx, dot(15.09, 46.16, 4), { fill: G }); shape(ctx, dot(48.91, 46.16, 4), { fill: R });
     for (const [d, c] of ARCS) { ctx.lineCap = 'butt'; const q = new Path2D(d); ctx.strokeStyle = c; ctx.lineWidth = 8; ctx.stroke(q); }
-    needle(ctx, s.deg, p.ink, null);
+    needle(ctx, deg, p.ink, null);
   });
   ctx.fillStyle = p.ink; ctx.font = font(800, 52, FACE.mark);
   ctx.fillText('sslah!', mx + crW + 2 + 34 + 2, my);
+}
+
+/** the ask and the address at the foot of a card, clear of Instagram's bottom bar */
+export function drawAddress(ctx: CanvasRenderingContext2D, theme: StoryTheme, ask: string): void {
+  const p = PAL[theme];
+  ctx.textAlign = 'center';
+  const pillH = 108, pillY = H - 252 - pillH;
+  ctx.fillStyle = p.ink; fit(ctx, ask, W / 2, pillY - 28, W - 2 * PAD, 600, 38);
+  ctx.font = font(800, 50);
+  const label = 'crosslah.app', lw = ctx.measureText(label).width, pw = 56 + 44 + 20 + lw + 56;
+  ctx.fillStyle = BLUE; ctx.beginPath(); ctx.roundRect(W / 2 - pw / 2, pillY, pw, pillH, pillH / 2); ctx.fill();
+  inBox(ctx, W / 2 - pw / 2 + 56, pillY + (pillH - 44) / 2, 44 / 24, 0, 0, () => { for (const q of LINK) shape(ctx, q, { stroke: '#fff', width: 2.4 }); });
+  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.font = font(800, 50);
+  ctx.fillText(label, W / 2 - pw / 2 + 56 + 44 + 20, pillY + pillH / 2 + 18);
+  ctx.textAlign = 'left';
+}
+
+/** Paints the card at 1080 × 1920. */
+export function drawStory(ctx: CanvasRenderingContext2D, s: StoryModel, theme: StoryTheme, t: Dict): void {
+  const p = PAL[theme];
+  ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  drawBrand(ctx, theme, s.deg);
 
   // day, time and the gauge
-  y += 88 + 52;
+  let y = 112 + 88 + 52;
   ctx.fillStyle = p.ink2; fit(ctx, s.day, PAD, y + 40, W - 2 * PAD - 320, 600, 40);
   ctx.fillStyle = p.ink; fit(ctx, s.clock, PAD, y + 40 + 100, W - 2 * PAD - 320, 800, 104);
   inBox(ctx, W - PAD - 300, y + 4, 300 / 46, 9, 19, () => {
@@ -253,17 +277,7 @@ export function drawStory(ctx: CanvasRenderingContext2D, s: StoryModel, theme: S
     if (di < s.dirs.length - 1) ty += 28;
   });
 
-  // the ask and the address, clear of Instagram's bottom bar
-  ctx.textAlign = 'center';
-  const pillH = 108, pillY = H - 252 - pillH;
-  ctx.fillStyle = p.ink; fit(ctx, s.ask, W / 2, pillY - 28, W - 2 * PAD, 600, 38);
-  ctx.font = font(800, 50);
-  const label = 'crosslah.app', lw = ctx.measureText(label).width, pw = 56 + 44 + 20 + lw + 56;
-  ctx.fillStyle = BLUE; ctx.beginPath(); ctx.roundRect(W / 2 - pw / 2, pillY, pw, pillH, pillH / 2); ctx.fill();
-  inBox(ctx, W / 2 - pw / 2 + 56, pillY + (pillH - 44) / 2, 44 / 24, 0, 0, () => { for (const q of LINK) shape(ctx, q, { stroke: '#fff', width: 2.4 }); });
-  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.font = font(800, 50);
-  ctx.fillText(label, W / 2 - pw / 2 + 56 + 44 + 20, pillY + pillH / 2 + 18);
-  ctx.textAlign = 'left';
+  drawAddress(ctx, theme, s.ask);
 }
 
 /** The card as a PNG, once its fonts are in. */

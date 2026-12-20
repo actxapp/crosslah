@@ -117,7 +117,13 @@ interface Ctx {
   setThemePref: (p: ThemePref) => void;
   theme: 'light' | 'dark';
   direction: Direction;
-  setDirection: (d: Direction) => void;
+  /** 'manual' (the default: a tap) holds that choice for 3 h against the automatic pick; 'auto' doesn't */
+  setDirection: (d: Direction, how?: 'manual' | 'auto') => void;
+  /** a direction was ever chosen or picked on this phone (else Home asks once) */
+  dirKnown: boolean;
+  /** Settings: pick the direction from the side of the border the phone is on */
+  autoDir: boolean;
+  setAutoDir: (on: boolean) => void;
   network: Network | null;
   routes: RoutesDoc | null;
   snapshot: Snapshot | null;
@@ -150,6 +156,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [themePref, setThemePrefState] = useState<ThemePref>(readThemePref);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => resolveTheme(readThemePref()));
   const [direction, setDirState] = useState<Direction>(() => lsGet<Direction>('bp.dir', 'sg_to_jb'));
+  const [dirKnown, setDirKnown] = useState(() => lsGet<Direction | null>('bp.dir', null) !== null);
+  const [autoDir, setAutoDirState] = useState(() => lsGet('bp.autoDir', true));
   const [favs, setFavs] = useState<Fav[]>(() => lsGet<Fav[]>('bp.favs', []));
   const [mode, setModeState] = useState<Mode>(() => { const m = lsGet<Mode>('bp.mode', 'bus'); return ['bus', 'car', 'moto', 'walk'].includes(m) ? m : 'bus'; });
   const [now, setNow] = useState(Date.now());
@@ -209,10 +217,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     theme,
     direction,
-    setDirection: (d) => {
+    setDirection: (d, how = 'manual') => {
       setDirState(d);
+      setDirKnown(true);
       lsSet('bp.dir', d);
+      if (how === 'manual') lsSet('bp.dirManualAt', Date.now());
     },
+    dirKnown,
+    autoDir,
+    setAutoDir: (on) => { setAutoDirState(on); lsSet('bp.autoDir', on); },
     network,
     routes,
     snapshot,

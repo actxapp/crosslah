@@ -850,6 +850,7 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .set-state { font-size: 0.9rem; color: var(--ink-2); font-weight: 600; transition: color 0.2s var(--ease); }
 .set-state.on { color: var(--ok-ink); }
 .set-card .fold { margin-top: 12px; padding-top: 12px; }
+.set-sep { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .set-card .fold[open] > :not(summary) { animation: open-in 0.25s var(--ease) both; }
 .set-field { display: flex; flex-direction: column; gap: 8px; }
 .set-field + .set-field { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -990,6 +991,12 @@ button.set-link { width: 100%; background: none; border: 0; font: inherit; text-
   background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: 12px; font-size: 0.875rem; font-weight: 600; text-decoration: none;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22); animation: note-up 0.3s var(--ease) both; }
 @keyframes note-up { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* the direction changed by itself: a short line hanging under the pill (out of the header's flow) */
+.dir-status { position: absolute; top: calc(100% + 6px); right: 14px; max-width: calc(100% - 28px); pointer-events: none; }
+.dir-note { margin: 0; background: var(--ink); color: var(--surface); padding: 8px 14px; border-radius: 12px; font-size: 0.875rem; font-weight: 600;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22); animation: note-down 0.3s var(--ease) both; }
+@keyframes note-down { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dir-note { animation: none; } }
 
 /* bottom tabs: a floating glass capsule; Now raised in the middle; a soft capsule glides to the lit side tab */
 .tabs { position: fixed; z-index: 20; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100% - 24px));
@@ -1027,3 +1034,34 @@ html[data-traffic] .tabs a.tab-now[aria-current='page'] { box-shadow: 0 0 0 5px 
 /* the first-load show plays once per visit; after that, returning to a tab only slides the page in, and data changes morph */
 html.settled .view.home > *, html.settled .hb, html.settled .stage-bar .seg, html.settled .big .num, html.settled .best h1,
 html.settled .strip, html.settled .dbar i, html.settled .comm-stats strong { animation: none; }
+
+/* v1.3.0: the first-visit "Which way are you going?", and your own crossing (Home card, Now list) */
+.way-ask { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 12px 0; animation: chip-in 0.24s var(--ease) both; }
+.way-ask h2 { font-size: 1rem; margin: 0 0 4px; }
+.way-ask .row { margin: 0; }
+.way-ask .btn { flex: 1 1 140px; min-height: 44px; font-weight: 600; }
+.xing { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px 14px; margin: 12px 0; display: flex; flex-direction: column; gap: 8px; animation: chip-in 0.24s var(--ease) both; }
+.xing-head { display: flex; align-items: center; justify-content: space-between; margin: -4px -6px -4px 0; }
+.xing .section-h { margin: 0; }
+.xing-head .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.xing p { margin: 0; line-height: 1.4; }
+.xing-sub { color: var(--ink-2); font-size: 0.9rem; }
+.xing-total strong { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.xing-stages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.xing-stages li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: baseline; font-size: 0.92rem; }
+.xing-stages b { font-variant-numeric: tabular-nums; }
+.xing-stages i { grid-column: 1 / -1; display: block; height: 6px; border-radius: 3px; background: var(--accent); opacity: 0.85; }
+.xing-stages .xing-between i { background: var(--line); opacity: 1; }
+.xing-stages .xing-bridge i { opacity: 0.55; }
+.xing-ms { font-weight: 700; color: var(--ok-ink); }
+.xing-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.xing-list summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; padding: 8px 10px; border-radius: 10px; background: var(--bg); list-style: none; }
+.xing-list summary::-webkit-details-marker { display: none; }
+.xing-list summary span { display: flex; flex-direction: column; }
+.xing-list summary small { color: var(--ink-2); font-size: 0.82rem; }
+.xing-list details .xing-stages { padding: 10px 10px 4px; }
+.xing-count { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .way-ask, .xing { animation: none; } }
+.xing-share { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; font-weight: 600; }
+/* v1.3.0: the notice the Privacy Notice promises before a change to location sharing */
+.share-new { margin: 6px 0 0; color: var(--ink-2); }

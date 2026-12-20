@@ -7,7 +7,6 @@ import Home from './views/Home';
 import Plan from './views/Plan';
 import { RouteDetail } from './views/Routes';
 import Cameras from './views/Cameras';
-import Settings from './views/Settings';
 import Brand from './Brand';
 import TabBar from './views/TabBar';
 import { PageBoundary, lazyPage } from './views/PageBoundary';
@@ -16,6 +15,8 @@ import { sendHello, sendShareEvent } from './lib/hello';
 import { SETTINGS_SUB, feedbackFrom, pageKey, tabIndex } from './lib/nav';
 import { shouldInvite } from './lib/install';
 import { InstallSheet, useInstallWay, type InstallResult } from './views/InstallSheet';
+import { autoDirection, autoKnown, sideFromPermission } from './lib/autodir';
+import type { Side } from './lib/side';
 
 const DAY_MS = 86400_000;
 const MapView = lazyPage(() => import('./views/MapView'));
@@ -25,8 +26,10 @@ const Legal = lazyPage(() => import('./views/Legal'));
 const How = lazyPage(() => import('./views/How'));
 const Alerts = lazyPage(() => import('./views/Alerts'));
 const Feedback = lazyPage(() => import('./views/Feedback'));
+// Settings loads on demand (v1.3.0: keeps the first file under its budget); warmed with the others below
+const Settings = lazyPage(() => import('./views/Settings'));
 /** after the first load settles, fetch the on-demand pages quietly, so they open at once and still open offline later */
-const warmPages = () => { if (!navigator.onLine) return; for (const f of [() => import('./views/Legal'), () => import('./views/How'), () => import('./views/Alerts'), () => import('./views/Feedback')]) f().catch(() => {}); };
+const warmPages = () => { if (!navigator.onLine) return; for (const f of [() => import('./views/Legal'), () => import('./views/How'), () => import('./views/Alerts'), () => import('./views/Feedback'), () => import('./views/Settings'), () => import('./views/Trends')]) f().catch(() => {}); };
 
 function useHash() {
   const [h, setH] = useState(location.hash || '#/');
@@ -39,7 +42,12 @@ function useHash() {
 }
 
 export default function App() {
-  const { t, direction, setDirection, network, lang, themePref, snapshot } = useApp();
+  const { t, direction, setDirection, network, lang, themePref, snapshot, autoDir, dirKnown } = useApp();
+  // checkpoints and bridges, [lat, lng]: near one, opening the app says nothing about the direction
+  const checkpoints = useMemo(() => (network?.zones.features ?? []).map((f) => f.properties)
+    .filter((p) => p.kind === 'ciq_arrival' || p.kind === 'ciq_departure' || p.kind === 'bridge').map((p): [number, number] => [p.lat, p.lng]), [network]);
+  const ckRef = useRef(checkpoints);
+  ckRef.current = checkpoints;
   const hash = useHash();
   // the screen before Feedback was opened
   const fromScreen = useRef<Screen | null>(null);
@@ -99,6 +107,49 @@ export default function App() {
   }, [!!snapshot]); // eslint-disable-line react-hooks/exhaustive-deps
   const sharing = useRef<Sharing | null>(null);
 
+  // the pill follows the side of the border the phone is on (lib/autodir.ts); a short line says why
+  const [dirNote, setDirNote] = useState<string | null>(null);
+  const [autoDone, setAutoDone] = useState(false);
+  const applyAuto = (side: Side | null, inZone: boolean, tripOpen: boolean) => {
+    const i = { side, current: direction, manualAt: lsGet<number>('bp.dirManualAt', 0), now: Date.now(), tripOpen, inZone, enabled: autoDir };
+    const d = autoDirection(i);
+    if (!d) {
+      if (!dirKnown && autoKnown(i)) setDirection(direction, 'auto'); // already the right way: no need to ask
+      return;
+    }
+    setDirection(d, 'auto');
+    setDirNote(t.autoDirNote(t[d], side === 'sg' ? t.inSingapore : t.inJohor));
+  };
+  const autoRef = useRef(applyAuto);
+  autoRef.current = applyAuto;
+  const ckReady = checkpoints.length > 0;
+  useEffect(() => {
+    // on open (once the checkpoints are known, to stay quiet near them), and back on screen after 30 min or more:
+    // one position, only if location is already allowed
+    if (!ckReady) return;
+    let hiddenAt = 0;
+    const check = () => void sideFromPermission(ckRef.current)
+      .then((s) => autoRef.current(s, false, sharing.current?.tripOpen ?? false))
+      .finally(() => setAutoDone(true));
+    check();
+    const vis = () => {
+      if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt >= 30 * 60_000) check();
+    };
+    document.addEventListener('visibilitychange', vis);
+    return () => document.removeEventListener('visibilitychange', vis);
+  }, [ckReady]);
+  useEffect(() => {
+    if (!dirNote) return;
+    const id = setTimeout(() => setDirNote(null), 4000);
+    return () => clearTimeout(id);
+  }, [dirNote]);
+  // a finished crossing: Home and Now read the trips from the phone again
+  const [tripsVersion, setTripsVersion] = useState(0);
+  const snapRef = useRef(snapshot);
+  snapRef.current = snapshot;
+  const zoneProps = useMemo(() => new Map(network?.zones.features.map((f) => [f.properties.id, f.properties]) ?? []), [network]);
+
   const geoZones: GeoZone[] = useMemo(
     () => network?.zones.features.map((f) => ({ id: f.properties.id, dir: f.properties.dir, geom: f.geometry })) ?? [],
     [network],
@@ -110,12 +161,16 @@ export default function App() {
     if (!sharing.current) {
       sharing.current = new Sharing(geoZones, direction);
       sharing.current.onChange = setShare;
+      sharing.current.onTrip = () => setTripsVersion((v) => v + 1);
+      sharing.current.onSide = (s, inZone, open) => autoRef.current(s, inZone, open);
+      sharing.current.published = (z) => !!snapRef.current?.zones?.[z];
       // counted only when the user turned sharing on and the phone then gave a location
       sharing.current.onGranted = () => { if (asked.current) { asked.current = false; sendShareEvent('share_on'); } };
       if (lsGet('bp.consent', false) && !lsGet('bp.paused', false)) void sharing.current.start();
     } else sharing.current.setZones(geoZones);
+    sharing.current.setProps(zoneProps);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geoZones]);
+  }, [geoZones, zoneProps]);
   useEffect(() => { sharing.current?.setDirection(direction); }, [direction]);
 
   const startShare = () => {
@@ -137,7 +192,11 @@ export default function App() {
   const askShare = () => (lsGet('bp.consent', false) ? startShare() : setConsentOpen(true));
   const denied = share.state === 'denied';
   useEffect(() => { if (denied) sendShareEvent('share_denied'); }, [denied]);
-  const renewId = () => sharing.current?.renewId() ?? Promise.resolve(false);
+  const renewId = async () => {
+    const ok = await (sharing.current?.renewId() ?? Promise.resolve(false));
+    if (ok) setTripsVersion((v) => v + 1);
+    return ok;
+  };
 
   let view;
   if (hash.startsWith('#/routes/')) view = <RouteDetail id={decodeURIComponent(hash.slice(9))} />;
@@ -151,8 +210,8 @@ export default function App() {
   else if (hash === '#/alerts') view = <Suspense fallback={<div className="view" />}><Alerts /></Suspense>;
   else if (hash === '#/feedback') view = <Suspense fallback={<div className="view" />}><Feedback from={fromScreen.current ?? 'settings'} /></Suspense>;
   else if (hash === '#/check') view = <Suspense fallback={<div className="view" />}><Check /></Suspense>;
-  else if (hash === '#/settings') view = <Settings share={share} onShare={askShare} onPause={pause} onRenewId={renewId} onInstall={way === 'installed' ? null : () => setInstall('settings')} />;
-  else view = <Home sharing={share.state === 'on' || share.state === 'verifying'} onShare={askShare} />;
+  else if (hash === '#/settings') view = <Suspense fallback={<div className="view" />}><Settings share={share} onShare={askShare} onPause={pause} onRenewId={renewId} onInstall={way === 'installed' ? null : () => setInstall('settings')} /></Suspense>;
+  else view = <Home sharing={share.state === 'on' || share.state === 'verifying'} onShare={askShare} askWay={!dirKnown && autoDone} tripsVersion={tripsVersion} />;
 
   return (
     <div className="app">
@@ -162,6 +221,8 @@ export default function App() {
           <span key={direction} className="dir-label">{t[direction]}</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>
         </button>
+        {/* always there, so screen readers announce the line when the direction changes by itself */}
+        <div role="status" className="dir-status">{dirNote ? <p className="dir-note">{dirNote}</p> : null}</div>
       </header>
       {/* Settings shows its own, next to the switch */}
       {share.state === 'denied' && hash !== '#/settings' ? <p className="banner">{t.denied}</p> : null}

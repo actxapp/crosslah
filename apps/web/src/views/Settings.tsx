@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { Lang } from '../lib/i18n';
 import { useApp, type ThemePref } from '../lib/store';
+import { CROSSING_WORDS } from '../lib/i18n-crossing';
 import { Pills, Switch } from '../ui';
 import { APP_COMMIT, APP_VERSION } from '../lib/update';
 import type { ShareStatus } from '../tracker/sharing';
@@ -13,7 +14,8 @@ function Row({ href, children }: { href: string; children: string }) {
 }
 
 export default function Settings({ share, onShare, onPause, onRenewId, onInstall }: { share: ShareStatus; onShare: () => void; onPause: () => void; onRenewId: () => Promise<boolean>; onInstall: (() => void) | null }) {
-  const { t, themePref, setThemePref, lang, setLang } = useApp();
+  const { t, themePref, setThemePref, lang, setLang, autoDir, setAutoDir } = useApp();
+  const cw = CROSSING_WORDS[lang];
   const [renew, setRenew] = useState<'idle' | 'busy' | 'done' | 'fail'>('idle');
   const doRenew = async () => {
     setRenew('busy');
@@ -54,6 +56,12 @@ export default function Settings({ share, onShare, onPause, onRenewId, onInstall
             <Switch on={on} busy={busy} label={t.locSharing} describedBy="set-share-note" onChange={(v) => (v ? onShare() : onPause())} />
           </div>
           <p id="set-share-note" className="muted small">{t.helpShareNote}</p>
+          <p className="small share-new">{cw.shareNew}</p>
+          <div className="set-row set-sep">
+            <div className="set-row-text"><span id="set-autodir" className="set-row-label">{cw.autoDirSetting}</span></div>
+            <Switch on={autoDir} label={cw.autoDirSetting} describedBy="set-autodir-note" onChange={setAutoDir} />
+          </div>
+          <p id="set-autodir-note" className="muted small">{cw.autoDirSettingNote}</p>
           {share.state === 'denied' ? <p className="banner" role="alert">{t.denied}</p> : null}
           {share.pending ? <p className="muted small">{share.pending} {t.pending}</p> : null}
           <details className="fold">
