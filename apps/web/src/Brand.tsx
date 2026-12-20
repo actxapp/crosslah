@@ -84,7 +84,7 @@ export default function Brand({ home }: { home: boolean }) {
             <circle className="o-r" cx="48.91" cy="46.16" r="4" />
             <Needle deg={deg} ink="currentColor" />
           </svg>
-          sslah
+          sslah!
         </span>
       </a>
       {open && now ? (

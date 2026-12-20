@@ -36,25 +36,25 @@ type StoryWords = {
 };
 export const STORY_WORDS: Record<Lang, StoryWords> = {
   en: {
-    storyNow: ['', 'Smooth right now', 'Busy right now', 'Jammed right now'], storyAsk: 'Jam or not? Check first lah.',
+    storyNow: ['', 'Smooth right now', 'Busy right now', 'Jammed right now'], storyAsk: 'Jam or not? Check first lah!',
     storyTrip: (crossing, dir, mode) => `${crossing} into ${dir === 'sg_to_jb' ? 'JB' : 'Singapore'} by ${mode === 'car' ? 'car' : mode === 'moto' ? 'motorbike' : 'bus'}`,
     storySlowest: (trip, m) => `Slowest: ${trip}, about ${m} min`,
     storyWorst: (trip, m, hi) => `${trip}: about ${m} min, could be up to ${hi} if it gets worse`,
   },
   ms: {
-    storyNow: ['', 'Lancar sekarang', 'Sibuk sekarang', 'Sesak sekarang'], storyAsk: 'Sesak atau tidak? Semak dahulu lah.',
+    storyNow: ['', 'Lancar sekarang', 'Sibuk sekarang', 'Sesak sekarang'], storyAsk: 'Sesak atau tidak? Semak dahulu lah!',
     storyTrip: (crossing, dir, mode) => `${crossing} ke ${dir === 'sg_to_jb' ? 'JB' : 'Singapura'} dengan ${mode === 'car' ? 'kereta' : mode === 'moto' ? 'motosikal' : 'bas'}`,
     storySlowest: (trip, m) => `Paling perlahan: ${trip}, kira-kira ${m} min`,
     storyWorst: (trip, m, hi) => `${trip}: kira-kira ${m} min, boleh mencecah ${hi} jika bertambah teruk`,
   },
   zh: {
-    storyNow: ['', '现在顺畅', '现在繁忙', '现在拥堵'], storyAsk: '塞不塞？先查一查。',
+    storyNow: ['', '现在顺畅', '现在繁忙', '现在拥堵'], storyAsk: '塞不塞？先查一查！',
     storyTrip: (crossing, dir, mode) => `${mode === 'car' ? '开车' : mode === 'moto' ? '骑摩托车' : '搭巴士'}经${crossing}${dir === 'sg_to_jb' ? '去新山' : '去新加坡'}`,
     storySlowest: (trip, m) => `最慢：${trip}，约 ${m} 分钟`,
     storyWorst: (trip, m, hi) => `${trip}：约 ${m} 分钟，若更塞可能长达 ${hi} 分钟`,
   },
   ta: {
-    storyNow: ['', 'இப்போது சீரானது', 'இப்போது நெரிசல்', 'இப்போது கடும் நெரிசல்'], storyAsk: 'நெரிசலா இல்லையா? முதலில் பாருங்கள்.',
+    storyNow: ['', 'இப்போது சீரானது', 'இப்போது நெரிசல்', 'இப்போது கடும் நெரிசல்'], storyAsk: 'நெரிசலா இல்லையா? முதலில் பாருங்கள்!',
     storyTrip: (crossing, dir, mode) => `${mode === 'car' ? 'காரில்' : mode === 'moto' ? 'மோட்டார் சைக்கிளில்' : 'பேருந்தில்'} ${crossing} வழியாக ${dir === 'sg_to_jb' ? 'JB-க்கு' : 'சிங்கப்பூருக்கு'}`,
     storySlowest: (trip, m) => `மிக மெதுவானது: ${trip}, சுமார் ${m} நிமிடம்`,
     storyWorst: (trip, m, hi) => `${trip}: சுமார் ${m} நிமிடம், மோசமானால் ${hi} வரை ஆகலாம்`,
@@ -181,7 +181,7 @@ export function drawStory(ctx: CanvasRenderingContext2D, s: StoryModel, theme: S
   ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
   ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
 
-  // logo tile and wordmark ("cr" + the gauge dial as the "o" + "sslah")
+  // logo tile and wordmark ("cr" + the gauge dial as the "o" + "sslah!")
   let y = 112;
   inBox(ctx, PAD, y + 4, 80 / 64, 0, 0, () => {
     shape(ctx, 'M15 0h34a15 15 0 0 1 15 15v34a15 15 0 0 1 -15 15h-34a15 15 0 0 1 -15 -15v-34a15 15 0 0 1 15 -15z', { fill: BLUE });
@@ -201,7 +201,7 @@ export function drawStory(ctx: CanvasRenderingContext2D, s: StoryModel, theme: S
     needle(ctx, s.deg, p.ink, null);
   });
   ctx.fillStyle = p.ink; ctx.font = font(800, 52, FACE.mark);
-  ctx.fillText('sslah', mx + crW + 2 + 34 + 2, my);
+  ctx.fillText('sslah!', mx + crW + 2 + 34 + 2, my);
 
   // day, time and the gauge
   y += 88 + 52;

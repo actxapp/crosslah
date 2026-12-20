@@ -97,7 +97,7 @@ describe('drawStory', () => {
     const { ctx, calls } = fakeCtx();
     drawStory(ctx, s, 'dark', en);
     const painted = texts(calls).map((c) => c[1][0]);
-    for (const w of [s.clock, s.day, s.head, 'cr', 'sslah', '95', '85–120', '30', 'crosslah.app', STORY_WORDS.en.storyAsk]) expect(painted).toContain(w);
+    for (const w of [s.clock, s.day, s.head, 'cr', 'sslah!', '95', '85–120', '30', 'crosslah.app', STORY_WORDS.en.storyAsk]) expect(painted).toContain(w);
   });
   it('keeps every line inside the card, however long', () => {
     const { ctx, calls } = fakeCtx();
