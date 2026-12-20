@@ -1,3 +1,4 @@
+import { DirNote, type AutoNote } from './views/DirNote';
 import { useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { lsGet, lsSet, useApp } from './lib/store';
 import type { Direction } from './lib/types';
@@ -108,7 +109,8 @@ export default function App() {
   const sharing = useRef<Sharing | null>(null);
 
   // the pill follows the side of the border the phone is on (lib/autodir.ts); a short line says why
-  const [dirNote, setDirNote] = useState<string | null>(null);
+  const [dirNote, setDirNote] = useState<AutoNote | null>(null);
+  const undoTo = useRef<Direction | null>(null);
   const [autoDone, setAutoDone] = useState(false);
   const applyAuto = (side: Side | null, inZone: boolean, tripOpen: boolean) => {
     const i = { side, current: direction, manualAt: lsGet<number>('bp.dirManualAt', 0), now: Date.now(), tripOpen, inZone, enabled: autoDir };
@@ -117,8 +119,9 @@ export default function App() {
       if (!dirKnown && autoKnown(i)) setDirection(direction, 'auto'); // already the right way: no need to ask
       return;
     }
+    undoTo.current = direction;
     setDirection(d, 'auto');
-    setDirNote(t.autoDirNote(t[d], side === 'sg' ? t.inSingapore : t.inJohor));
+    setDirNote({ id: Date.now(), text: t.autoSwitched(t[d], side === 'sg' ? t.inSingapore : t.inJohor) });
   };
   const autoRef = useRef(applyAuto);
   autoRef.current = applyAuto;
@@ -139,11 +142,13 @@ export default function App() {
     document.addEventListener('visibilitychange', vis);
     return () => document.removeEventListener('visibilitychange', vis);
   }, [ckReady]);
-  useEffect(() => {
-    if (!dirNote) return;
-    const id = setTimeout(() => setDirNote(null), 4000);
-    return () => clearTimeout(id);
-  }, [dirNote]);
+  // Undo: back to the way it was, as your own choice (so it holds for 3 hours)
+  const undoAuto = () => {
+    if (undoTo.current) setDirection(undoTo.current);
+    undoTo.current = null;
+    setDirNote(null);
+    document.querySelector<HTMLElement>('.dir-pill')?.focus(); // the button is going: keep focus on the direction
+  };
   // a finished crossing: Home and Now read the trips from the phone again
   const [tripsVersion, setTripsVersion] = useState(0);
   const snapRef = useRef(snapshot);
@@ -217,13 +222,12 @@ export default function App() {
     <div className="app">
       <header className="top">
         <Brand home={hash === '#/' || hash === ''} />
-        <button type="button" className="dir-pill" onClick={() => setDirection(other)} aria-label={`${t[direction]}. ${t.swapDir}`}>
+        <button type="button" className="dir-pill" onClick={() => { setDirection(other); setDirNote(null); undoTo.current = null; }} aria-label={`${t[direction]}. ${t.swapDir}`}>
           <span key={direction} className="dir-label">{t[direction]}</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>
         </button>
-        {/* always there, so screen readers announce the line when the direction changes by itself */}
-        <div role="status" className="dir-status">{dirNote ? <p className="dir-note">{dirNote}</p> : null}</div>
       </header>
+      <DirNote note={dirNote} onUndo={undoAuto} onDone={() => setDirNote(null)} />
       {/* Settings shows its own, next to the switch */}
       {share.state === 'denied' && hash !== '#/settings' ? <p className="banner">{t.denied}</p> : null}
       {share.state === 'error' ? <p className="banner">{t.sessionFailed}</p> : null}

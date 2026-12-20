@@ -10,9 +10,10 @@ export type StageKind = 'dep' | 'between' | 'bridge' | 'arr';
 export interface Stage { kind: StageKind; zone: string | null; min: number; est?: boolean }
 export type TripCrossing = 'causeway' | 'second_link';
 /** `estimated`: the arrival hall was not seen, so the end is a fair guess (shown as "about") */
-export interface Trip { id: string; dir: Direction; crossing: TripCrossing; start: number; end: number; total: number; stages: Stage[]; counted: boolean; estimated?: boolean }
+/** `from: 'bridge'`: first seen on the bridge (the app was opened there), so there is no departure checkpoint time */
+export interface Trip { id: string; dir: Direction; crossing: TripCrossing; start: number; end: number; total: number; stages: Stage[]; counted: boolean; estimated?: boolean; from?: 'bridge' }
 /** a crossing under way: where the phone last saw you, for the "Timing your crossing" strip */
-export interface LiveTrip { dir: Direction; crossing: TripCrossing; start: number; kind: 'dep' | 'bridge' | 'arr'; zone: string; at: number }
+export interface LiveTrip { dir: Direction; crossing: TripCrossing; start: number; kind: 'dep' | 'bridge' | 'arr'; zone: string; at: number; from?: 'bridge' }
 
 export const TRIPS_KEY = 'bp.trips.v1', COUNT_KEY = 'bp.shareCount';
 const KEEP_MS = 48 * 3600_000;
@@ -25,16 +26,22 @@ const NEAR_MS = 2 * 60_000; // well past the checkpoint this soon after the brid
 const EDGE_MS = 30_000; // a fix this close to an area's first sighting may be that same arrival (not yet confirmed)
 
 type Span = { zone: string; first: number; last: number };
+// dep: null when the crossing was first seen on the bridge (the app opened there)
 // blindB / blindA: no fix outside every area in the gap before the bridge / arrival (the phone was locked there)
 // outs: fixes outside every area since the last area was first seen; far: first fix on the far side, no arrival yet
 type Open = {
-  dir: Direction; crossing: TripCrossing; dep: Span; bridge: Span | null; arr: (Span & { leftAt: number | null }) | null; counted: boolean;
+  dir: Direction; crossing: TripCrossing; dep: Span | null; bridge: Span | null; arr: (Span & { leftAt: number | null }) | null; counted: boolean;
   blindB: boolean; blindA: boolean; outs: number[]; far: number | null;
 };
+/** where a fix outside every area is: near the arrival hall (its approach road), far from the departure checkpoint */
+export interface FixAt { nearArr?: boolean; farFromDep?: boolean }
 
 const mins = (ms: number) => Math.round(ms / 60_000);
 /** no fix outside every area between the last sighting before and the first one after: we can't tell where the time went */
 const blind = (outs: number[], before: number, after: number) => !outs.some((t) => t > before && t < after - EDGE_MS);
+const startOf = (c: Open) => c.dep?.first ?? c.bridge!.first;
+/** the last time we saw you on the way: at the departure checkpoint or on the bridge */
+const lastOf = (c: Open) => Math.max(c.dep?.last ?? 0, c.bridge?.last ?? 0);
 
 export class TripTracker {
   private cur: Open | null = null;
@@ -46,25 +53,35 @@ export class TripTracker {
   get live(): LiveTrip | null {
     const c = this.cur;
     if (!c) return null;
-    const s = c.arr ?? (c.bridge && c.bridge.last >= c.dep.last ? c.bridge : c.dep);
+    const s = c.arr ?? (c.bridge && (!c.dep || c.bridge.last >= c.dep.last) ? c.bridge : c.dep!);
     const kind = s === c.arr ? 'arr' : s === c.bridge ? 'bridge' : 'dep';
-    return { dir: c.dir, crossing: c.crossing, start: c.dep.first, kind, zone: s.zone, at: s.last };
+    const l: LiveTrip = { dir: c.dir, crossing: c.crossing, start: startOf(c), kind, zone: s.zone, at: s.last };
+    if (!c.dep) l.from = 'bridge';
+    return l;
   }
   /**
-   * A good fix outside every area (side: which side of the border, if sure; nearArr: within reach of the arrival hall,
-   * on its approach road or in it before the geofence has confirmed it). On the far side after the arrival hall: it is
-   * over now. On the far side, away from the arrival hall, with no arrival seen: the phone was locked through it. Once
-   * nothing new has been seen for 20 min, the crossing ends as an estimate (see `guess`).
+   * A good fix outside every area (side: which side of the border, if sure; at: where it is relative to the
+   * checkpoints). On the far side after the arrival hall: it is over now. On the far side, away from the arrival hall,
+   * with no arrival seen: the phone was locked through it; once nothing new has been seen for 20 min, the crossing ends
+   * as an estimate (see `guess`). Still on the near side, far from the checkpoint and no bridge seen for 20 min: you
+   * turned back.
    */
-  onSide(side: 'sg' | 'my' | null, now: number, nearArr = false): Trip | null {
+  onSide(side: 'sg' | 'my' | null, now: number, at: FixAt = {}): Trip | null {
     const c = this.cur;
     if (!c) return null;
     c.outs.push(now);
     if (c.outs.length > 200) c.outs.shift(); // only the latest matter: the gap is always the most recent one
-    if (!side || side !== (c.dir === 'jb_to_sg' ? 'sg' : 'my')) return null;
+    const far = c.dir === 'jb_to_sg' ? 'sg' : 'my';
+    if (side && side !== far) {
+      if (!c.bridge && c.dep && at.farFromDep && now - c.dep.last > MISSED_MS) this.cur = null;
+      // started on the bridge, then only ever seen back on the near side: a GPS blip from beside the bridge
+      if (!c.dep && !c.arr && c.bridge && now - c.bridge.last > MISSED_MS) this.cur = null;
+      return null;
+    }
+    if (!side) return null;
     if (c.arr) return c.arr.leftAt != null ? this.finish() : this.tick(now);
-    if (!nearArr) c.far ??= now;
-    const last = Math.max(c.dep.last, c.bridge?.last ?? 0);
+    if (!at.nearArr) c.far ??= now;
+    const last = lastOf(c);
     if (c.far != null && now - last > MISSED_MS) return this.guess(last, c.far);
     return this.tick(now);
   }
@@ -85,6 +102,9 @@ export class TripTracker {
     const c = p?.crossing ?? (p?.place ? this.zones.get(p.place)?.crossing : undefined);
     return c === 'causeway' || c === 'second_link' ? c : null;
   }
+  private open1(crossing: TripCrossing, dep: Span | null, bridge: Span | null): Open {
+    return { dir: this.dir, crossing, dep, bridge, arr: null, counted: false, blindB: false, blindA: false, outs: [], far: null };
+  }
 
   /** a finished trip, once; `published(zone)` says whether that area is on the live board right now */
   onEvents(evs: ZoneEvent[], now: number, published: (zone: string) => boolean): Trip | null {
@@ -96,33 +116,43 @@ export class TripTracker {
         if (e.op === 'enter' && this.cur?.arr?.leftAt != null) done ??= this.finish();
         continue;
       }
+      if (r === 'dep' && this.cur?.arr) done ??= this.finish(); // a new crossing begins
+      const xing = this.crossingOf(e.zone);
+      if (!this.cur) {
+        // a crossing starts at the departure checkpoint, or on the bridge if that is where the app was opened
+        if (e.op !== 'enter' || !xing || r === 'arr') continue;
+        const span = { zone: e.zone, first: e.ts, last: e.ts };
+        this.cur = r === 'dep' ? this.open1(xing, span, null) : this.open1(xing, null, span);
+      }
+      let c = this.cur;
+      if (xing && xing !== c.crossing) {
+        // the other crossing: a GPS slip, unless it is its departure checkpoint before any bridge (you went there instead)
+        if (r === 'dep' && e.op === 'enter' && !c.bridge && !c.arr) this.cur = this.open1(xing, { zone: e.zone, first: e.ts, last: e.ts }, null);
+        continue;
+      }
+      if (r === 'dep' && c.bridge && !c.arr && c.bridge.last - c.bridge.first < NEAR_MS) {
+        // a moment on the bridge, then the checkpoint again: that was a GPS blip, not the crossing
+        if (c.dep) { c.bridge = null; c.blindB = false; c.outs = []; }
+        else this.cur = c = this.open1(c.crossing, { zone: e.zone, first: e.ts, last: e.ts }, null);
+      }
       if (r === 'dep') {
-        if (this.cur?.arr) done ??= this.finish(); // a new crossing begins
-        if (!this.cur) {
-          if (e.op !== 'enter') continue;
-          const c = this.crossingOf(e.zone);
-          if (!c) continue;
-          this.cur = { dir: this.dir, crossing: c, dep: { zone: e.zone, first: e.ts, last: e.ts }, bridge: null, arr: null, counted: false, blindB: false, blindA: false, outs: [], far: null };
-        }
-        const d = this.cur.dep;
+        if (!c.dep || c.bridge) continue; // on the bridge for a while already: a jump back, not a new queue
+        const d = c.dep;
         d.last = Math.max(d.last, e.ts);
-        if (this.cur.far != null && e.ts >= this.cur.far) this.cur.far = null; // back at the checkpoint: not over yet
+        if (c.far != null && e.ts >= c.far) c.far = null; // back at the checkpoint: not over yet
         if (this.zones.get(e.zone)?.kind === 'ciq_departure') d.zone = e.zone;
-      } else if (this.cur) {
-        const c = this.cur;
-        if (r === 'bridge') {
-          if (!c.bridge) { c.blindB = blind(c.outs, c.dep.last, e.ts); c.outs = []; }
-          const b = (c.bridge ??= { zone: e.zone, first: e.ts, last: e.ts });
-          b.last = Math.max(b.last, e.ts);
-          if (c.far != null && e.ts >= c.far) c.far = null;
-        } else {
-          if (!c.arr) { c.blindA = blind(c.outs, c.bridge?.last ?? c.dep.last, e.ts); c.outs = []; }
-          const a = (c.arr ??= { zone: e.zone, first: e.ts, last: e.ts, leftAt: null });
-          a.last = Math.max(a.last, e.ts);
-          a.leftAt = e.op === 'exit' ? e.ts : null;
-        }
-      } else continue;
-      if (e.op !== 'exit' && published(e.zone)) this.cur.counted = true;
+      } else if (r === 'bridge') {
+        if (!c.bridge) { c.blindB = !!c.dep && blind(c.outs, c.dep.last, e.ts); c.outs = []; }
+        const b = (c.bridge ??= { zone: e.zone, first: e.ts, last: e.ts });
+        b.last = Math.max(b.last, e.ts);
+        if (c.far != null && e.ts >= c.far) c.far = null;
+      } else {
+        if (!c.arr) { c.blindA = blind(c.outs, lastOf(c), e.ts); c.outs = []; }
+        const a = (c.arr ??= { zone: e.zone, first: e.ts, last: e.ts, leftAt: null });
+        a.last = Math.max(a.last, e.ts);
+        a.leftAt = e.op === 'exit' ? e.ts : null;
+      }
+      if (e.op !== 'exit' && published(e.zone)) c.counted = true;
     }
     return done;
   }
@@ -138,9 +168,9 @@ export class TripTracker {
       if (c.arr.leftAt != null ? now - c.arr.leftAt >= LEFT_MS : now - c.arr.last >= LOST_MS) return this.finish();
       return null;
     }
-    const last = Math.max(c.dep.last, c.bridge?.last ?? 0);
+    const last = lastOf(c);
     if (guessOk && c.far != null && now - last > GUESS_MS) return this.guess(last, c.far);
-    if (now - c.dep.first > LONGEST_MS) this.cur = null;
+    if (now - startOf(c) > LONGEST_MS) this.cur = null;
     return null;
   }
 
@@ -159,11 +189,11 @@ export class TripTracker {
     const c = this.cur;
     this.cur = null;
     if (!c || (!c.arr && guessEnd == null)) return null;
-    const start = c.dep.first;
+    const start = startOf(c);
     // a gap the phone was locked through is split halfway between the areas on either side
-    let depEnd = c.dep.last;
+    let depEnd = c.dep?.last ?? start;
     let bStart = c.bridge?.first ?? 0, bEnd = c.bridge?.last ?? 0;
-    if (c.bridge && c.blindB) depEnd = bStart = (depEnd + bStart) / 2;
+    if (c.dep && c.bridge && c.blindB) depEnd = bStart = (depEnd + bStart) / 2;
     let aStart: number, end: number;
     if (c.arr) {
       aStart = c.arr.first; end = c.arr.last;
@@ -177,13 +207,14 @@ export class TripTracker {
     }
     if (end - start > LONGEST_MS || end <= start) return null;
     const total = mins(end - start);
-    const dep = mins(depEnd - start), bridge = c.bridge ? mins(bEnd - bStart) : 0, arr = mins(end - aStart);
+    const dep = c.dep ? mins(depEnd - start) : 0, bridge = c.bridge ? mins(bEnd - bStart) : 0, arr = mins(end - aStart);
     const between = Math.max(0, total - dep - bridge - arr);
-    const stages: Stage[] = [{ kind: 'dep', zone: c.dep.zone, min: dep }];
+    const stages: Stage[] = c.dep ? [{ kind: 'dep', zone: c.dep.zone, min: dep }] : [];
     if (between > 0) stages.push({ kind: 'between', zone: null, min: between });
     if (c.bridge) stages.push({ kind: 'bridge', zone: c.bridge.zone, min: bridge });
     stages.push(c.arr ? { kind: 'arr', zone: c.arr.zone, min: arr } : { kind: 'arr', zone: null, min: arr, est: true });
     const t: Trip = { id: crypto.randomUUID(), dir: c.dir, crossing: c.crossing, start, end, total, stages, counted: c.counted };
+    if (!c.dep) t.from = 'bridge';
     if (!c.arr) t.estimated = true;
     return t;
   }

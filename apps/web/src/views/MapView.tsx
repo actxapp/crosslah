@@ -36,8 +36,9 @@ export default function MapView() {
       style: theme === 'dark' ? STYLE_DARK : STYLE_LIGHT,
       center: [103.7, 1.4],
       zoom: 10.3,
-      // OSM (ODbL) and OpenMapTiles require visible attribution on the map; the style supplies the text.
-      attributionControl: { compact: true },
+      // OSM (ODbL) and OpenMapTiles require visible attribution on the map; the style supplies the text. One control
+      // only (added below, always open): the built-in one showed the same credits a second time.
+      attributionControl: false,
       dragRotate: false,
     });
     m.addControl(new maplibregl.AttributionControl({ compact: false }), 'top-right'); // stays visible

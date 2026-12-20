@@ -9,7 +9,7 @@ const en = {
   causeway: 'Causeway', second_link: 'Second Link', rts: 'RTS Link',
   min: 'min', minShort: 'm', now: 'now',
   // v1.3.0: the direction follows your side of the border (the crossing words are in i18n-crossing.ts)
-  autoDirNote: (d: string, where: string) => `Showing ${d} because you're in ${where}`, inJohor: 'Johor', inSingapore: 'Singapore',
+  autoSwitched: (d: string, where: string) => `Switched to ${d} · you're in ${where}`, undo: 'Undo', inJohor: 'Johor', inSingapore: 'Singapore',
   whichWay: 'Which way are you going?',
   updated: 'Updated', ago: 'ago', stale: 'Data is more than 3 minutes old. Showing the last values we have.',
   offline: 'Offline. Showing the last values we have.',
@@ -42,7 +42,7 @@ const en = {
   noticeLang: 'Shown as LTA and PUB publish them (English).', moreNotices: (n: number) => `${n} more`,
   placeWdl: 'Woodlands Checkpoint', placeTuas: 'Tuas Checkpoint', placeJbCiq: 'JB CIQ (BSI)', placeKsab: 'JB checkpoint (KSAB)',
   tripLive: 'Timing your crossing', tripLiveSeen: (place: string, time: string, min: number) => `Last seen at ${place}, ${time} · ${min} min so far`,
-  tripLiveHint: 'Open crosslah now and then. No need to keep it on.',
+  tripLiveHint: 'Open crosslah now and then. No need to keep it on.', notSeen: 'not seen',
   onCauseway: (place: string) => `On the Causeway now, heading to ${place}`,
   taxis: (n: number, place: string) => (n === 0 ? `No free taxis within 1 km of ${place} right now` : `${n} free ${n === 1 ? 'taxi' : 'taxis'} within 1 km of ${place}`),
   queueSlow: (road: string, km: string) => `${road}: ${km} km under 20 km/h`,
@@ -213,7 +213,7 @@ export type Dict = typeof en;
 
 const ms: Dict = {
   ...en,
-  autoDirNote: (d: string, where: string) => `Memaparkan ${d} kerana anda berada di ${where}`, inJohor: 'Johor', inSingapore: 'Singapura',
+  autoSwitched: (d: string, where: string) => `Ditukar ke ${d} · anda di ${where}`, undo: 'Batal', inJohor: 'Johor', inSingapore: 'Singapura',
   whichWay: 'Anda pergi ke arah mana?',
   tagline: 'Barisan bas di Tambak dan Laluan Kedua, daripada orang yang beratur.',
   home: 'Utama', plan: 'Rancang', planTrip: 'Perjalanan', navTo: 'Arah ke pusat pemeriksaan:', usuallyWorst: (d, h) => `Biasanya paling sesak: ${d} ${h}`, nextLong: (r) => `Cuti panjang seterusnya: ${r}`, fuelH: (d) => `Harga pam mulai ${d}, seliter`, fuelCardH: 'Minyak di Malaysia', ron95Short: 'Bukan untuk kereta berdaftar asing', diesel: 'Diesel', ron95Note: '(RON95 bukan untuk kereta berdaftar asing)', planCross: 'Sebelum menyeberang', crossLink: 'Apa perlu dibawa dan peraturan setiap hala', routes: 'Laluan', map: 'Peta', trends: 'Trend', cameras: 'Kamera', settings: 'Tetapan',
@@ -246,7 +246,7 @@ const ms: Dict = {
   noticeLang: 'Dipaparkan seperti yang diterbitkan LTA dan PUB (Bahasa Inggeris).', moreNotices: (n: number) => `${n} lagi`,
   placeWdl: 'Pusat Pemeriksaan Woodlands', placeTuas: 'Pusat Pemeriksaan Tuas', placeJbCiq: 'CIQ JB (BSI)', placeKsab: 'CIQ JB (KSAB)',
   tripLive: 'Mengira masa lintasan anda', tripLiveSeen: (place: string, time: string, min: number) => `Kali terakhir dilihat di ${place}, ${time} · ${min} min setakat ini`,
-  tripLiveHint: 'Buka crosslah sekali-sekala. Tak perlu sentiasa dibuka.',
+  tripLiveHint: 'Buka crosslah sekali-sekala. Tak perlu sentiasa dibuka.', notSeen: 'tidak dilihat',
   onCauseway: (place: string) => `Di Tambak sekarang, menuju ${place}`,
   taxis: (n: number, place: string) => (n === 0 ? `Tiada teksi kosong dalam 1 km dari ${place} sekarang` : `${n} teksi kosong dalam 1 km dari ${place}`),
   queueSlow: (road: string, km: string) => `${road}: ${km} km bawah 20 km/j`,
@@ -413,7 +413,7 @@ const ms: Dict = {
 
 const zh: Dict = {
   ...en,
-  autoDirNote: (d: string, where: string) => `显示${d}，因为你在${where}`, inJohor: '柔佛', inSingapore: '新加坡',
+  autoSwitched: (d: string, where: string) => `已切换为 ${d} · 你在${where}`, undo: '撤销', inJohor: '柔佛', inSingapore: '新加坡',
   whichWay: '你要往哪个方向？',
   tagline: '长堤与第二通道巴士排队情况，来自正在排队的人。',
   home: '首页', plan: '规划', planTrip: '行程', navTo: '导航到关卡：', usuallyWorst: (d, h) => `通常最堵：${d} ${h}`, nextLong: (r) => `下一个长周末：${r}`, fuelH: (d) => `${d} 起的油价，每公升`, fuelCardH: '马来西亚油价', ron95Short: '外国注册车辆不能购买', diesel: '柴油', ron95Note: '（外国注册车辆不能购买 RON95）', planCross: '过关须知', crossLink: '要带什么，以及两个方向的规定', routes: '路线', map: '地图', trends: '趋势', cameras: '摄像头', settings: '设置',
@@ -447,7 +447,7 @@ const zh: Dict = {
   noticeLang: '按 LTA 和 PUB 发布的原文显示（英文）。', moreNotices: (n: number) => `还有 ${n} 条`,
   placeWdl: '兀兰关卡', placeTuas: '大士关卡', placeJbCiq: '新山关卡 (BSI)', placeKsab: '新山关卡 (KSAB)',
   tripLive: '正在为你的过关计时', tripLiveSeen: (place: string, time: string, min: number) => `最后一次在${place}（${time}）· 已用 ${min} 分钟`,
-  tripLiveHint: '偶尔打开 crosslah 就好，不必一直开着。',
+  tripLiveHint: '偶尔打开 crosslah 就好，不必一直开着。', notSeen: '未记录',
   onCauseway: (place: string) => `正在长堤上，前往${place}`,
   taxis: (n: number, place: string) => (n === 0 ? `${place} 1 公里内目前没有空德士` : `${place} 1 公里内有 ${n} 辆空德士`),
   queueSlow: (road: string, km: string) => `${road}：${km} 公里时速低于 20 公里`,
@@ -615,7 +615,7 @@ const zh: Dict = {
 // Tamil: machine-assisted draft, to be checked by a native speaker before launch. Missing keys fall back to English.
 const ta: Dict = {
   ...en,
-  autoDirNote: (d: string, where: string) => `நீங்கள் ${where}-இல் இருப்பதால் ${d} காட்டப்படுகிறது`, inJohor: 'ஜொகூர்', inSingapore: 'சிங்கப்பூர்',
+  autoSwitched: (d: string, where: string) => `${d}-க்கு மாற்றப்பட்டது · நீங்கள் ${where}-இல்`, undo: 'செயல்தவிர்', inJohor: 'ஜொகூர்', inSingapore: 'சிங்கப்பூர்',
   whichWay: 'நீங்கள் எந்தப் பக்கம் போகிறீர்கள்?',
   tagline: 'காஸ்வே மற்றும் இரண்டாவது இணைப்பில் பேருந்து வரிசைகள், வரிசையில் நிற்பவர்களிடமிருந்து.',
   home: 'முகப்பு', plan: 'திட்டம்', planTrip: 'பயணம்', navTo: 'சாவடிக்கு வழி:', usuallyWorst: (d: string, h: string) => `பொதுவாக அதிக நெரிசல்: ${d} ${h}`, nextLong: (r: string) => `அடுத்த நீண்ட வார இறுதி: ${r}`, fuelH: (d: string) => `${d} முதல் விலை, லிட்டருக்கு`, fuelCardH: 'மலேசியாவில் எரிபொருள்', ron95Short: 'வெளிநாட்டுப் பதிவு கார்களுக்கு இல்லை', diesel: 'டீசல்', ron95Note: '(வெளிநாட்டுப் பதிவு கார்களுக்கு RON95 இல்லை)', planCross: 'கடப்பதற்கு முன்', crossLink: 'என்ன கொண்டுவர வேண்டும், இரு திசை விதிகள்', routes: 'வழிகள்', map: 'வரைபடம்', trends: 'போக்குகள்', cameras: 'கேமராக்கள்', settings: 'அமைப்புகள்',
@@ -652,7 +652,7 @@ const ta: Dict = {
   noticeLang: 'LTA மற்றும் PUB வெளியிட்டபடி (ஆங்கிலத்தில்) காட்டப்படுகிறது.', moreNotices: (n: number) => `மேலும் ${n}`,
   placeWdl: 'உட்லண்ட்ஸ் சோதனைச் சாவடி', placeTuas: 'துவாஸ் சோதனைச் சாவடி', placeJbCiq: 'ஜொகூர் பாரு CIQ (BSI)', placeKsab: 'ஜொகூர் பாரு CIQ (KSAB)',
   tripLive: 'உங்கள் கடப்பின் நேரம் கணக்கிடப்படுகிறது', tripLiveSeen: (place: string, time: string, min: number) => `கடைசியாக ${place}, ${time} · இதுவரை ${min} நிமி`,
-  tripLiveHint: 'அவ்வப்போது crosslah-ஐத் திறந்தால் போதும். எப்போதும் திறந்திருக்கத் தேவையில்லை.',
+  tripLiveHint: 'அவ்வப்போது crosslah-ஐத் திறந்தால் போதும். எப்போதும் திறந்திருக்கத் தேவையில்லை.', notSeen: 'பதிவாகவில்லை',
   onCauseway: (place: string) => `இப்போது தரைப்பாலத்தில், ${place} நோக்கி`,
   taxis: (n: number, place: string) => (n === 0 ? `${place} அருகே 1 கி.மீ.க்குள் இப்போது காலி டாக்சி இல்லை` : `${place} அருகே 1 கி.மீ.க்குள் ${n} காலி டாக்சிகள்`),
   queueSlow: (road: string, km: string) => `${road}: ${km} கி.மீ. மணிக்கு 20 கி.மீ.க்குக் கீழ்`,

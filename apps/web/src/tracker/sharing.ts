@@ -1,7 +1,7 @@
 // Browser glue: watchPosition (foreground only, after opt-in) -> Geofence -> VisitQueue -> Supabase RPC.
 // the geofence (and turf.js under it) is loaded only when sharing starts, so people who never share don't download it
 import type { Direction, GeoZone, Geofence, ZoneEvent } from './geofence';
-import type { LiveTrip, Trip, TripTracker } from './trip';
+import type { FixAt, LiveTrip, Trip, TripTracker } from './trip';
 import type { Side } from '../lib/side';
 import type { ZoneProps } from '../lib/types';
 import { VisitQueue, peekAnon, rpcSender } from './visits';
@@ -17,7 +17,10 @@ const TURNSTILE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string) || '1x
 const SKEY = 'bp.session.v1';
 const TRIPS_KEY = 'bp.trips.v1';
 const GOOD_M = 75; // geofence.ts MAX_ACCURACY_M: fixes rougher than this say nothing about where you are
-const NEAR_ARR_M = 1000; // this close to the arrival checkpoint, you may still be on its approach road or in it // trip.ts TRIPS_KEY; written out here so this file doesn't load trip.ts up front
+const NEAR_ARR_M = 1000; // this close to the arrival checkpoint, you may still be on its approach road or in it
+// further than this from the departure checkpoint, on its side, with no bridge: you turned back. The Second Link's
+// checkpoints sit up to 2 km from its bridge, so it gets more room.
+const FAR_DEP_M = { causeway: 2000, second_link: 3000 } as const; // trip.ts TRIPS_KEY; written out here so this file doesn't load trip.ts up front
 
 declare global {
   interface Window { turnstile?: { render: (el: HTMLElement, o: Record<string, unknown>) => string; remove: (id: string) => void } }
@@ -114,13 +117,21 @@ export class Sharing {
   setZones(z: GeoZone[]) { this.zones = z; this.geo?.setZones(z); }
   setProps(m: Map<string, ZoneProps>) { this.props = m; this.trips?.setZones(m); }
   setDirection(d: Direction) { this.dir = d; this.geo?.setDirection(d); this.trips?.setDirection(d); this.queue.abandon(); if (this.trips) this.emit({}); }
-  /** within reach of an arrival checkpoint this way */
-  private nearArrival(lat: number, lng: number) {
+  /** checkpoint points of one kind this way (optionally one crossing's only) */
+  private points(kind: 'ciq_arrival' | 'ciq_departure', crossing?: string) {
     const pts: [number, number][] = [];
     for (const p of this.props.values()) {
-      if (p.kind === 'ciq_arrival' && (p.dir === 'both' || p.dir === this.dir) && Number.isFinite(p.lat) && Number.isFinite(p.lng)) pts.push([p.lat, p.lng]);
+      if (p.kind === kind && (p.dir === 'both' || p.dir === this.dir) && (!crossing || p.crossing === crossing) && Number.isFinite(p.lat) && Number.isFinite(p.lng)) pts.push([p.lat, p.lng]);
     }
-    return !!this.nearAny?.(lat, lng, pts, NEAR_ARR_M);
+    return pts;
+  }
+  /** where a fix is relative to the checkpoints this way (for the crossing's estimate and "turned back") */
+  private fixAt(lat: number, lng: number): FixAt {
+    const near = this.nearAny;
+    if (!near) return {};
+    const known = this.points('ciq_departure').length > 0;
+    const nearDep = (Object.keys(FAR_DEP_M) as (keyof typeof FAR_DEP_M)[]).some((x) => near(lat, lng, this.points('ciq_departure', x), FAR_DEP_M[x]));
+    return { nearArr: near(lat, lng, this.points('ciq_arrival'), NEAR_ARR_M), farFromDep: known && !nearDep };
   }
   /** a crossing is under way (ends one that is already over first) */
   get tripOpen() { this.tickTrip(Date.now()); return this.trips?.open ?? false; }
@@ -230,7 +241,7 @@ export class Sharing {
         const side = this.sideOf?.(lat, lng, accuracy) ?? null;
         // outside every area on the far side: a crossing under way is over, or was missed (phone locked through it)
         // only good fixes, and not one that may already be in an area the geofence has yet to confirm
-        if (!geo.current && this.trips && accuracy <= GOOD_M && !geo.pending) this.keep(this.trips.onSide(side, now, this.nearArrival(lat, lng)), now);
+        if (!geo.current && this.trips && accuracy <= GOOD_M && !geo.pending) this.keep(this.trips.onSide(side, now, this.fixAt(lat, lng)), now);
         this.onSide(side, geo.current !== null, this.trips?.open ?? false);
         this.emit({});
       },

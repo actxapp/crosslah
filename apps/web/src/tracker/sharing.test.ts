@@ -142,7 +142,7 @@ describe('direction from your side and your crossing (v1.3.0)', () => {
     { id: 'sg_woodlands_arr', dir: 'jb_to_sg' as const, geom: sq(...P.arr) },
   ];
   const props = new Map([
-    ['my_bsi_dep', { id: 'my_bsi_dep', kind: 'ciq_departure', dir: 'jb_to_sg', crossing: 'causeway' }],
+    ['my_bsi_dep', { id: 'my_bsi_dep', kind: 'ciq_departure', dir: 'jb_to_sg', crossing: 'causeway', lat: P.dep[0], lng: P.dep[1] }],
     ['causeway_jb_sg', { id: 'causeway_jb_sg', kind: 'bridge', dir: 'jb_to_sg', crossing: 'causeway' }],
     ['sg_woodlands_arr', { id: 'sg_woodlands_arr', kind: 'ciq_arrival', dir: 'jb_to_sg', crossing: 'causeway', lat: P.arr[0], lng: P.arr[1] }],
   ]) as unknown as Map<string, import('../lib/types').ZoneProps>;
@@ -255,6 +255,22 @@ describe('direction from your side and your crossing (v1.3.0)', () => {
     for (const [p, m] of [[P.arr, 56], [P.arr, 57], [P.arr, 66], [P.kranji, 67], [P.kranji, 68], [P.kranji, 75]] as const) geo.ok!(at(p, m));
     expect(got).toHaveBeenCalledTimes(1);
     expect(got.mock.calls[0][0].estimated).toBeUndefined();
+    s.pause();
+  });
+  it('gave up in the BSI queue and went home to Larkin: the strip goes, no card', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    const geo = browser();
+    const s = new Sharing(zones, 'jb_to_sg');
+    s.setProps(props);
+    const got = vi.fn();
+    s.onTrip = got;
+    await s.start();
+    for (const [p, m] of [[P.dep, 0], [P.dep, 1], [P.dep, 10]] as const) geo.ok!(at(p, m));
+    const larkin = [1.4952, 103.7413] as const;
+    for (const m of [25, 25, 32]) geo.ok!(at(larkin, m));
+    expect(s.status.trip).toBeNull();
+    expect(got).not.toHaveBeenCalled();
     s.pause();
   });
   it('location turned off mid-crossing: the strip goes', async () => {

@@ -24,7 +24,10 @@ export function TripStrip({ live }: { live: LiveTrip | null }) {
     <section className="trip-live" aria-labelledby="h-trip-live">
       <h2 id="h-trip-live"><span className="trip-dot" aria-hidden="true" />{t.tripLive}</h2>
       <ol className="trip-stops" aria-hidden="true">
-        {STOPS.map((k, i) => <li key={k} className={i < at ? 'done' : i === at ? 'here' : undefined}><span>{name(k)}</span></li>)}
+        {STOPS.map((k, i) => {
+          const skip = i === 0 && live.from === 'bridge'; // opened on the bridge: the checkpoint before it was not seen
+          return <li key={k} className={skip ? 'skip' : i < at ? 'done' : i === at ? 'here' : undefined}><span>{name(k)}{skip ? <small>{t.notSeen}</small> : null}</span></li>;
+        })}
       </ol>
       <p className="trip-seen">{t.tripLiveSeen(l.place, l.time, l.min)}</p>
       <p className="trip-hint">{t.tripLiveHint}</p>

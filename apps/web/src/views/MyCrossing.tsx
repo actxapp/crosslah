@@ -47,7 +47,7 @@ export function CrossingCard({ version }: { version: number }) {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
       </div>
-      <p className="xing-sub">{t[trip.dir]} · {t[trip.crossing]} · {w.day}, {w.from}–{w.to}</p>
+      <p className="xing-sub">{t[trip.dir]} · {trip.from === 'bridge' ? cw.fromBridge(t[trip.crossing]) : t[trip.crossing]} · {w.day}, {w.from}–{w.to}</p>
       <p className="xing-total">{trip.estimated ? <span className="xing-about">{cw.aboutWord} </span> : null}<strong>{trip.total}</strong> {t.min}</p>
       <Stages trip={trip} />
       {trip.estimated ? <p className="muted small">{cw.estNote(crossingRows(trip, t, cw).at(-1)!.label)}</p> : null}
@@ -75,7 +75,7 @@ export function CrossingList({ version }: { version: number }) {
             return (
               <li key={tr.id}>
                 <details>
-                  <summary><span>{t[tr.dir]} · {t[tr.crossing]}<small>{w.day}, {w.from}</small></span><b>{tr.estimated ? cw.about(tr.total, t.min) : `${tr.total} ${t.min}`}</b></summary>
+                  <summary><span>{t[tr.dir]} · {tr.from === 'bridge' ? cw.fromBridge(t[tr.crossing]) : t[tr.crossing]}<small>{w.day}, {w.from}</small></span><b>{tr.estimated ? cw.about(tr.total, t.min) : `${tr.total} ${t.min}`}</b></summary>
                   <Stages trip={tr} />
                 </details>
               </li>

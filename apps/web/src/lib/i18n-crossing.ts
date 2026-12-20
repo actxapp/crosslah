@@ -14,6 +14,8 @@ const en = {
   sharedCount: (n: number) => `You've shared ${n} crossing${n === 1 ? '' : 's'}`,
   tripTitle: (d: string, m: number) => `I crossed ${d} in ${m} min`,
   tripTitleAbout: (d: string, m: number) => `I crossed ${d} in about ${m} min`,
+  fromBridge: (n: string) => `From the ${n}`, tripTitleBridge: (n: string, m: number) => `I crossed the ${n} in ${m} min`,
+  tripTitleBridgeAbout: (n: string, m: number) => `I crossed the ${n} in about ${m} min`,
   about: (n: number, min: string) => `about ${n} ${min}`, aboutWord: 'about',
   estNote: (place: string) => `${place} is estimated: your phone was locked there. Open crosslah there next time for the exact time.`,
 };
@@ -30,6 +32,8 @@ const ms: CrossingWords = {
   sharedCount: (n: number) => `Anda telah berkongsi ${n} lintasan`,
   tripTitle: (d: string, m: number) => `Saya melintas ${d} dalam ${m} min`,
   tripTitleAbout: (d: string, m: number) => `Saya melintas ${d} dalam kira-kira ${m} min`,
+  fromBridge: (n: string) => `Dari ${n}`, tripTitleBridge: (n: string, m: number) => `Saya melintas ${n} dalam ${m} min`,
+  tripTitleBridgeAbout: (n: string, m: number) => `Saya melintas ${n} dalam kira-kira ${m} min`,
   about: (n: number, min: string) => `kira-kira ${n} ${min}`, aboutWord: 'kira-kira',
   estNote: (place: string) => `${place} dianggarkan: telefon anda dikunci di sana. Buka crosslah di sana lain kali untuk masa yang tepat.`,
 };
@@ -45,6 +49,8 @@ const zh: CrossingWords = {
   sharedCount: (n: number) => `你已分享 ${n} 次过关`,
   tripTitle: (d: string, m: number) => `我 ${m} 分钟过关（${d}）`,
   tripTitleAbout: (d: string, m: number) => `我约 ${m} 分钟过关（${d}）`,
+  fromBridge: (n: string) => `从${n}开始`, tripTitleBridge: (n: string, m: number) => `我 ${m} 分钟过${n}`,
+  tripTitleBridgeAbout: (n: string, m: number) => `我约 ${m} 分钟过${n}`,
   about: (n: number, min: string) => `约 ${n} ${min}`, aboutWord: '约',
   estNote: (place: string) => `${place}为估算：当时手机已锁屏。下次在那里打开 crosslah，就能得到准确时间。`,
 };
@@ -60,6 +66,8 @@ const ta: CrossingWords = {
   sharedCount: (n: number) => `நீங்கள் ${n} கடப்புகளைப் பகிர்ந்துள்ளீர்கள்`,
   tripTitle: (d: string, m: number) => `${d}: ${m} நிமிடத்தில் கடந்தேன்`,
   tripTitleAbout: (d: string, m: number) => `${d}: சுமார் ${m} நிமிடத்தில் கடந்தேன்`,
+  fromBridge: (n: string) => `${n} முதல்`, tripTitleBridge: (n: string, m: number) => `${n}: ${m} நிமிடத்தில் கடந்தேன்`,
+  tripTitleBridgeAbout: (n: string, m: number) => `${n}: சுமார் ${m} நிமிடத்தில் கடந்தேன்`,
   about: (n: number, min: string) => `சுமார் ${n} ${min}`, aboutWord: 'சுமார்',
   estNote: (place: string) => `${place} மதிப்பீடு: அங்கே உங்கள் தொலைபேசி பூட்டப்பட்டிருந்தது. அடுத்த முறை அங்கே crosslah-ஐத் திறந்தால் சரியான நேரம் கிடைக்கும்.`,
 };

@@ -735,6 +735,16 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 .board-head span { padding-right: 4px; }
 /* RTS Link placeholder row */
 .board-row.rts .board-name strong { color: var(--board-sub); }
+/* v1.4.0: phones — "min" once in the corner instead of in every cell, so the numbers breathe and names stay on one line */
+.board-head .board-unit { visibility: hidden; text-align: left; font-weight: 600; }
+@media (max-width: 420px) {
+  .board-head, .board-row { grid-template-columns: minmax(0, 1.8fr) repeat(4, minmax(0, 1fr)); column-gap: 4px; padding: 0 10px 0 14px; }
+  .board .unit { display: none; }
+  .board-head .board-unit { visibility: visible; }
+  .board-head span { font-size: 0.6875rem; white-space: nowrap; }
+  .board-name strong { font-size: 0.92rem; white-space: nowrap; }
+  .way-ask .btn { white-space: nowrap; font-size: 0.9rem; padding-left: 10px; padding-right: 10px; }
+}
 .rts-soon { grid-column: 2 / -1; font-size: 0.8rem; line-height: 1.3; color: var(--board-sub); padding: 8px 4px 8px 0; text-align: right; }
 .mode-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .mode-mark { width: calc((100% - 8px) / 4); }
@@ -754,7 +764,7 @@ select { padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); 
 /* Plan tab: Trip | Trends switch */
 .plan-switch { max-width: 720px; margin: 0 auto; padding: 12px 14px 0; }
 .plan-switch .seg { width: 100%; }
-.plan-switch .seg button { flex: 1; }
+.plan-switch .seg button { flex: 1 1 auto; padding-left: 8px; padding-right: 8px; } /* sized to their words: "Before you cross" fits a phone */
 /* Map tab: the route list sits under the map; leave room so its heading peeks above the tab bar */
 .map { height: min(calc(100dvh - 290px), 58dvh); min-height: 300px; }
 .route-index { padding-top: 8px; }
@@ -992,11 +1002,17 @@ button.set-link { width: 100%; background: none; border: 0; font: inherit; text-
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22); animation: note-up 0.3s var(--ease) both; }
 @keyframes note-up { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 /* the direction changed by itself: a short line hanging under the pill (out of the header's flow) */
-.dir-status { position: absolute; top: calc(100% + 6px); right: 14px; max-width: calc(100% - 28px); pointer-events: none; }
-.dir-note { margin: 0; background: var(--ink); color: var(--surface); padding: 8px 14px; border-radius: 12px; font-size: 0.875rem; font-weight: 600;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22); animation: note-down 0.3s var(--ease) both; }
-@keyframes note-down { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .dir-note { animation: none; } }
+/* v1.4.0: the direction changed by itself — a line in the page under the header, never over the board */
+.dir-line { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.22s var(--ease), opacity 0.22s var(--ease); max-width: 560px; margin: 0 auto; padding: 0 16px; }
+.dir-line.open { grid-template-rows: 1fr; opacity: 1; }
+.dir-line-in { overflow: hidden; min-height: 0; }
+.dir-line p { margin: 4px 0 6px; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); font-size: 0.875rem; font-weight: 600; line-height: 1.3; }
+.dir-line p > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dir-line p > span { flex: 1; min-width: 0; }
+.dir-undo { flex: none; min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 10px; border: 0; background: transparent; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+.dir-undo:hover { background: var(--bg); }
+.dir-undo:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .dir-line { transition: none; } }
 
 /* bottom tabs: a floating glass capsule; Now raised in the middle; a soft capsule glides to the lit side tab */
 .tabs { position: fixed; z-index: 20; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100% - 24px));
@@ -1024,8 +1040,9 @@ button.set-link { width: 100%; background: none; border: 0; font: inherit; text-
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--surface) 80%, transparent), 0 10px 24px color-mix(in srgb, #1f5fbf 45%, transparent); }
 /* the ring around Now follows the logo's needle: green, amber or red (each theme's own shade), see-through; neutral without live data */
 html[data-traffic='1'] { --now-ring: var(--ok); } html[data-traffic='2'] { --now-ring: var(--busy); } html[data-traffic='3'] { --now-ring: var(--jam); }
-html[data-traffic] .tabs a.tab-now { box-shadow: 0 0 0 5px color-mix(in srgb, var(--now-ring) 55%, transparent), 0 8px 20px rgba(10, 24, 40, 0.25); }
-html[data-traffic] .tabs a.tab-now[aria-current='page'] { box-shadow: 0 0 0 5px color-mix(in srgb, var(--now-ring) 70%, transparent), 0 10px 24px color-mix(in srgb, #1f5fbf 45%, transparent); }
+/* v1.4.0: a thin gap of the page colour between the blue button and the traffic ring, so red and blue don't blur */
+html[data-traffic] .tabs a.tab-now { box-shadow: 0 0 0 2px var(--surface), 0 0 0 6px color-mix(in srgb, var(--now-ring) 75%, transparent), 0 8px 20px rgba(10, 24, 40, 0.25); }
+html[data-traffic] .tabs a.tab-now[aria-current='page'] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 6px var(--now-ring), 0 10px 24px color-mix(in srgb, #1f5fbf 45%, transparent); }
 .page-fail { display: grid; gap: 12px; justify-items: start; }
 .tabs a.tab-now svg { width: 22px; height: 22px; stroke-width: 2.1; }
 :lang(ta) .tabs a { font-size: 0.6rem; }
@@ -1089,7 +1106,15 @@ html.settled .strip, html.settled .dbar i, html.settled .comm-stats strong { ani
 .trip-stops li.done::after { background: var(--accent); border-color: var(--accent); }
 .trip-stops li.here::after { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
 .trip-stops li.here span { color: var(--ink); font-weight: 700; }
+.trip-stops li span small { display: block; font-size: 0.7rem; opacity: 0.8; }
+.trip-stops li.skip::after { border-style: dashed; }
+.trip-stops li.skip + li.here::before { background: var(--line); } /* nothing done yet: grey both sides */
+.trip-stops li.skip + li.done::before { background: linear-gradient(90deg, var(--line) 50%, var(--accent) 50%); }
 @media (prefers-reduced-motion: reduce) { .trip-live, .trip-dot { animation: none; } }
 .xing-share { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; font-weight: 600; }
 /* v1.3.0: the notice the Privacy Notice promises before a change to location sharing */
 .share-new { margin: 6px 0 0; color: var(--ink-2); }
+
+/* v1.4.0 touch targets: map zoom and favourite stars big enough for a thumb */
+.maplibregl-ctrl.maplibregl-ctrl-group button { width: 40px; height: 40px; } /* beats the map library's own CSS, which loads later */
+.fav { min-width: 44px; min-height: 44px; }

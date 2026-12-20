@@ -567,7 +567,7 @@ function Board({ answers, sel, onPick, children }: { answers: Answers; sel: { c:
   return (
     <section className="board" aria-labelledby="board-h">
       <h1 id="board-h" className="sr-only">{t.boardH}</h1>
-      <div className="board-head" aria-hidden="true"><span />{MODES.map((m) => <span key={m}>{label[m]}</span>)}</div>
+      <div className="board-head" aria-hidden="true"><span className="board-unit">{t.min}</span>{MODES.map((m) => <span key={m}>{label[m]}</span>)}</div>
       {CROSSINGS.map((c) => {
         const lvl = answers[c][sel.m].level || answers[c].car.level;
         return (

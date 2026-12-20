@@ -14,9 +14,11 @@ export interface TripCardModel { title: string; when: string; crossing: string; 
 export function tripModel(trip: Trip, lang: Lang, t: Dict): TripCardModel {
   const w = tripWhen(trip, lang), cw = CROSSING_WORDS[lang];
   return {
-    title: (trip.estimated ? cw.tripTitleAbout : cw.tripTitle)(t[trip.dir], trip.total),
+    title: trip.from === 'bridge'
+      ? (trip.estimated ? cw.tripTitleBridgeAbout : cw.tripTitleBridge)(t[trip.crossing], trip.total)
+      : (trip.estimated ? cw.tripTitleAbout : cw.tripTitle)(t[trip.dir], trip.total),
     when: `${w.day}, ${w.from}`,
-    crossing: t[trip.crossing],
+    crossing: trip.from === 'bridge' ? `${t[trip.dir]} · ${cw.fromBridge(t[trip.crossing])}` : t[trip.crossing],
     rows: crossingRows(trip, t, cw),
     minWord: t.min,
     about: cw.about,
