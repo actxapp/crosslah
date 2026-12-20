@@ -1,9 +1,12 @@
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { pickCommit } from './src/lib/commit';
 import { versionImage } from './build/og';
+import { HOW_PATH, howPage, llmsTxt, metaDescription, robotsTxt, sitemapXml, webAppJsonLd } from './build/seo';
+import { DICTS } from './src/lib/i18n';
+import { wordmark } from '../../tools/brand/logo.mjs';
 import react from '@vitejs/plugin-react';
 
 /** Link previews (WhatsApp, Messenger, Telegram) need absolute URLs: __SITE_URL__ in index.html becomes VITE_SITE_URL
@@ -40,6 +43,25 @@ const buildStamp = (): Plugin => ({
   },
 });
 
+/** Search engines and AI assistants: robots.txt, sitemap.xml, llms.txt and the How tab as a plain page
+ *  (build/seo.ts), plus the home page's WebApplication description (from its meta description). */
+const seoHead = (url: string): Plugin => ({
+  name: 'seo-head',
+  transformIndexHtml: (html) => html.replace('</head>', `  ${webAppJsonLd(url, metaDescription(html))}\n  </head>`),
+});
+const seoFiles = (url: string): Plugin => ({
+  name: 'seo-files',
+  apply: 'build',
+  closeBundle() {
+    const out = (f: string) => fileURLToPath(new URL(`./dist/${f}`, import.meta.url));
+    mkdirSync(out(HOW_PATH.slice(1)), { recursive: true });
+    writeFileSync(out(`${HOW_PATH.slice(1)}index.html`), howPage(DICTS.en, url, wordmark()));
+    writeFileSync(out('robots.txt'), robotsTxt(url));
+    writeFileSync(out('sitemap.xml'), sitemapXml(url));
+    writeFileSync(out('llms.txt'), llmsTxt(DICTS.en, url));
+  },
+});
+
 /** The map chunk is MapLibre (~1.1 MB) and loads only on the Map tab, so Vite's one size warning is raised past it.
  *  Every other chunk, the first download above all, still warns past 500 kB. */
 const MAP_CHUNK = 'MapView';
@@ -55,10 +77,12 @@ const chunkBudget = (limit = 500_000): Plugin => ({
   },
 });
 
+const SITE = (mode: string) => (loadEnv(mode, process.cwd(), 'VITE_').VITE_SITE_URL || 'https://crosslah.app').replace(/\/$/, '');
+
 // In dev, /session and /data/* are proxied to `wrangler dev` (port 8787).
 export default defineConfig(({ mode }) => ({
   define: { __APP_VERSION__: JSON.stringify(VERSION), __APP_COMMIT__: JSON.stringify(COMMIT) },
-  plugins: [react(), buildStamp(), chunkBudget(), siteUrl(loadEnv(mode, process.cwd(), 'VITE_').VITE_SITE_URL || 'https://crosslah.app')],
+  plugins: [react(), buildStamp(), chunkBudget(), siteUrl(SITE(mode)), seoHead(SITE(mode)), seoFiles(SITE(mode))],
   build: { chunkSizeWarningLimit: 1200 },
   server: {
     proxy: {

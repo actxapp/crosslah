@@ -170,6 +170,7 @@ const en = {
   fxNote: (d: string) => `Bank Negara Malaysia noon middle rate, ${d}. A guide only: money changers and banks quote their own rates.`,
   fxAmount: 'Amount', fxSwap: 'Swap currencies',
   howLink: 'How we estimate',
+  howPage: 'Open this as a web page you can share',
   notAffiliated: 'crosslah is independent and not affiliated with ICA, LTA, JPJ, the Immigration Department of Malaysia or any bus operator. Times are estimates for reference only. Always follow officers and official signs at the checkpoint.',
   how: {
     title: 'How we estimate',
@@ -366,6 +367,7 @@ const ms: Dict = {
   fxNote: (d) => `Kadar tengah tengah hari Bank Negara Malaysia, ${d}. Panduan sahaja: pengurup wang dan bank menetapkan kadar sendiri.`,
   fxAmount: 'Jumlah', fxSwap: 'Tukar mata wang',
   howLink: 'Cara kami menganggar',
+  howPage: 'Buka sebagai halaman web untuk dikongsi (Bahasa Inggeris)',
   notAffiliated: 'crosslah adalah bebas dan tidak bergabung dengan ICA, LTA, JPJ, Jabatan Imigresen Malaysia atau mana-mana pengendali bas. Masa ialah anggaran untuk rujukan sahaja. Sentiasa ikut arahan pegawai dan papan tanda rasmi di pusat pemeriksaan.',
   how: {
     title: 'Cara kami menganggar',
@@ -562,6 +564,7 @@ const zh: Dict = {
   fxNote: (d) => `马来西亚国家银行中午中间价，${d}。仅供参考：兑换商和银行有各自的汇率。`,
   fxAmount: '金额', fxSwap: '交换货币',
   howLink: '我们如何估算',
+  howPage: '以可分享的网页打开（英文）',
   notAffiliated: 'crosslah 是独立服务，与 ICA、LTA、JPJ、马来西亚移民局或任何巴士营运商均无关联。时间仅为估计，仅供参考。请始终遵从关卡官员和官方指示。',
   how: {
     title: '我们如何估算',
@@ -764,6 +767,7 @@ const ta: Dict = {
   fxNote: (d: string) => `பேங்க் நெகாரா மலேசியாவின் மதிய நடு விகிதம், ${d}. வழிகாட்டி மட்டுமே: நாணய மாற்றுநர்களும் வங்கிகளும் தங்கள் சொந்த விகிதங்களைக் கூறுவர்.`,
   fxAmount: 'தொகை', fxSwap: 'நாணயங்களை மாற்று',
   howLink: 'நாங்கள் எவ்வாறு மதிப்பிடுகிறோம்',
+  howPage: 'பகிரக்கூடிய இணையப் பக்கமாகத் திறக்கவும் (ஆங்கிலம்)',
   notAffiliated: 'crosslah ஒரு சுயாதீன சேவை; ICA, LTA, JPJ, மலேசிய குடிவரவுத் துறை அல்லது எந்தப் பேருந்து இயக்குநருடனும் தொடர்புடையது அல்ல. நேரங்கள் குறிப்புக்கான மதிப்பீடுகள் மட்டுமே. சோதனைச் சாவடியில் எப்போதும் அதிகாரிகளையும் அதிகாரப்பூர்வ அறிவிப்புகளையும் பின்பற்றவும்.',
   how: {
     title: 'நாங்கள் எவ்வாறு மதிப்பிடுகிறோம்',

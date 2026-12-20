@@ -1,5 +1,6 @@
 import { useApp } from '../lib/store';
 import { LegalLinks } from './Legal';
+import { HOW_PATH } from '../lib/pages';
 
 /** Plain-language method page: how each number on the screen is made. */
 export default function How() {
@@ -14,6 +15,7 @@ export default function How() {
         </section>
       ))}
       <p className="muted small">{t.notAffiliated}</p>
+      <p className="small"><a href={HOW_PATH}>{t.howPage}</a></p>
       <LegalLinks />
     </article>
   );
