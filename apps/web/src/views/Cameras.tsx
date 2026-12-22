@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fmtTime } from '../lib/i18n';
 import { useApp } from '../lib/store';
-import { Updated } from '../ui';
+import { Pills, Updated } from '../ui';
 import { camerasFor, facing, savedFrame } from '../lib/cameras';
 import { LiveFrame } from './LiveFrame';
 
@@ -95,10 +95,9 @@ export function CamViewer({ id, onClose }: { id: string; onClose: () => void }) 
         </div>
       ) : null}
       <div className="cv-bar">
-        <div className="seg" role="group">
-          <button type="button" className={mode === 'live' ? 'on' : ''} aria-pressed={mode === 'live'} onClick={() => { setMode('live'); setPlaying(false); }}>{t.camLive}</button>
-          <button type="button" className={mode === 'replay' ? 'on' : ''} aria-pressed={mode === 'replay'} onClick={replay} disabled={frames.length < 2}>{t.replay}</button>
-        </div>
+        <Pills<'live' | 'replay'> label={t.camLive} value={mode}
+          onChange={(v) => { if (v === 'live') { setMode('live'); setPlaying(false); } else replay(); }}
+          options={[{ v: 'live', label: t.camLive }, { v: 'replay', label: t.replay, disabled: frames.length < 2 }]} />
         {mode === 'replay' ? (
           <>
             <input type="range" min={0} max={Math.max(0, last)} value={Math.min(i, last)}

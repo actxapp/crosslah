@@ -25,3 +25,15 @@ export function alertsFor(doc: { generated_at?: string; alerts_at?: string; aler
     earlier: mine.filter((a) => a.closed && now - Date.parse(a.closed) <= 24 * 3600_000),
   };
 }
+
+/** LTA starts each message with its own "(22/12)20:14" stamp; the row shows the time in words instead. */
+export const stripStamp = (msg: string): string => msg.replace(/^\(\d{1,2}\/\d{1,2}\)\s*\d{1,2}:\d{2}\s*/, '');
+
+const LOC = { en: 'en-SG', ms: 'ms-MY', zh: 'zh-CN', ta: 'ta-SG' } as const;
+/** "22 Dec, 8:14 pm" in Singapore time, in the reader's language. */
+export function alertWhen(iso: string, lang: keyof typeof LOC): string {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString(LOC[lang], { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' });
+  const time = d.toLocaleTimeString(LOC[lang], { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Singapore' });
+  return `${day}, ${time}`;
+}

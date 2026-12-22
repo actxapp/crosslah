@@ -48,6 +48,6 @@ describe('liveLine', () => {
       .toEqual({ place: 'Causeway', time: '3:17 pm', min: 40 });
     expect(liveLine({ dir: 'jb_to_sg', crossing: 'second_link', start, kind: 'dep', zone: 'x', at: start }, t, 'en', start).place).toBe('JB checkpoint (KSAB)');
     expect(liveLine({ dir: 'sg_to_jb', crossing: 'causeway', start, kind: 'dep', zone: 'x', at: start }, t, 'en', start).place).toBe('Woodlands Checkpoint');
-    expect(liveLine({ dir: 'sg_to_jb', crossing: 'causeway', start, kind: 'arr', zone: 'x', at: start }, t, 'en', start).place).toBe('JB CIQ (BSI)');
+    expect(liveLine({ dir: 'sg_to_jb', crossing: 'causeway', start, kind: 'arr', zone: 'x', at: start }, t, 'en', start).place).toBe('JB checkpoint (BSI)');
   });
 });

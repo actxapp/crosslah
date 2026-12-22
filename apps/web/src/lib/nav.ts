@@ -1,5 +1,6 @@
 // Where each hash sits in the app: its tab, its page, and the screen it reports in feedback.
 import type { Screen } from '../views/Feedback';
+import type { Crossing } from './types';
 
 /** Pages reached from Settings: they keep the Settings tab lit and show a back link. */
 export const SETTINGS_SUB = ['#/feedback', '#/how', '#/alerts', '#/privacy', '#/terms', '#/credits'];
@@ -37,3 +38,12 @@ export function feedbackFrom(prev: Screen | null, h: string): Screen | null {
     : h.startsWith('#/map') || h.startsWith('#/routes') ? 'map' : h === '#/cameras' ? 'cameras' : 'other';
   return MAIN.includes(s) ? s : prev;
 }
+
+/** One crossing across the app (v1.5): the one the visitor picked this visit, else Now's quickest for the mode. */
+export function shownCrossing(picked: Crossing | null, quickest: Crossing): Crossing {
+  return picked ?? quickest;
+}
+
+/** the crossing with fewer minutes; Causeway on a tie or with no data */
+export const quickestCrossing = (causeway: number | null | undefined, secondLink: number | null | undefined): Crossing =>
+  (secondLink ?? 1e9) < (causeway ?? 1e9) ? 'second_link' : 'causeway';

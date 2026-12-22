@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl, { type GeoJSONSource, type Map as MLMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useApp, useTypical } from '../lib/store';
-import { Level, Updated } from '../ui';
+import { Level, Pills, Updated } from '../ui';
+import type { Crossing } from '../lib/types';
 import shapesDoc from '../data/route-shapes.json';
 
 const SHAPES: Record<string, number[][]> = shapesDoc.shapes;
@@ -11,7 +12,7 @@ import { RouteList } from './Routes';
 
 const STYLE_LIGHT = (import.meta.env.VITE_MAP_STYLE_LIGHT as string) || 'https://tiles.openfreemap.org/styles/liberty';
 const STYLE_DARK = (import.meta.env.VITE_MAP_STYLE_DARK as string) || 'https://tiles.openfreemap.org/styles/fiord';
-const LEVEL_COLORS = { light: ['#8d99a8', '#1f8a5b', '#6c9f2e', '#c99700', '#d9670f', '#c42b2b'], dark: ['#6b7787', '#3fc489', '#9bd25a', '#f2c94c', '#ff9a4a', '#ff6b6b'] };
+const LEVEL_COLORS = { light: ['#8d99a8', '#1f8a5b', '#5f8f25', '#a87d00', '#c25a0c', '#c42b2b'], dark: ['#6b7787', '#3fc489', '#9bd25a', '#f2c94c', '#ff9a4a', '#ff6b6b'] };
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 export default function MapView() {
@@ -187,15 +188,11 @@ export default function MapView() {
       ) : null;
   return (
     <div className="view map-view">
+      <h1 className="sr-only">{t.map}</h1>
       <div className="map-bar">
         <div className="map-filters">
-          <div className="chips" role="group" aria-label={t.mapCrossing}>
-            {(['all', 'causeway', 'second_link'] as const).map((x) => (
-              <button key={x} type="button" aria-pressed={crossFilter === x} onClick={() => { setCrossFilter(x); setRouteFilter('all'); }}>
-                {x === 'all' ? t.mapAll : t[x]}
-              </button>
-            ))}
-          </div>
+          <Pills<'all' | Crossing> label={t.mapCrossing} value={crossFilter} onChange={(x) => { setCrossFilter(x); setRouteFilter('all'); }}
+            options={[{ v: 'all', label: t.mapAll }, { v: 'causeway', label: t.causeway }, { v: 'second_link', label: t.second_link }]} />
           <button type="button" className={`route-pick${routeFilter !== 'all' ? ' on' : ''}`} aria-expanded={pickOpen} aria-controls="route-panel" onClick={() => setPickOpen(!pickOpen)}>
             {routeFilter === 'all' ? t.mapAllRoutes : <><i className="route-dot" style={{ background: routes?.routes.find((r) => r.id === routeFilter)?.color }} aria-hidden="true" />{routeFilter}</>}
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>

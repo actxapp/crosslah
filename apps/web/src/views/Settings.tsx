@@ -1,4 +1,5 @@
 // Settings tab: location sharing (a real switch), appearance, help and feedback, and the about pages.
+import { LANG_OPTIONS } from './DirHint';
 import { useState } from 'react';
 import type { Lang } from '../lib/i18n';
 import { useApp, type ThemePref } from '../lib/store';
@@ -40,7 +41,7 @@ export default function Settings({ share, onShare, onPause, onRenewId, onInstall
           <div className="set-field">
             <span id="set-lang">{t.language}</span>
             <Pills<Lang> label={t.language} value={lang} onChange={setLang}
-              options={[{ v: 'en', label: 'English', lang: 'en' }, { v: 'ms', label: 'Melayu', lang: 'ms' }, { v: 'zh', label: '中文', lang: 'zh' }, { v: 'ta', label: 'தமிழ்', lang: 'ta' }]} />
+              options={LANG_OPTIONS} />
           </div>
         </div>
       </section>

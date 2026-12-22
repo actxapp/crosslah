@@ -11,11 +11,16 @@ const pt = (deg) => {
 };
 const arc = (a0, a1) => { const [x0, y0] = pt(a0), [x1, y1] = pt(a1); return `M${x0} ${y0}A${R} ${R} 0 0 1 ${x1} ${y1}`; };
 
-// green 200..140, gap 8, amber 132..48, gap 8, red 40..-20: a 220-degree gauge
-export const ARC = { g: arc(200, 140), a: arc(132, 48), r: arc(40, -20) };
+// five arcs, one per traffic level (Quiet, Normal, Busy, Jammed, Very jammed): 36 degrees each with 8-degree gaps,
+// 200..164, 156..120, 112..76, 68..32, 24..-20, a 220-degree gauge. The needle rests at 190 and turns clockwise;
+// apps/web/src/lib/gauge.ts puts each level line on a gap centre (160, 116, 72, 28).
+const SPANS = [[200, 164], [156, 120], [112, 76], [68, 32], [24, -20]];
+export const ARCS = SPANS.map(([a0, a1]) => arc(a0, a1));
 export const END = { g: pt(200), r: pt(-20) };
-export const NEEDLE = 'M19.78 35.55L32.82 37.74L31.18 42.26Z'; // points into the green
-export const COLORS = { tile: '#1f5fbf', g: '#3fc489', a: '#f2c94c', r: '#ff6b6b', ink: '#ffffff', deck: '#ffffff', pier: '#f2b705' };
+export const NEEDLE = 'M19.19 42.26L31.58 37.63L32.42 42.37Z'; // points into the first arc
+export const LEVELS = ['#3fc489', '#9bd25a', '#f2c94c', '#ff9a4a', '#ff6b6b']; // on the blue tile and in dark mode
+export const LEVELS_INK = ['#1f8a5b', '#5f8f25', '#a87d00', '#c25a0c', '#c42b2b']; // the wordmark "o" on light pages
+export const COLORS = { tile: '#1f5fbf', ink: '#ffffff', deck: '#ffffff', pier: '#f2b705' };
 
 /** The mark's inside (no tile), in a 64×64 box. `cls` adds class names for the splash animation. */
 export function markBody(c = COLORS, cls = false) {
@@ -24,11 +29,9 @@ export function markBody(c = COLORS, cls = false) {
   return [
     `<path${k('lg-deck')} d="M8 52h48" stroke="${c.deck}" stroke-width="3" stroke-linecap="round" opacity="0.55"/>`,
     `<circle${k('lg-pier lg-p1')} cx="15" cy="52" r="3.6" fill="${c.pier}"/><circle${k('lg-pier lg-p2')} cx="49" cy="52" r="3.6" fill="${c.pier}"/>`,
-    `<circle${k('lg-eg')} cx="${END.g[0]}" cy="${END.g[1]}" r="${w / 2}" fill="${c.g}"/>`,
-    `<path${k('lg-arc lg-ag')} pathLength="1" d="${ARC.g}" fill="none" stroke="${c.g}" stroke-width="${w}"/>`,
-    `<path${k('lg-arc lg-aa')} pathLength="1" d="${ARC.a}" fill="none" stroke="${c.a}" stroke-width="${w}"/>`,
-    `<path${k('lg-arc lg-ar')} pathLength="1" d="${ARC.r}" fill="none" stroke="${c.r}" stroke-width="${w}"/>`,
-    `<circle${k('lg-er')} cx="${END.r[0]}" cy="${END.r[1]}" r="${w / 2}" fill="${c.r}"/>`,
+    `<circle${k('lg-eg')} cx="${END.g[0]}" cy="${END.g[1]}" r="${w / 2}" fill="${LEVELS[0]}"/>`,
+    ...ARCS.map((d, i) => `<path${k(`lg-arc lg-a${i + 1}`)} pathLength="1" d="${d}" fill="none" stroke="${LEVELS[i]}" stroke-width="${w}"/>`),
+    `<circle${k('lg-er')} cx="${END.r[0]}" cy="${END.r[1]}" r="${w / 2}" fill="${LEVELS[4]}"/>`,
     `<g${k('lg-needle')}><path d="${NEEDLE}" fill="${c.ink}" stroke="${c.ink}" stroke-width="1.4" stroke-linejoin="round"/>`
       + `<circle cx="32" cy="40" r="4.6" fill="${c.ink}"/><circle cx="32" cy="40" r="1.7" fill="${c.tile}"/></g>`,
   ].join('');
@@ -46,9 +49,9 @@ export function iconSvg({ rx = 15, scale = 1, c = COLORS, cls = false, attrs = '
 export function wordO() {
   const w = 8, ink = 'currentColor';
   return `<svg class="lg-o" viewBox="11 17 42 33" aria-hidden="true">`
-    + `<circle class="o-g" cx="${END.g[0]}" cy="${END.g[1]}" r="${w / 2}" fill="#1f8a5b"/><path class="o-g" d="${ARC.g}" fill="none" stroke="#1f8a5b" stroke-width="${w}"/>`
-    + `<path class="o-a" d="${ARC.a}" fill="none" stroke="#d9a400" stroke-width="${w}"/>`
-    + `<path class="o-r" d="${ARC.r}" fill="none" stroke="#c42b2b" stroke-width="${w}"/><circle class="o-r" cx="${END.r[0]}" cy="${END.r[1]}" r="${w / 2}" fill="#c42b2b"/>`
+    + `<circle class="o-1" cx="${END.g[0]}" cy="${END.g[1]}" r="${w / 2}" fill="${LEVELS_INK[0]}"/>`
+    + ARCS.map((d, i) => `<path class="o-${i + 1}" d="${d}" fill="none" stroke="${LEVELS_INK[i]}" stroke-width="${w}"/>`).join('')
+    + `<circle class="o-5" cx="${END.r[0]}" cy="${END.r[1]}" r="${w / 2}" fill="${LEVELS_INK[4]}"/>`
     + `<path d="${NEEDLE}" fill="${ink}" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/><circle cx="32" cy="40" r="4.6" fill="${ink}"/></svg>`;
 }
 

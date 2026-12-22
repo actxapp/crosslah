@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQuickest } from './Home';
 import { useApp, useHistory } from '../lib/store';
-import type { Lang } from '../lib/i18n';
+import { hourLabel, type Lang } from '../lib/i18n';
+import { HourChart } from './HourChart';
 import type { Crossing } from '../lib/types';
-import { Minutes } from '../ui';
+import { Minutes, Pills } from '../ui';
+import { modeLevel, type Level } from '../lib/levels';
+import { shownCrossing } from '../lib/nav';
 
 const LOCALE: Record<Lang, string> = { en: 'en-SG', ms: 'ms-MY', zh: 'zh-CN', ta: 'ta-SG' };
 const ROWS = [1, 2, 3, 4, 5, 6, 0]; // Mon..Sun (Postgres dow: 0 = Sunday)
-const hh = (h: number) => `${String(h).padStart(2, '0')}:00`;
 
 /** Singapore weekday/hour without depending on the device's time zone (SGT is fixed UTC+8). */
 function sgNow(ms: number) {
@@ -17,11 +20,11 @@ function dayName(dow: number, lang: Lang, style: 'short' | 'long' = 'short') {
   // 2023-01-01 was a Sunday (dow 0).
   return new Date(Date.UTC(2023, 0, 1 + dow)).toLocaleDateString(LOCALE[lang], { weekday: style, timeZone: 'UTC' });
 }
-/** Smooth / Busy / Jammed against the quickest usual hour: the same three colours and steps as Now and Plan. */
-function levelOf(m: number | null | undefined, quiet: number): 0 | 1 | 2 | 3 {
+/** Quiet to Very jammed against the quickest usual hour, on the bus split (BUS_CUTS): the same five colours as Now and Plan. */
+/** Trends charts the bus trip and checkpoint queues, so it uses the bus split (same basis as before: 1.4 / 2.0 Busy). */
+function levelOf(m: number | null | undefined, quiet: number): Level {
   if (m == null || !(quiet > 0) || !Number.isFinite(quiet)) return 0;
-  const r = m / quiet;
-  return r < 1.4 ? 1 : r < 2 ? 2 : 3;
+  return modeLevel('bus', m / quiet);
 }
 const DAY = 86400_000;
 /** Epoch ms of Singapore midnight for the day `offset` days from today. */
@@ -34,48 +37,16 @@ function dateLabel(ms: number, lang: Lang) {
 /** fc = forecast; est = no reports for this hour, so the usual-week estimate is shown instead */
 type Bar = { hr: number; m: number | null; fc: boolean; est?: boolean };
 
-/** 24 hourly bars for one day: tap (or focus) a bar to read its exact minutes. */
-function DayBars({ bars, quiet, nowHr, label, t }: { bars: Bar[]; quiet: number; nowHr: number | null; label: string; t: ReturnType<typeof useApp>['t'] }) {
-  const [sel, setSel] = useState<number | null>(null);
-  const vals = bars.flatMap((b) => (b.m == null ? [] : [b.m]));
-  const top = Math.max(10, Math.ceil(Math.max(...vals, 0) / 10) * 10);
-  const peak = vals.length ? bars.reduce((a, b) => ((b.m ?? -1) > (a.m ?? -1) ? b : a)) : null;
-  const quick = vals.length ? bars.reduce((a, b) => (b.m != null && (a.m == null || b.m < a.m) ? b : a)) : null;
-  const picked = sel == null ? null : bars[sel];
-  return (
-    <div className="daybars">
-      <p className="daybars-read" aria-live="polite">
-        {picked ? (
-          <><strong>{hh(picked.hr)}</strong> {picked.m == null ? t.noData : <><b>{Math.round(picked.m)}</b> {t.min}</>} <span className="muted">{picked.m == null ? '' : picked.est ? t.estBar : picked.fc ? t.forecast : t.recorded}</span></>
-        ) : peak && quick ? (
-          <>{t.peakAt} <strong>{hh(peak.hr)}</strong> <span className="muted">~{Math.round(peak.m!)} {t.min}</span> &nbsp; {t.quickAt} <strong>{hh(quick.hr)}</strong> <span className="muted">~{Math.round(quick.m!)} {t.min}</span></>
-        ) : <span className="muted">{t.noDayData}</span>}
-      </p>
-      <div className="daybars-plot" role="group" aria-label={label}>
-        <span className="daybars-top" aria-hidden="true">{top} {t.min}</span>
-        {bars.map((b, i) => {
-          const lvl = levelOf(b.m, quiet);
-          const text = `${hh(b.hr)}: ${b.m == null ? t.noData : `${Math.round(b.m)} ${t.min}, ${b.est ? t.estBar : b.fc ? t.forecast : t.recorded}`}`;
-          return (
-            <button key={b.hr} type="button" className={`dbar s${lvl}${b.fc || b.est ? ' fc' : ''}${b.hr === nowHr ? ' now' : ''}${sel === i ? ' sel' : ''}`}
-              aria-label={text} aria-pressed={sel === i} title={text} onClick={() => setSel(sel === i ? null : i)}>
-              <i style={{ height: b.m == null ? 0 : `${Math.max(3, (b.m / top) * 100)}%`, animationDelay: `${i * 12}ms` }} />
-            </button>
-          );
-        })}
-      </div>
-      <div className="daybars-axis" aria-hidden="true">
-        {bars.map((b) => <span key={b.hr}>{b.hr % 3 === 0 ? String(b.hr).padStart(2, '0') : ''}</span>)}
-      </div>
-    </div>
-  );
+/** One day's 24 hours in the shared chart: forecast and estimated hours are striped. */
+function DayBars({ bars, quiet, nowHr, label }: { bars: Bar[]; quiet: number; nowHr: number | null; label: string }) {
+  return <HourChart bars={bars.map((b) => ({ h: b.hr, m: b.m, level: levelOf(b.m, quiet), est: b.fc || b.est }))} now={nowHr} label={label} />;
 }
 
-/** The three status colours, as on Now and Plan. */
+/** The five level colours, as on Now and Plan. */
 function Legend({ t }: { t: ReturnType<typeof useApp>['t'] }) {
   return (
     <p className="status-legend" aria-hidden="true">
-      {([1, 2, 3] as const).map((l) => <span key={l}><i className={`heat-cell s${l}`} />{t.traffic[l]}</span>)}
+      {([1, 2, 3, 4, 5] as const).map((l) => <span key={l}><i className={`heat-cell s${l}`} />{t.level[l]}</span>)}
     </p>
   );
 }
@@ -88,8 +59,10 @@ function DayChips({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export default function Trends() {
-  const { t, lang, direction, snapshot, network, n, zone, now } = useApp();
-  const [c, setC] = useState<Crossing>('causeway');
+  const { t, lang, direction, snapshot, network, n, zone, now, crossing: picked, pickCrossing: setC } = useApp();
+  // nothing picked: the quicker crossing by bus (this page is the bus trip) on LTA data
+  const quick = useQuickest('bus');
+  const c = shownCrossing(picked, quick);
   const [offset, setOffset] = useState(0);
   const journey = `${c}_${direction}`;
   const h = useHistory(journey);
@@ -99,7 +72,7 @@ export default function Trends() {
 
   const typical = new Map((h?.typical ?? []).map(([d, hr, m]) => [`${d}:${hr}`, m]));
   const usualNow = typical.get(`${dow}:${hour}`);
-  const when = `${dayName(dow, lang, 'long')} ${hh(hour)}`;
+  const when = `${dayName(dow, lang, 'long')} ${hourLabel(hour, lang)}`;
 
   const week = h?.total ?? [];
   const slowest = week.length ? week.reduce((a, x) => (x[1] > a[1] ? x : a)) : null;
@@ -158,11 +131,7 @@ export default function Trends() {
 
   return (
     <div className="view trends">
-      <div className="chips" role="group" aria-label={t.trends}>
-        {(['causeway', 'second_link'] as const).map((x) => (
-          <button key={x} type="button" aria-pressed={x === c} onClick={() => setC(x)}>{t[x]}</button>
-        ))}
-      </div>
+      <Pills<Crossing> label={t.trends} value={c} onChange={setC} options={[{ v: 'causeway', label: t.causeway }, { v: 'second_link', label: t.second_link }]} />
 
       <section className="verdict" aria-labelledby="h-now">
         <h2 id="h-now" className="verdict-label">{t.busDoorH} · {t.rightNow}</h2>
@@ -176,9 +145,9 @@ export default function Trends() {
         </div>
         <dl className="facts-list">
           {slowest ? (
-            <div><dt>{t.worstWeek}</dt><dd>{dayName(atSg(slowest[0]).dow, lang)} {hh(atSg(slowest[0]).hour)} <span className="muted">{Math.round(slowest[1])} {t.min}</span></dd></div>
+            <div><dt>{t.worstWeek}</dt><dd>{dayName(atSg(slowest[0]).dow, lang)} {hourLabel(atSg(slowest[0]).hour, lang)} <span className="muted">{Math.round(slowest[1])} {t.min}</span></dd></div>
           ) : null}
-          {quietest ? <div><dt>{t.quietest}</dt><dd>{dayName(quietest[0], lang)} {hh(quietest[1])} <span className="muted">~{quietest[2]} {t.min}</span></dd></div> : null}
+          {quietest ? <div><dt>{t.quietest}</dt><dd>{dayName(quietest[0], lang)} {hourLabel(quietest[1], lang)} <span className="muted">~{quietest[2]} {t.min}</span></dd></div> : null}
         </dl>
       </section>
 
@@ -189,7 +158,7 @@ export default function Trends() {
             <div className="heat" role="table" aria-label={t.whenToCross}>
               <div className="heat-row heat-axis" role="row" aria-hidden="true">
                 <span />
-                {Array.from({ length: 24 }, (_, hr) => <span key={hr}>{hr % 3 === 0 ? String(hr).padStart(2, '0') : ''}</span>)}
+                {Array.from({ length: 24 }, (_, hr) => <span key={hr}>{hr % 6 === 0 ? hourLabel(hr, lang) : ''}</span>)}
               </div>
               {ROWS.map((d) => (
                 <div key={d} className={`heat-row${d === dow ? ' today' : ''}`} role="row">
@@ -197,7 +166,7 @@ export default function Trends() {
                   {Array.from({ length: 24 }, (_, hr) => {
                     const m = typical.get(`${d}:${hr}`);
                     const lvl = levelOf(m, quiet);
-                    const label = `${dayName(d, lang)} ${hh(hr)}: ${m == null ? t.noData : `${m} ${t.min}`}`;
+                    const label = `${dayName(d, lang)} ${hourLabel(hr, lang)}: ${m == null ? t.noData : `${m} ${t.min}`}`;
                     return <span key={hr} role="cell" className={`heat-cell s${lvl}${d === dow && hr === hour ? ' now' : ''}`} title={label} aria-label={label} />;
                   })}
                 </div>
@@ -215,7 +184,7 @@ export default function Trends() {
           {[-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7].map(dayChip)}
         </DayChips>
         <DayBars key={`${journey}:${offset}`} bars={bars} quiet={quiet} nowHr={offset === 0 ? hour : null}
-          label={`${t.byHour}, ${dateLabel(start, lang)}`} t={t} />
+          label={`${t.byHour}, ${dateLabel(start, lang)}`} />
         <p className="heat-legend" aria-hidden="true">
           <i className="dbar-key" /> {t.recorded} <i className="dbar-key fc" /> {t.forecast} / {t.estBar}
         </p>
@@ -226,7 +195,7 @@ export default function Trends() {
           <div key={z}>
             <h3 className="chart-h">{n(zone(z)?.name)}</h3>
             <DayBars key={`${z}:${offset}`} bars={ciqBars(z)} quiet={Math.min(...(h?.ciq_typical?.[z] ?? []).map((x) => x[2]))} nowHr={offset === 0 ? hour : null}
-              label={`${n(zone(z)?.name)} ${t.ciqQueue}, ${dateLabel(start, lang)}`} t={t} />
+              label={`${n(zone(z)?.name)} ${t.ciqQueue}, ${dateLabel(start, lang)}`} />
           </div>
         ))}
         {ciqZones.length ? <p className="muted small">{t.ciqEstNote}</p> : null}

@@ -1,7 +1,8 @@
 import { shared } from './once';
+import { withPlainName } from './places';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DICTS, type Lang, type Named, type T } from './i18n';
-import type { AdvisoriesDoc, CamerasDoc, CommunityDoc, Direction, FxDoc, HistoryDoc, Mode, Network, RoutesDoc, Snapshot, StopsDoc, ZoneProps } from './types';
+import type { AdvisoriesDoc, CamerasDoc, CommunityDoc, Crossing, Direction, FxDoc, HistoryDoc, Mode, Network, RoutesDoc, Snapshot, StopsDoc, ZoneProps } from './types';
 
 export const DATA_BASE = (import.meta.env.VITE_DATA_BASE as string | undefined) ?? '/data';
 
@@ -135,6 +136,9 @@ interface Ctx {
   /** when the snapshot is next polled (epoch ms), for the refresh countdown */
   nextPoll: number;
   mode: Mode;
+  /** the crossing picked this visit (board tap, Plan or Trends): every screen shows it; null = Now's quickest. Not saved. */
+  crossing: Crossing | null;
+  pickCrossing: (c: Crossing) => void;
   setMode: (m: Mode) => void;
   zone: (id: string) => ZoneProps | undefined;
   favs: Fav[];
@@ -160,6 +164,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [autoDir, setAutoDirState] = useState(() => lsGet('bp.autoDir', true));
   const [favs, setFavs] = useState<Fav[]>(() => lsGet<Fav[]>('bp.favs', []));
   const [mode, setModeState] = useState<Mode>(() => { const m = lsGet<Mode>('bp.mode', 'bus'); return ['bus', 'car', 'moto', 'walk'].includes(m) ? m : 'bus'; });
+  const [crossing, pickCrossing] = useState<Crossing | null>(null);
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -197,7 +202,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // nothing to show: the core files failed and there's no saved copy
   const dataDown = (!network && netFailed) || (!snapshot && snapFailed);
 
-  const zoneMap = useMemo(() => new Map(network?.zones.features.map((f) => [f.properties.id, f.properties]) ?? []), [network]);
+  const zoneMap = useMemo(() => new Map(network?.zones.features.map((f) => [f.properties.id, withPlainName(f.properties)]) ?? []), [network]);
   const isFav = useCallback((f: Fav) => favs.some((x) => x.kind === f.kind && x.id === f.id), [favs]);
 
   const value: Ctx = {
@@ -235,6 +240,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     community,
     fx,
     nextPoll: snapAt ? snapAt + 60_000 : 0,
+    crossing,
+    pickCrossing,
     mode,
     setMode: (m) => {
       setModeState(m);

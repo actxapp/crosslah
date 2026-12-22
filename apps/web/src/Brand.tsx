@@ -5,11 +5,8 @@ import { useApp } from './lib/store';
 import type { Crossing, Direction } from './lib/types';
 import { gaugeAngle, liveNow, overall } from './lib/gauge';
 import { useDriveEstimate } from './views/Home';
+import { DIAL_ARCS, DIAL_COLORS, DIAL_NEEDLE as NEEDLE } from './lib/dial';
 
-const ARC_G = 'M15.09 46.16A18 18 0 0 1 18.21 28.43';
-const ARC_A = 'M20.43 26.21A18 18 0 0 1 43.57 26.21';
-const ARC_R = 'M45.79 28.43A18 18 0 0 1 48.91 46.16';
-const NEEDLE = 'M19.78 35.55L32.82 37.74L31.18 42.26Z';
 const TRIPS: [Crossing, Direction][] = [['causeway', 'sg_to_jb'], ['causeway', 'jb_to_sg'], ['second_link', 'sg_to_jb'], ['second_link', 'jb_to_sg']];
 
 function Needle({ deg, ink, hub }: { deg: number; ink: string; hub?: string }) {
@@ -37,9 +34,9 @@ export default function Brand({ home }: { home: boolean }) {
   const deg = now ? gaugeAngle(now.ratio) : 0;
   let worst = -1;
   if (now) ests.forEach((e, i) => { if (e.ready && (worst < 0 || e.ratio > ests[worst].ratio)) worst = i; });
-  const label = now ? t.overallNow(t.traffic[now.level]) : t.overallWait;
+  const label = now ? t.overallNow(t.level[now.level]) : t.overallWait;
 
-  // the Now button's ring wears the same colour as the needle (green, amber, red); none without live data
+  // the Now button's ring wears the same colour as the needle (one of five); none without live data
   const level = now?.level ?? 0;
   useEffect(() => {
     const el = document.documentElement;
@@ -68,20 +65,16 @@ export default function Brand({ home }: { home: boolean }) {
           <path d="M8 52h48" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity="0.55" />
           <circle cx="15" cy="52" r="3.6" fill="#f2b705" /><circle cx="49" cy="52" r="3.6" fill="#f2b705" />
           <circle cx="15.09" cy="46.16" r="3.25" fill="#3fc489" />
-          <path d={ARC_G} fill="none" stroke="#3fc489" strokeWidth="6.5" />
-          <path d={ARC_A} fill="none" stroke="#f2c94c" strokeWidth="6.5" />
-          <path d={ARC_R} fill="none" stroke="#ff6b6b" strokeWidth="6.5" />
+          {DIAL_ARCS.map((d, i) => <path key={d} d={d} fill="none" stroke={DIAL_COLORS[i]} strokeWidth="6.5" />)}
           <circle cx="48.91" cy="46.16" r="3.25" fill="#ff6b6b" />
           <Needle deg={deg} ink="#fff" hub="#1f5fbf" />
         </svg>
         <span className="wordmark" aria-hidden="true">
           cr
           <svg className="lg-o" viewBox="11 17 42 33">
-            <circle className="o-g" cx="15.09" cy="46.16" r="4" />
-            <path className="o-g" d={ARC_G} fill="none" strokeWidth="8" />
-            <path className="o-a" d={ARC_A} fill="none" strokeWidth="8" />
-            <path className="o-r" d={ARC_R} fill="none" strokeWidth="8" />
-            <circle className="o-r" cx="48.91" cy="46.16" r="4" />
+            <circle className="o-1" cx="15.09" cy="46.16" r="4" />
+            {DIAL_ARCS.map((d, i) => <path key={d} className={`o-${i + 1}`} d={d} fill="none" strokeWidth="8" />)}
+            <circle className="o-5" cx="48.91" cy="46.16" r="4" />
             <Needle deg={deg} ink="currentColor" />
           </svg>
           sslah!

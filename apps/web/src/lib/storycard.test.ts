@@ -1,19 +1,21 @@
+import { GAPS } from './gauge';
 import { describe, expect, it } from 'vitest';
 import { DICTS } from './i18n';
-import { cardFits, drawStory, shareOrSave, STORY_WORDS, storyFileName, storyModel, type StoryCell, type StoryInput } from './storycard';
+import type { Level } from './levels';
+import { cardFits, drawStory, shareOrSave, STORY_WORDS, storyFileName, storyModel, storyPalette, type StoryCell, type StoryInput } from './storycard';
 
 const en = DICTS.en;
-const c = (m: number, level: 0 | 1 | 2 | 3, lo: number | null = null, hi: number | null = null): StoryCell => ({ m, lo, hi, level });
+const c = (m: number, level: Level, lo: number | null = null, hi: number | null = null): StoryCell => ({ m, lo, hi, level });
 // the busy evening on the design canvas: Saturday 19 Dec 2026, 6:40 pm in Singapore
 const busy: StoryInput = {
-  now: Date.parse('2026-12-19T10:40:00Z'), lang: 'en', gauge: { ratio: 2.9, level: 3 },
+  now: Date.parse('2026-12-19T10:40:00Z'), lang: 'en', gauge: { ratio: 2.9, level: 4 },
   cells: {
     sg_to_jb: {
-      causeway: { car: c(95, 3, 85, 120), moto: c(70, 3, 62, 90), bus: c(80, 2) },
-      second_link: { car: c(45, 2, 40, 56), moto: c(35, 2, 31, 44), bus: c(60, 2) },
+      causeway: { car: c(95, 4, 85, 120), moto: c(70, 4, 62, 90), bus: c(80, 3) },
+      second_link: { car: c(45, 3, 40, 56), moto: c(35, 3, 31, 44), bus: c(60, 3) },
     },
     jb_to_sg: {
-      causeway: { car: c(30, 2, 26, 38), moto: c(22, 1, 20, 27), bus: c(35, 2) },
+      causeway: { car: c(30, 3, 26, 38), moto: c(22, 1, 20, 27), bus: c(35, 3) },
       second_link: { car: c(20, 1, 18, 24), moto: c(16, 1, 14, 19), bus: c(30, 1) },
     },
   },
@@ -27,13 +29,14 @@ const all = (f: (x: StoryCell) => StoryCell): StoryInput['cells'] => {
 describe('storyModel', () => {
   it('heads with the gauge level and names the slowest trip with its worst case', () => {
     const s = storyModel(busy, en)!;
-    expect(s.level).toBe(3);
+    expect(s.level).toBe(4);
     expect(s.head).toBe('Jammed right now');
     expect(s.line).toBe('Causeway into JB by car: about 95 min, could be up to 120 if it gets worse');
     expect(s.day).toContain('19 Dec');
     expect(s.day).toContain('Sat'); // 19 Dec 2026 is a Saturday
     expect(s.clock).toContain('6:40');
-    expect(s.deg).toBeGreaterThan(146);
+    expect(s.deg).toBeGreaterThan(GAPS[2]); // on the fourth arc, Jammed
+    expect(s.deg).toBeLessThan(GAPS[3]);
   });
   it('rows take their busiest cell, and bus has no range', () => {
     const s = storyModel(busy, en)!;
@@ -41,12 +44,21 @@ describe('storyModel', () => {
     const row = s.dirs[0].rows[0];
     expect(row.name).toBe('Causeway');
     expect(row.word).toBe('Jammed');
-    expect(s.dirs[1].rows[1].word).toBe('Smooth');
-    expect(row.cells[2]).toEqual({ m: 80, lo: null, hi: null, level: 2 });
+    expect(s.dirs[1].rows[1].word).toBe('Quiet');
+    expect(row.cells[2]).toEqual({ m: 80, lo: null, hi: null, level: 3 });
+  });
+  it('very jammed heads the card, and a row takes its busiest of levels 2 and 4', () => {
+    const s = storyModel({ ...busy, gauge: { ratio: 3.8, level: 5 } }, en)!;
+    expect(s.head).toBe('Very jammed right now');
+    const cells = all((x) => x);
+    cells.sg_to_jb.second_link = { car: c(30, 2), moto: c(40, 4), bus: null };
+    const row = storyModel({ ...busy, cells }, en)!.dirs[0].rows[1];
+    expect([row.level, row.word]).toEqual([4, 'Jammed']);
+    for (const th of ['light', 'dark'] as const) expect(storyPalette(th).L).toHaveLength(6);
   });
   it('quiet board says the slowest, with no worst case', () => {
     const s = storyModel({ ...busy, gauge: { ratio: 1.1, level: 1 }, cells: all((x) => x && { ...x, level: 1 }) }, en)!;
-    expect(s.head).toBe('Smooth right now');
+    expect(s.head).toBe('Quiet right now');
     expect(s.line).toBe('Slowest: Causeway into JB by car, about 95 min');
   });
   it('no gauge or no numbers: no card', () => {
@@ -60,7 +72,7 @@ describe('storyModel', () => {
   });
   it('speaks the app language', () => {
     const s = storyModel({ ...busy, lang: 'ms' }, DICTS.ms)!;
-    expect(s.head).toBe(STORY_WORDS.ms.storyNow[3]);
+    expect(s.head).toBe(STORY_WORDS.ms.storyNow[4]);
     expect(s.dirs[0].name).toBe(DICTS.ms.sg_to_jb);
   });
 });

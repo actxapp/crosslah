@@ -16,7 +16,7 @@ describe('estimateDrive', () => {
   it('Friday-evening peak reaches 120+ min and reads jammed', () => {
     const e = estimateDrive({ ...base, F: 4, roadNow: 25, slowKmLocal: 2 });
     expect(e.hi).toBeGreaterThanOrEqual(110);
-    expect(e.level).toBe(3);
+    expect(e.level).toBeGreaterThanOrEqual(4); // Jammed or Very jammed
   });
 
   it('motorbike is quicker than car for the same inputs', () => {
@@ -214,7 +214,7 @@ describe('bottleneck: which checkpoint is jammed (Woodlands, 18 Dec 2026, 1 am: 
   });
   it('a jammed SG checkpoint makes the trip read jammed, with the SG checkpoint as the slowest part', () => {
     const e = estimateDrive({ ...base, F: 1.25, incidents: [atCheckpoint], jams: { sg: 2, jb: 0 }, bridge: [1, null] });
-    expect(e.level).toBe(3);
+    expect(e.level).toBeGreaterThanOrEqual(4); // Jammed or Very jammed
     expect(e.lo).toBeGreaterThanOrEqual(45);
     expect(e.slowest).toBe('sg');
     expect(e.live).toContain('jam');
@@ -373,7 +373,9 @@ describe('weighting the sources (18 Dec 2026)', () => {
       const e = estimateDrive(i);
       expect(e.road).toBeCloseTo(o.road, 6);
       for (const k of ['sg', 'bridge', 'jb'] as const) expect(e.stages[k]).toBeCloseTo(o.stages[k], 6);
-      expect([e.lo, e.hi, e.level]).toEqual([o.lo, o.hi, o.level]);
+      // v1.5 splits the old Smooth (1) into Quiet/Normal and the old Jammed (3) into Jammed/Very jammed; Busy is unchanged
+      const old = e.level <= 2 ? 1 : e.level === 3 ? 2 : 3;
+      expect([e.lo, e.hi, old]).toEqual([o.lo, o.hi, o.level]);
     }
   });
   it('an LTA jam pulls the SG checkpoint up strongly, and measured data can pull it back', () => {

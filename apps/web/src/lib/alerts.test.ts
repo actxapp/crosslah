@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertCategory, alertsFor } from './alerts';
+import { alertCategory, alertsFor, alertWhen, stripStamp } from './alerts';
 
 describe('alertCategory', () => {
   it('sorts LTA incident types into five plain groups', () => {
@@ -30,5 +30,15 @@ describe('alertsFor', () => {
     const r = alertsFor(doc, 'causeway', now);
     expect(r.stale).toBe(true);
     expect(r.open).toHaveLength(0);
+  });
+});
+
+describe('alert time words', () => {
+  it('drops the LTA "(22/12)20:14" stamp from the message', () => {
+    expect(stripStamp('(22/12)20:14 Accident on BKE (towards Woodlands Checkpoint).')).toBe('Accident on BKE (towards Woodlands Checkpoint).');
+    expect(stripStamp('Roadworks on AYE')).toBe('Roadworks on AYE');
+  });
+  it('says the day and a 12-hour time', () => {
+    expect(alertWhen('2026-12-22T12:14:00Z', 'en')).toBe('22 Dec, 8:14 pm');
   });
 });

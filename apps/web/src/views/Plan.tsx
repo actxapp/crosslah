@@ -1,3 +1,4 @@
+import { shownCrossing } from '../lib/nav';
 import Cross from './Cross';
 import { worstWindow } from '../lib/peak';
 import { nextLongWeekend } from '../lib/holidays';
@@ -8,13 +9,15 @@ const Trends = lazyPage(() => import('./Trends'));
 import distance from '@turf/distance';
 import { lsGet, lsSet, useApp } from '../lib/store';
 import { wxAt } from '../lib/weather';
-import { ModeSwitch, OptionCard, WxIcon, useAnswer, useHourAdj } from './Home';
+import { ModeSwitch, OptionCard, WxIcon, useAnswer, useHourAdj, useQuickest } from './Home';
 import { busCkptHourly, driveHourly, pullSeries, walkHourly } from '../lib/forecast';
 import { hourLabel } from '../lib/i18n';
+import { barLevel } from '../lib/levels';
+import { HourChart } from './HourChart';
 import { usualTotal } from '../lib/journey';
 import { useHistory } from '../lib/store';
 import type { Crossing } from '../lib/types';
-import { Seg, Updated } from '../ui';
+import { Pills, Updated } from '../ui';
 
 /** The Plan tab: plan a trip, or look at the usual week (trends). Each has its own address so Back works. */
 export default function Plan({ sub }: { sub: 'trip' | 'trends' | 'cross' }) {
@@ -23,7 +26,7 @@ export default function Plan({ sub }: { sub: 'trip' | 'trends' | 'cross' }) {
     <>
       <div className="plan-switch">
         <h1 className="sr-only">{t.plan}</h1>
-        <Seg<'trip' | 'trends' | 'cross'> label={t.plan} value={sub} onChange={(v) => { location.hash = v === 'trip' ? '#/plan' : `#/plan/${v}`; }}
+        <Pills<'trip' | 'trends' | 'cross'> label={t.plan} value={sub} onChange={(v) => { location.hash = v === 'trip' ? '#/plan' : `#/plan/${v}`; }}
           options={[{ v: 'trip', label: t.planTrip }, { v: 'trends', label: t.trends }, { v: 'cross', label: t.planCross }]} />
       </div>
       {sub === 'trip' ? <PlanTrip /> : sub === 'trends' ? <Suspense fallback={null}><Trends /></Suspense> : <Cross />}
@@ -119,12 +122,12 @@ const LOC = { en: 'en-SG', ms: 'ms-MY', zh: 'zh-CN', ta: 'ta-SG' } as const;
 const dm = (d: string, lang: keyof typeof LOC) => new Date(`${d}T12:00:00+08:00`).toLocaleDateString(LOC[lang], { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' });
 
 /** D: the usual day, hour by hour, with the current hour marked. It does not recommend a time to go: until enough
- *  people share their location these are reference figures, not a forecast to rely on. On Now (compact) the crossing and mode come from the board, so their switches are left out. */
-export function BestTime({ crossing, compact }: { crossing?: Crossing; compact?: boolean } = {}) {
-  const { t, lang, mode, direction, now, advisories } = useApp();
-  const [own, setC] = useState<Crossing>('causeway');
-  const c = crossing ?? own;
-  const Heading = compact ? 'h2' : 'h1';
+ *  people share their location these are reference figures, not a forecast to rely on. */
+function BestTime() {
+  const { t, lang, mode, direction, now, advisories, crossing: picked, pickCrossing: setC } = useApp();
+  // nothing picked: the quicker crossing on LTA data (Plan stays LTA-only)
+  const quick = useQuickest(mode);
+  const c = shownCrossing(picked, quick);
   const [offset, setOffset] = useState(0);
   const a = useAnswer(c, mode);
   const h = useHistory(`${c}_${direction}`);
@@ -137,8 +140,7 @@ export function BestTime({ crossing, compact }: { crossing?: Crossing; compact?:
   const wxHr = (hr: number) => { const k = wxAt(advisories?.weather, c, day0 + hr * 3600_000 + 1800_000)?.kind; return k === 'rain' || k === 'thunder' ? k : null; };
   const series = offset === 0 ? pullSeries(base, hour, a.m) : base;
   const vals = series.slice(FIRST_HR).filter((x): x is number => x != null);
-  const max = Math.max(...vals, 1), quiet = Math.min(...vals, Infinity);
-  const peak = vals.length ? series.indexOf(Math.max(...vals)) : -1;
+  const quiet = Math.min(...vals, Infinity);
   const days = [0, 1, 2, 3].map((o) => o === 0 ? t.planToday
     : new Date(now + o * 86400_000).toLocaleDateString(lang === 'zh' ? 'zh-CN' : lang === 'ms' ? 'ms-MY' : lang === 'ta' ? 'ta-SG' : 'en-SG', { weekday: 'short', timeZone: 'Asia/Singapore' }));
   const bars = series.slice(FIRST_HR).map((m, i) => ({ hr: FIRST_HR + i, m }));
@@ -147,41 +149,26 @@ export function BestTime({ crossing, compact }: { crossing?: Crossing; compact?:
   const week = mode === 'car' || mode === 'moto' ? [0, 1, 2, 3, 4, 5, 6].map((d) => driveHourly(h?.ciq_typical, d, c, direction, mode, plain)) : null;
   const worst = week ? worstWindow(week) : null;
   const longWk = nextLongWeekend(now);
-  const nowIdx = offset === 0 && hour >= FIRST_HR ? hour - FIRST_HR : -1;
   return (
-    <section className={`best${compact ? ' compact' : ''}`} aria-labelledby="best-h">
-      {compact ? null : <div className="chips" role="group" aria-label={t.plan}>
-        {(['causeway', 'second_link'] as const).map((x) => (
-          <button key={x} type="button" aria-pressed={x === c} onClick={() => setC(x)}>{t[x]}</button>
-        ))}
-      </div>}
-      <Heading id="best-h">{vals.length ? t.usualH : t.noData}</Heading>
-      {compact ? null : <ModeSwitch />}
+    <section className="best" aria-labelledby="best-h">
+      <Pills<Crossing> label={t.plan} value={c} onChange={setC} options={[{ v: 'causeway', label: t.causeway }, { v: 'second_link', label: t.second_link }]} />
+      <h2 id="best-h">{vals.length ? t.usualH : t.noData}</h2>
+      <ModeSwitch />
       <div className="chips days" role="group" aria-label={t.pickDay}>
         {days.map((d, o) => <button key={o} type="button" aria-pressed={o === offset} onClick={() => setOffset(o)}>{d}</button>)}
       </div>
-      {bars.some((b) => wxHr(b.hr)) ? (
-        <div className="hour-wx" aria-label={`${t.wxRain}: ${bars.filter((b) => wxHr(b.hr)).map((b) => hourLabel(b.hr, lang)).join(', ')}`} role="img">
-          {bars.map((b, i) => {
-            // one icon where a rainy stretch starts, a thin line under the rest of it
-            const k = wxHr(b.hr), start = k && (i === 0 || wxHr(bars[i - 1]!.hr) !== k);
-            return <span key={b.hr} className={k ? `on ${k}` : ''}>{start ? <WxIcon kind={k!} /> : null}</span>;
-          })}
-        </div>
-      ) : null}
-      <div className="hour-bars" role="img"
-        aria-label={vals.length ? `${t.usualH}.${nowIdx >= 0 && series[hour] != null ? ` ${t.nowTag} ${hourLabel(hour, lang)}, ${Math.round(series[hour]!)} ${t.min}.` : ''}${peak >= 0 ? ` Peak ${hourLabel(peak, lang)}, ${Math.round(series[peak]!)} ${t.min}.` : ''}` : t.noData}>
-        {bars.map((b, i) => {
-          const r = b.m == null ? 0 : b.m / quiet;
-          const past = offset === 0 && b.hr < hour;
-          const cls = b.m == null ? 'none' : past ? 'past' : r < 1.4 ? 's1' : r < 2 ? 's2' : 's3';
-          return <span key={b.hr} className={`hb ${cls}`} style={{ height: `${b.m == null ? 4 : Math.max(6, (b.m / max) * 100)}%`, animationDelay: `${i * 25}ms` }} />;
-        })}
-        {nowIdx >= 0 ? <span className="seek now" aria-hidden="true" style={{ left: `calc(${(nowIdx / bars.length) * 100}% - 3px)`, width: `calc(${100 / bars.length}% + 6px)` }}><b>{t.nowTag}</b></span> : null}
-      </div>
-      <div className="hour-axis" aria-hidden="true">
-        {[6, 12, 18, 23].map((hr) => <span key={hr} style={{ left: `${((hr - FIRST_HR + 0.5) / bars.length) * 100}%` }}>{hourLabel(hr, lang)}</span>)}
-      </div>
+      <HourChart key={`${c}:${mode}:${offset}`} now={offset === 0 ? hour : null}
+        label={vals.length ? `${t.usualH}, ${days[offset]}` : t.noData}
+        bars={bars.map((b) => ({ h: b.hr, m: b.m, level: barLevel(mode, b.m, quiet, offset === 0 && b.hr === hour ? a.level : null), past: offset === 0 && b.hr < hour }))}
+        above={bars.some((b) => wxHr(b.hr)) ? (
+          <div className="hour-wx" aria-label={`${t.wxRain}: ${bars.filter((b) => wxHr(b.hr)).map((b) => hourLabel(b.hr, lang)).join(', ')}`} role="img">
+            {bars.map((b, i) => {
+              // one icon where a rainy stretch starts, a thin line under the rest of it
+              const k = wxHr(b.hr), start = k && (i === 0 || wxHr(bars[i - 1]!.hr) !== k);
+              return <span key={b.hr} className={k ? `on ${k}` : ''}>{start ? <WxIcon kind={k!} /> : null}</span>;
+            })}
+          </div>
+        ) : null} />
       {worst || longWk ? (
         <p className="peak-line small">
           {worst ? t.usuallyWorst(new Date(Date.UTC(2023, 0, 1 + worst.dow)).toLocaleDateString(LOC[lang], { weekday: 'short', timeZone: 'UTC' }), `${hourLabel(worst.from, lang)}–${hourLabel(worst.to % 24, lang)}`) : null}

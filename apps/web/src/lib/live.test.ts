@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { liveAge } from './live';
+import { confText, isLive, liveAge } from './live';
+import { DICTS } from './i18n';
 
 const NOW = Date.parse('2026-12-16T08:00:00Z');
 const ago = (s: number) => new Date(NOW - s * 1000).toISOString();
@@ -18,5 +19,25 @@ describe('liveAge', () => {
     expect(liveAge(null, NOW)).toBeNull();
     expect(liveAge('not a date', NOW)).toBeNull();
     expect(liveAge(ago(-30), NOW)).toEqual({ live: true, s: 0, m: 0 });
+  });
+});
+
+describe('isLive', () => {
+  it('needs a live reading: holiday and rain alone are not one', () => {
+    expect(isLive([])).toBe(false);
+    expect(isLive(['holiday'])).toBe(false);
+    expect(isLive(['rain', 'holiday'])).toBe(false);
+    expect(isLive(['road'])).toBe(true);
+    expect(isLive(['holiday', 'crowd'])).toBe(true);
+  });
+});
+
+describe('confText', () => {
+  const en = DICTS.en;
+  it('says Estimate instead of "0 reports" when nobody has reported', () => {
+    expect(confText([30, 'l', 0, [10, 20], 'he', { t: 'none' } as never], en)).toBe('Low confidence · Estimate · usual for this hour, typical-week estimate');
+  });
+  it('counts reports when there are some', () => {
+    expect(confText([30, 'h', 4, [10, 20], 'll', { t: 'none' } as never], en)).toBe('High confidence · 4 reports · live reports');
   });
 });

@@ -1,3 +1,4 @@
+import { DirHint } from './views/DirHint';
 import { DirNote, type AutoNote } from './views/DirNote';
 import { useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { lsGet, lsSet, useApp } from './lib/store';
@@ -5,7 +6,6 @@ import type { Direction } from './lib/types';
 import { Sharing, type ShareStatus } from './tracker/sharing';
 import type { GeoZone } from './tracker/geofence';
 import Home from './views/Home';
-import Plan from './views/Plan';
 import { RouteDetail } from './views/Routes';
 import Cameras from './views/Cameras';
 import Brand from './Brand';
@@ -15,12 +15,13 @@ import type { Screen } from './views/Feedback';
 import { sendHello, sendShareEvent } from './lib/hello';
 import { SETTINGS_SUB, feedbackFrom, pageKey, tabIndex } from './lib/nav';
 import { shouldInvite } from './lib/install';
+import { askDue, shouldAsk } from './lib/ask';
 import { InstallSheet, useInstallWay, type InstallResult } from './views/InstallSheet';
 import { autoDirection, autoKnown, sideFromPermission } from './lib/autodir';
 import type { Side } from './lib/side';
 
-const DAY_MS = 86400_000;
 const MapView = lazyPage(() => import('./views/MapView'));
+const Plan = lazyPage(() => import('./views/Plan'));
 const Check = lazyPage(() => import('./views/Check'));
 // pages opened now and then load on first visit, keeping them out of everyone's first download
 const Legal = lazyPage(() => import('./views/Legal'));
@@ -71,12 +72,29 @@ export default function App() {
   const other: Direction = direction === 'sg_to_jb' ? 'jb_to_sg' : 'sg_to_jb';
   const [share, setShare] = useState<ShareStatus>({ state: 'off', zone: null, pending: 0, trip: null });
   // First-visit prompt: shown until answered; after "Not now" it may ask again after a week.
-  const [consentOpen, setConsentOpen] = useState(
-    () => !lsGet('bp.consent', false) && Date.now() - lsGet<number>('bp.askedAt', 0) > 7 * DAY_MS,
-  );
-  // Add to home screen: invited once per device, never in a visit where the location popup showed (one popup per visit)
+  // It waits for the visitor's first move (a tap on the board, another tab, or a scroll past the board), not first paint.
+  const [due] = useState(() => askDue({ consent: lsGet('bp.consent', false), askedAt: lsGet<number>('bp.askedAt', 0), now: Date.now() }));
+  const [consentOpen, setConsentOpen] = useState(false);
+  useEffect(() => {
+    if (!due) return;
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      setConsentOpen(shouldAsk({ consent: lsGet('bp.consent', false), askedAt: lsGet<number>('bp.askedAt', 0), interacted: true, now: Date.now() }));
+      stop();
+    };
+    const onDown = (e: PointerEvent) => { if ((e.target as Element | null)?.closest?.('.board')) go(); };
+    const onScroll = () => { const b = document.querySelector('.board'); if (b && b.getBoundingClientRect().bottom < 0) go(); };
+    const stop = () => { document.removeEventListener('pointerdown', onDown); window.removeEventListener('hashchange', go); window.removeEventListener('scroll', onScroll); };
+    document.addEventListener('pointerdown', onDown);
+    window.addEventListener('hashchange', go);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return stop;
+  }, [due]);
+  // Add to home screen: invited once per device, never in a visit where the location popup is due (one popup per visit)
   const way = useInstallWay();
-  const otherPopup = useRef(consentOpen);
+  const otherPopup = useRef(due);
   if (consentOpen) otherPopup.current = true;
   const [install, setInstall] = useState<'invite' | 'settings' | null>(null);
   const [installNote, setInstallNote] = useState(false);
@@ -110,6 +128,7 @@ export default function App() {
 
   // the pill follows the side of the border the phone is on (lib/autodir.ts); a short line says why
   const [dirNote, setDirNote] = useState<AutoNote | null>(null);
+  const [dirTapped, setDirTapped] = useState(false);
   const undoTo = useRef<Direction | null>(null);
   const [autoDone, setAutoDone] = useState(false);
   const applyAuto = (side: Side | null, inZone: boolean, tripOpen: boolean) => {
@@ -205,9 +224,9 @@ export default function App() {
 
   let view;
   if (hash.startsWith('#/routes/')) view = <RouteDetail id={decodeURIComponent(hash.slice(9))} />;
-  else if (hash === '#/plan') view = <Plan sub="trip" />;
-  else if (hash === '#/plan/trends' || hash === '#/trends') view = <Plan sub="trends" />;
-  else if (hash === '#/plan/cross') view = <Plan sub="cross" />;
+  else if (hash === '#/plan') view = <Suspense fallback={<div className="view" />}><Plan sub="trip" /></Suspense>;
+  else if (hash === '#/plan/trends' || hash === '#/trends') view = <Suspense fallback={<div className="view" />}><Plan sub="trends" /></Suspense>;
+  else if (hash === '#/plan/cross') view = <Suspense fallback={<div className="view" />}><Plan sub="cross" /></Suspense>;
   else if (hash === '#/map' || hash === '#/routes') view = <Suspense fallback={<div className="view" />}><MapView /></Suspense>;
   else if (hash === '#/cameras') view = <Cameras />;
   else if (hash === '#/privacy' || hash === '#/terms' || hash === '#/credits') view = <Suspense fallback={<div className="view" />}><Legal page={hash.slice(2) as 'privacy' | 'terms' | 'credits'} /></Suspense>;
@@ -216,18 +235,19 @@ export default function App() {
   else if (hash === '#/feedback') view = <Suspense fallback={<div className="view" />}><Feedback from={fromScreen.current ?? 'settings'} /></Suspense>;
   else if (hash === '#/check') view = <Suspense fallback={<div className="view" />}><Check /></Suspense>;
   else if (hash === '#/settings') view = <Suspense fallback={<div className="view" />}><Settings share={share} onShare={askShare} onPause={pause} onRenewId={renewId} onInstall={way === 'installed' ? null : () => setInstall('settings')} /></Suspense>;
-  else view = <Home sharing={share.state === 'on' || share.state === 'verifying'} onShare={askShare} askWay={!dirKnown && autoDone} tripsVersion={tripsVersion} live={share.trip} />;
+  else view = <Home sharing={share.state === 'on' || share.state === 'verifying'} onShare={askShare} tripsVersion={tripsVersion} live={share.trip} />;
 
   return (
     <div className="app">
       <header className="top">
         <Brand home={hash === '#/' || hash === ''} />
-        <button type="button" className="dir-pill" onClick={() => { setDirection(other); setDirNote(null); undoTo.current = null; }} aria-label={`${t[direction]}. ${t.swapDir}`}>
+        <button type="button" className="dir-pill" onClick={() => { setDirection(other); setDirNote(null); undoTo.current = null; setDirTapped(true); }} aria-label={`${t[direction]}. ${t.swapDir}`}>
           <span key={direction} className="dir-label">{t[direction]}</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>
         </button>
       </header>
       <DirNote note={dirNote} onUndo={undoAuto} onDone={() => setDirNote(null)} />
+      <DirHint hide={dirTapped} />
       {/* Settings shows its own, next to the switch */}
       {share.state === 'denied' && hash !== '#/settings' ? <p className="banner">{t.denied}</p> : null}
       {share.state === 'error' ? <p className="banner">{t.sessionFailed}</p> : null}

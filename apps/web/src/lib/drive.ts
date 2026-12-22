@@ -1,6 +1,7 @@
 // Driving estimate = road to the checkpoint + checkpoints & bridge. Pure; inputs come from LTA / data.gov.my data.
 // Constants are calibration guesses (see docs/superpowers/specs/2026-12-16-driving-routes-cameras-design.md).
 import type { AdvisoriesDoc, Crossing, Direction } from './types';
+import { driveLevel, type Lv } from './levels';
 
 export type DriveInputs = {
   crossing: Crossing;
@@ -48,7 +49,7 @@ export type Stages = { sg: number; bridge: number; jb: number };
 /** minutes a live condition adds (or saves, when negative) */
 export type Reason = { k: string; add: number };
 export type DriveEstimate = {
-  lo: number; hi: number; road: number; checkpoints: number; level: 1 | 2 | 3; live: string[]; stages: Stages; reasons: Reason[];
+  lo: number; hi: number; road: number; checkpoints: number; level: Lv; live: string[]; stages: Stages; reasons: Reason[];
   /** total ÷ the same trip at the quietest hour with no live slow-downs; level comes from it */
   ratio: number;
   /** the part running furthest over its quiet time (5 min or more), else null */
@@ -274,7 +275,7 @@ export function rangeOf(total: number, conf: number): [number, number] {
   const lo = Math.max(3, Math.round(total * (0.8 + 0.1 * conf)));
   return [lo, Math.max(lo + 2, Math.round(total * (1.35 - 0.15 * conf)))];
 }
-export const levelOf = (ratio: number): 1 | 2 | 3 => (ratio < 1.6 ? 1 : ratio < 2.6 ? 2 : 3);
+export const levelOf = (ratio: number): Lv => driveLevel(ratio);
 
 type Part = 'road' | keyof Stages;
 function parts(i: DriveInputs, live: string[]) {

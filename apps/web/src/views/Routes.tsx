@@ -31,6 +31,8 @@ export function RouteList({ show = () => true }: { show?: (r: Route) => boolean 
   const { routes, t } = useApp();
   const [open, setOpen] = useState<string | null>(null);
   const pick = (f: (r: Route) => boolean) => routes?.routes.filter((r) => f(r) && show(r)) ?? [];
+  // while no route is checked, one note says so; a "?" per row only marks the odd one out once some are checked
+  const noneChecked = !routes?.routes.some((r) => r.verified);
   const groups: [string, Route[]][] = [
     [`${t.crossBorder} · ${t.causeway}`, pick((r) => r.kind === 'cross_border' && r.crossing === 'causeway')],
     [`${t.crossBorder} · ${t.second_link}`, pick((r) => r.kind === 'cross_border' && r.crossing === 'second_link')],
@@ -39,6 +41,7 @@ export function RouteList({ show = () => true }: { show?: (r: Route) => boolean 
   return (
     <div className="view route-index">
       <h2 className="view-h">{t.routes}</h2>
+      {noneChecked ? <p className="muted small">{t.unverified}</p> : null}
       {groups.filter(([, rs]) => rs.length).map(([h, rs]) => (
         <section key={h}>
           <h3 className="section-h">{h}</h3>
@@ -48,11 +51,11 @@ export function RouteList({ show = () => true }: { show?: (r: Route) => boolean 
               return (
                 <li key={r.id} className={isOpen ? 'open' : ''}>
                   <button type="button" className="route-row" aria-expanded={isOpen} aria-controls={`route-${r.id}`} onClick={() => setOpen(isOpen ? null : r.id)}>
-                    <span className="route-chip" style={{ background: r.color }}>{r.id}</span>
+                    <span className="route-chip outline" style={{ ['--rc' as string]: r.color }}>{r.id}</span>
                     <span>{r.operator}</span>
                     {hasLive(r) ? <em className="tag live">{t.liveBadge}</em> : null}
                     {r.peak_only ? <em className="tag">{t.peakOnly}</em> : null}
-                    {!r.verified ? <em className="tag warn" title={t.unverified}>?</em> : null}
+                    {!r.verified && !noneChecked ? <em className="tag warn" title={t.unverified}>?</em> : null}
                     <svg className="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                   </button>
                   {isOpen ? <div id={`route-${r.id}`} className="route-more"><RouteFacts r={r} /><RouteBody r={r} /></div> : null}
@@ -62,7 +65,7 @@ export function RouteList({ show = () => true }: { show?: (r: Route) => boolean 
           </ul>
         </section>
       ))}
-      <p className="muted small">? = {t.unverified}</p>
+      {noneChecked ? null : <p className="muted small">? = {t.unverified}</p>}
     </div>
   );
 }
@@ -75,7 +78,7 @@ export function RouteDetail({ id }: { id: string }) {
     <div className="view">
       <a className="back" href="#/map">← {t.map}</a>
       <header className="route-head">
-        <span className="route-chip big" style={{ background: r.color }}>{r.id}</span>
+        <span className="route-chip big outline" style={{ ['--rc' as string]: r.color }}>{r.id}</span>
         <div>
           <h1 className="view-h">{r.operator}</h1>
           <RouteFacts r={r} />

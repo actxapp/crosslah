@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { alertCategory, alertsFor, type Alert } from '../lib/alerts';
-import { fmtTime } from '../lib/i18n';
+import { alertCategory, alertsFor, alertWhen, stripStamp, type Alert } from '../lib/alerts';
 import { useApp } from '../lib/store';
 import type { Crossing } from '../lib/types';
 import { Pills } from '../ui';
@@ -13,9 +12,9 @@ export default function Alerts() {
   const item = (a: Alert) => (
     <li key={`${a.first}|${a.message}`} className={`alert-row cat-${alertCategory(a.type)}${a.closed ? ' closed' : ''}`}>
       <span className="nk">{t.alertCat[alertCategory(a.type)]}</span>{' '}
-      <time dateTime={a.first}>{fmtTime(a.first, lang)}</time>
-      {a.closed ? <span className="muted small"> · {t.alertCleared} {fmtTime(a.closed, lang)}</span> : null}
-      <p lang="en">{a.message}</p>
+      <time dateTime={a.first}>{alertWhen(a.first, lang)}</time>
+      {a.closed ? <span className="muted small"> · {t.alertCleared} {alertWhen(a.closed, lang)}</span> : null}
+      <p lang="en">{stripStamp(a.message)}</p>
     </li>
   );
   return (

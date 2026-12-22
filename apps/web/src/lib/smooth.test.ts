@@ -1,3 +1,4 @@
+import { driveLevel } from './levels';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { estimateDrive, rangeOf, type DriveEstimate, type DriveInputs } from './drive';
 import { resetSmoothing, smoothEstimate, driveKeys } from './smooth';
@@ -34,12 +35,13 @@ describe('smoothEstimate', () => {
   it('the range, ratio and level follow the shown total', () => {
     const quiet = estimateDrive(base);
     smoothEstimate('k', quiet, T);
-    const target = { ...quiet, road: quiet.road + 60, ratio: (quiet.road + 60 + quiet.checkpoints) / (quiet.road + quiet.checkpoints), level: 3 as const };
+    const target = { ...quiet, road: quiet.road + 60, ratio: (quiet.road + 60 + quiet.checkpoints) / (quiet.road + quiet.checkpoints), level: 5 as const };
     const e = smoothEstimate('k', target, T + 2 * MIN);
     const total = e.road + e.checkpoints;
     expect(e.road).toBeCloseTo(quiet.road + 30, 5);
     expect(e.ratio).toBeCloseTo(total / (quiet.road + quiet.checkpoints), 5);
-    expect(e.level).toBe(2);
+    expect(e.level).toBe(driveLevel(e.ratio)); // halfway there: the level follows the shown total, not the target
+    expect(e.level).toBeLessThan(5);
     expect(e.lo).toBeLessThan(rangeOf(target.road + target.checkpoints, target.conf)[0]);
     expect(e.lo).toBe(rangeOf(total, target.conf)[0]);
   });

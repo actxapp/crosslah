@@ -1,4 +1,4 @@
-// Now screen: how many people use crosslah today, an invite to share, and "tell a friend" links.
+// Now screen: how many people use crosslah today, an invite to share, and one "tell a friend" Share button.
 // Numbers come from community.json in the live bundle (refreshed each minute). Under EARLY people a day it shows
 // an invite instead of a small number.
 import { useState } from 'react';
@@ -69,13 +69,9 @@ export default function Community({ sharing, onShare, tripsVersion = 0 }: { shar
       <section className="comm comm-share" aria-labelledby="h-tell">
         <h2 id="h-tell" className="section-h">{t.tellFriend}</h2>
         <div className="comm-links">
+          {/* one Share button: the phone's own share sheet, or the link copied where there is none */}
+          <button type="button" onClick={more}>{copied ? t.linkCopied : t.shareShort}</button>
           <StoryShare label={t.shareImage} />
-          <a href={links.whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>
-          <a href={links.telegram} target="_blank" rel="noopener noreferrer">Telegram</a>
-          {mobile ? <a href={links.messenger}>Messenger</a> : null}
-          <a href={links.x} target="_blank" rel="noopener noreferrer">X</a>
-          <a href={links.facebook} target="_blank" rel="noopener noreferrer">Facebook</a>
-          <button type="button" onClick={more}>{copied ? t.linkCopied : t.shareMore}</button>
         </div>
         {mobile ? <p className="muted small comm-tip">{t.storyTip}</p> : null}
       </section>

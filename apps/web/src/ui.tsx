@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { fmtTime } from './lib/i18n';
+import { confText } from './lib/live';
 import { useApp } from './lib/store';
 import type { JourneyLive, JourneyOption, Reason } from './lib/types';
 
@@ -157,19 +158,10 @@ export function ReasonLine({ reason, routes: ids }: { reason: Reason | undefined
   return <p className="reason">{reason.t === 'ciq' ? t.reasonCiq(name, reason.m) : t.reasonWait(name, reason.m)}</p>;
 }
 
-const SRC: Record<string, string> = { l: 'live', h: 'history', t: 'timetable', d: 'default', e: 'estimate', r: 'road', b: 'benchmark' };
-const CONF: Record<string, string> = { h: 'high', m: 'medium', l: 'low' };
-
 export function Confidence({ live }: { live: JourneyLive | undefined }) {
   const { t } = useApp();
   if (!live) return null;
-  const srcs = [...new Set(live[4])].map((s) => t.src[SRC[s]] ?? s).join(', ');
-  const conf = CONF[live[1]];
-  return (
-    <p className={`conf conf-${conf}`}>
-      {t.conf[conf]} · {live[2]} {t.reports} · {srcs}
-    </p>
-  );
+  return <p className={`conf conf-${({ h: 'high', m: 'medium', l: 'low' } as const)[live[1]]}`}>{confText(live, t)}</p>;
 }
 
 export function FavButton({ kind, id }: { kind: 'route' | 'option'; id: string }) {
@@ -182,26 +174,14 @@ export function FavButton({ kind, id }: { kind: 'route' | 'option'; id: string }
   );
 }
 
-export function Seg<V extends string>({ value, options, onChange, label }: { value: V; options: { v: V; label: ReactNode }[]; onChange: (v: V) => void; label: string }) {
-  return (
-    <div className="seg" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.v} type="button" role="radio" aria-checked={value === o.v} className={value === o.v ? 'on' : ''} onClick={() => onChange(o.v)}>
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Pill switch in the app's look: equal segments, a mark that slides to the chosen one. */
-export function Pills<V extends string>({ value, options, onChange, label }: { value: V; options: { v: V; label: ReactNode; lang?: string }[]; onChange: (v: V) => void; label: string }) {
+export function Pills<V extends string>({ value, options, onChange, label }: { value: V; options: { v: V; label: ReactNode; lang?: string; disabled?: boolean }[]; onChange: (v: V) => void; label: string }) {
   const i = Math.max(0, options.findIndex((o) => o.v === value));
   return (
     <div className="pills" role="radiogroup" aria-label={label} style={{ ['--n' as string]: options.length, ['--i' as string]: i }}>
       <span className="pills-mark" aria-hidden="true" />
       {options.map((o) => (
-        <button key={o.v} type="button" role="radio" lang={o.lang} aria-checked={value === o.v} onClick={() => onChange(o.v)}>{o.label}</button>
+        <button key={o.v} type="button" role="radio" lang={o.lang} aria-checked={value === o.v} disabled={o.disabled} onClick={() => onChange(o.v)}>{o.label}</button>
       ))}
     </div>
   );

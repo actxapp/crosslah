@@ -4,19 +4,21 @@
 import type { Dict, Lang } from './i18n';
 import type { Crossing, Direction } from './types';
 import { gaugeAngle } from './gauge';
+import { DIAL_ARCS, DIAL_COLORS, DIAL_NEEDLE } from './dial';
+import type { Level, Lv } from './levels';
 
 export type StoryMode = 'car' | 'moto' | 'bus';
-export type StoryCell = { m: number; lo: number | null; hi: number | null; level: 0 | 1 | 2 | 3 } | null;
+export type StoryCell = { m: number; lo: number | null; hi: number | null; level: Level } | null;
 export type StoryInput = {
   now: number;
   lang: Lang;
   /** the logo gauge: the four LTA car estimates together */
-  gauge: { ratio: number; level: 1 | 2 | 3 } | null;
+  gauge: { ratio: number; level: Lv } | null;
   cells: Record<Direction, Record<Crossing, Record<StoryMode, StoryCell>>>;
 };
-export type StoryRow = { name: string; level: 0 | 1 | 2 | 3; word: string; cells: StoryCell[] };
+export type StoryRow = { name: string; level: Level; word: string; cells: StoryCell[] };
 export type StoryModel = {
-  level: 1 | 2 | 3; deg: number; day: string; clock: string; head: string; line: string; ask: string;
+  level: Lv; deg: number; day: string; clock: string; head: string; line: string; ask: string;
   dirs: { name: string; rows: StoryRow[] }[];
   file: string;
 };
@@ -36,25 +38,25 @@ type StoryWords = {
 };
 export const STORY_WORDS: Record<Lang, StoryWords> = {
   en: {
-    storyNow: ['', 'Smooth right now', 'Busy right now', 'Jammed right now'], storyAsk: 'Jam or not? Check first lah!',
+    storyNow: ['', 'Quiet right now', 'Normal right now', 'Busy right now', 'Jammed right now', 'Very jammed right now'], storyAsk: 'Jam or not? Check first lah!',
     storyTrip: (crossing, dir, mode) => `${crossing} into ${dir === 'sg_to_jb' ? 'JB' : 'Singapore'} by ${mode === 'car' ? 'car' : mode === 'moto' ? 'motorbike' : 'bus'}`,
     storySlowest: (trip, m) => `Slowest: ${trip}, about ${m} min`,
     storyWorst: (trip, m, hi) => `${trip}: about ${m} min, could be up to ${hi} if it gets worse`,
   },
   ms: {
-    storyNow: ['', 'Lancar sekarang', 'Sibuk sekarang', 'Sesak sekarang'], storyAsk: 'Sesak atau tidak? Semak dahulu lah!',
+    storyNow: ['', 'Lengang sekarang', 'Biasa sekarang', 'Sibuk sekarang', 'Sesak sekarang', 'Sangat sesak sekarang'], storyAsk: 'Sesak atau tidak? Semak dahulu lah!',
     storyTrip: (crossing, dir, mode) => `${crossing} ke ${dir === 'sg_to_jb' ? 'JB' : 'Singapura'} dengan ${mode === 'car' ? 'kereta' : mode === 'moto' ? 'motosikal' : 'bas'}`,
     storySlowest: (trip, m) => `Paling perlahan: ${trip}, kira-kira ${m} min`,
     storyWorst: (trip, m, hi) => `${trip}: kira-kira ${m} min, boleh mencecah ${hi} jika bertambah teruk`,
   },
   zh: {
-    storyNow: ['', '现在顺畅', '现在繁忙', '现在拥堵'], storyAsk: '塞不塞？先查一查！',
+    storyNow: ['', '现在畅通', '现在正常', '现在繁忙', '现在拥堵', '现在严重拥堵'], storyAsk: '塞不塞？先查一查！',
     storyTrip: (crossing, dir, mode) => `${mode === 'car' ? '开车' : mode === 'moto' ? '骑摩托车' : '搭巴士'}经${crossing}${dir === 'sg_to_jb' ? '去新山' : '去新加坡'}`,
     storySlowest: (trip, m) => `最慢：${trip}，约 ${m} 分钟`,
     storyWorst: (trip, m, hi) => `${trip}：约 ${m} 分钟，若更塞可能长达 ${hi} 分钟`,
   },
   ta: {
-    storyNow: ['', 'இப்போது சீரானது', 'இப்போது நெரிசல்', 'இப்போது கடும் நெரிசல்'], storyAsk: 'நெரிசலா இல்லையா? முதலில் பாருங்கள்!',
+    storyNow: ['', 'இப்போது அமைதி', 'இப்போது இயல்பு', 'இப்போது பரபரப்பு', 'இப்போது நெரிசல்', 'இப்போது கடும் நெரிசல்'], storyAsk: 'நெரிசலா இல்லையா? முதலில் பாருங்கள்!',
     storyTrip: (crossing, dir, mode) => `${mode === 'car' ? 'காரில்' : mode === 'moto' ? 'மோட்டார் சைக்கிளில்' : 'பேருந்தில்'} ${crossing} வழியாக ${dir === 'sg_to_jb' ? 'JB-க்கு' : 'சிங்கப்பூருக்கு'}`,
     storySlowest: (trip, m) => `மிக மெதுவானது: ${trip}, சுமார் ${m} நிமிடம்`,
     storyWorst: (trip, m, hi) => `${trip}: சுமார் ${m} நிமிடம், மோசமானால் ${hi} வரை ஆகலாம்`,
@@ -83,13 +85,13 @@ export function storyModel(i: StoryInput, t: Dict): StoryModel | null {
         if (cell && (!slow || cell.m > slow.cell.m)) slow = { trip: w.storyTrip(t[c], d, m), cell };
         return cell;
       });
-      const lvl = cells.reduce<0 | 1 | 2 | 3>((a, x) => (x && x.level > a ? x.level : a), 0);
-      return { name: t[c], level: lvl, word: t.traffic[lvl] ?? '', cells };
+      const lvl = cells.reduce<Level>((a, x) => (x && x.level > a ? x.level : a), 0);
+      return { name: t[c], level: lvl, word: t.level[lvl] ?? '', cells };
     }),
   }));
   if (!slow) return null;
   const { trip, cell } = slow as { trip: string; cell: NonNullable<StoryCell> };
-  const line = level === 3 && cell.hi != null && cell.hi > cell.m ? w.storyWorst(trip, cell.m, cell.hi) : w.storySlowest(trip, cell.m);
+  const line = level >= 4 && cell.hi != null && cell.hi > cell.m ? w.storyWorst(trip, cell.m, cell.hi) : w.storySlowest(trip, cell.m);
   const at = new Date(i.now);
   const locale = LOCALE[i.lang] ?? 'en-SG';
   return {
@@ -109,14 +111,12 @@ export function storyModel(i: StoryInput, t: Dict): StoryModel | null {
 export type StoryTheme = 'dark' | 'light';
 const W = 1080, H = 1920, PAD = 64;
 const PAL = {
-  dark: { bg: '#0e1620', card: '#16212d', line: '#2a3846', ink: '#e8eef3', ink2: '#a3b2c1', off: '#5d6c7c', hub: '#0e1620', L: ['#a3b2c1', '#3fc489', '#f2c94c', '#ff6b6b'] },
-  light: { bg: '#f4f7fa', card: '#ffffff', line: '#dce3e9', ink: '#0e1b2b', ink2: '#4a5a6b', off: '#8a97a5', hub: '#f4f7fa', L: ['#4a5a6b', '#1f6e49', '#7a5300', '#a8231b'] },
+  dark: { bg: '#0e1620', card: '#16212d', line: '#2a3846', ink: '#e8eef3', ink2: '#a3b2c1', off: '#5d6c7c', hub: '#0e1620', L: ['#a3b2c1', '#3fc489', '#9bd25a', '#f2c94c', '#ff9a4a', '#ff6b6b'] },
+  light: { bg: '#f4f7fa', card: '#ffffff', line: '#dce3e9', ink: '#0e1b2b', ink2: '#4a5a6b', off: '#8a97a5', hub: '#f4f7fa', L: ['#4a5a6b', '#1f6e49', '#466b16', '#7a5300', '#9a4508', '#a8231b'] },
 };
-const G = '#3fc489', A = '#f2c94c', R = '#ff6b6b', BLUE = '#1f5fbf';
-const ARCS: [string, string][] = [
-  ['M15.09 46.16A18 18 0 0 1 18.21 28.43', G], ['M20.43 26.21A18 18 0 0 1 43.57 26.21', A], ['M45.79 28.43A18 18 0 0 1 48.91 46.16', R],
-];
-const NEEDLE = 'M19.78 35.55L32.82 37.74L31.18 42.26Z';
+const BLUE = '#1f5fbf';
+const ARCS = DIAL_ARCS.map((d, i) => [d, DIAL_COLORS[i]] as const);
+const NEEDLE = DIAL_NEEDLE;
 const ICONS: Record<StoryMode, string[]> = {
   car: ['M4 16v-4l2.2-5h11.6L20 12v4z', 'M4 12h16', 'M6.4 16.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0', 'M14.4 16.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0'],
   moto: ['M2.5 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0', 'M15.5 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0', 'M5.5 16l4-6h4.5l4.5 6', 'M14 10l1.5-3h2.5', 'M8 10h3'],
@@ -188,7 +188,7 @@ export function drawBrand(ctx: CanvasRenderingContext2D, theme: StoryTheme, deg:
     shape(ctx, 'M15 0h34a15 15 0 0 1 15 15v34a15 15 0 0 1 -15 15h-34a15 15 0 0 1 -15 -15v-34a15 15 0 0 1 15 -15z', { fill: BLUE });
     ctx.globalAlpha = 0.55; shape(ctx, 'M8 52h48', { stroke: '#fff', width: 3 }); ctx.globalAlpha = 1;
     shape(ctx, dot(15, 52, 3.6), { fill: '#f2b705' }); shape(ctx, dot(49, 52, 3.6), { fill: '#f2b705' });
-    shape(ctx, dot(15.09, 46.16, 3.25), { fill: G }); shape(ctx, dot(48.91, 46.16, 3.25), { fill: R });
+    shape(ctx, dot(15.09, 46.16, 3.25), { fill: DIAL_COLORS[0] }); shape(ctx, dot(48.91, 46.16, 3.25), { fill: DIAL_COLORS[4] });
     for (const [d, c] of ARCS) { ctx.lineCap = 'butt'; const q = new Path2D(d); ctx.strokeStyle = c; ctx.lineWidth = 6.5; ctx.stroke(q); }
     needle(ctx, deg, '#fff', BLUE);
   });
@@ -197,7 +197,7 @@ export function drawBrand(ctx: CanvasRenderingContext2D, theme: StoryTheme, deg:
   ctx.fillText('cr', mx, my);
   const crW = ctx.measureText('cr').width;
   inBox(ctx, mx + crW + 2, my - 26, 34 / 42, 11, 17, () => {
-    shape(ctx, dot(15.09, 46.16, 4), { fill: G }); shape(ctx, dot(48.91, 46.16, 4), { fill: R });
+    shape(ctx, dot(15.09, 46.16, 4), { fill: DIAL_COLORS[0] }); shape(ctx, dot(48.91, 46.16, 4), { fill: DIAL_COLORS[4] });
     for (const [d, c] of ARCS) { ctx.lineCap = 'butt'; const q = new Path2D(d); ctx.strokeStyle = c; ctx.lineWidth = 8; ctx.stroke(q); }
     needle(ctx, deg, p.ink, null);
   });
