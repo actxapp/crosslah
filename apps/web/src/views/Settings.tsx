@@ -96,7 +96,7 @@ export default function Settings({ share, onShare, onPause, onRenewId, onInstall
         </ul>
       </section>
 
-      <p className="muted small app-version">crosslah v{APP_VERSION} · {APP_COMMIT}</p>
+      <p className="muted small app-version">crosslah! v{APP_VERSION} · {APP_COMMIT}</p>
     </div>
   );
 }

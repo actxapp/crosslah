@@ -24,5 +24,5 @@ for (const dep of Object.keys(JSON.parse(readFileSync(join(web, 'package.json'),
 void require;
 const out = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
   .map((p) => `${p.name}@${p.version} (${p.license})\n${'-'.repeat(60)}\n${p.text || '(no licence file shipped in the package)'}\n`).join('\n\n');
-writeFileSync(join(web, 'public/third-party-licenses.txt'), `crosslah uses the following open-source software.\n\n${out}`);
+writeFileSync(join(web, 'public/third-party-licenses.txt'), `crosslah! uses the following open-source software.\n\n${out}`);
 console.log(`third-party-licenses.txt: ${seen.size} packages`);

@@ -55,8 +55,8 @@ export function wordO() {
     + `<path d="${NEEDLE}" fill="${ink}" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/><circle cx="32" cy="40" r="4.6" fill="${ink}"/></svg>`;
 }
 
-/** The wordmark: "cr" + gauge + "sslah!", read as "crosslah" by screen readers. */
-export const wordmark = () => `<b aria-label="crosslah"><span aria-hidden="true">cr${wordO()}sslah!</span></b>`;
+/** The wordmark: "cr" + gauge + "sslah!", read as "crosslah!" by screen readers. */
+export const wordmark = () => `<b aria-label="crosslah!"><span aria-hidden="true">cr${wordO()}sslah!</span></b>`;
 
 /** Swap the text between <!-- logo:NAME --> and <!-- /logo:NAME --> in a file. */
 function inject(url, name, html) {

@@ -17,7 +17,7 @@ const en = {
   fromBridge: (n: string) => `From the ${n}`, tripTitleBridge: (n: string, m: number) => `I crossed the ${n} in ${m} min`,
   tripTitleBridgeAbout: (n: string, m: number) => `I crossed the ${n} in about ${m} min`,
   about: (n: number, min: string) => `about ${n} ${min}`, aboutWord: 'about',
-  estNote: (place: string) => `${place} is estimated: your phone was locked there. Open crosslah there next time for the exact time.`,
+  estNote: (place: string) => `${place} is estimated: your phone was locked there. Open crosslah! there next time for the exact time.`,
 };
 export type CrossingWords = typeof en;
 const ms: CrossingWords = {
@@ -35,7 +35,7 @@ const ms: CrossingWords = {
   fromBridge: (n: string) => `Dari ${n}`, tripTitleBridge: (n: string, m: number) => `Saya melintas ${n} dalam ${m} min`,
   tripTitleBridgeAbout: (n: string, m: number) => `Saya melintas ${n} dalam kira-kira ${m} min`,
   about: (n: number, min: string) => `kira-kira ${n} ${min}`, aboutWord: 'kira-kira',
-  estNote: (place: string) => `${place} dianggarkan: telefon anda dikunci di sana. Buka crosslah di sana lain kali untuk masa yang tepat.`,
+  estNote: (place: string) => `${place} dianggarkan: telefon anda dikunci di sana. Buka crosslah! di sana lain kali untuk masa yang tepat.`,
 };
 const zh: CrossingWords = {
   shareNew: '新功能：分享时，你的手机也会保存你自己的过关记录 48 小时，方便你查看。不会发送任何新数据。',
@@ -52,7 +52,7 @@ const zh: CrossingWords = {
   fromBridge: (n: string) => `从${n}开始`, tripTitleBridge: (n: string, m: number) => `我 ${m} 分钟过${n}`,
   tripTitleBridgeAbout: (n: string, m: number) => `我约 ${m} 分钟过${n}`,
   about: (n: number, min: string) => `约 ${n} ${min}`, aboutWord: '约',
-  estNote: (place: string) => `${place}为估算：当时手机已锁屏。下次在那里打开 crosslah，就能得到准确时间。`,
+  estNote: (place: string) => `${place}为估算：当时手机已锁屏。下次在那里打开 crosslah!，就能得到准确时间。`,
 };
 const ta: CrossingWords = {
   shareNew: 'புதியது: நீங்கள் பகிரும்போது, உங்கள் சொந்தக் கடப்புகளை உங்களுக்குக் காட்ட உங்கள் தொலைபேசி 48 மணி நேரம் வைத்திருக்கும். புதிதாக எதுவும் அனுப்பப்படாது.',
@@ -69,6 +69,6 @@ const ta: CrossingWords = {
   fromBridge: (n: string) => `${n} முதல்`, tripTitleBridge: (n: string, m: number) => `${n}: ${m} நிமிடத்தில் கடந்தேன்`,
   tripTitleBridgeAbout: (n: string, m: number) => `${n}: சுமார் ${m} நிமிடத்தில் கடந்தேன்`,
   about: (n: number, min: string) => `சுமார் ${n} ${min}`, aboutWord: 'சுமார்',
-  estNote: (place: string) => `${place} மதிப்பீடு: அங்கே உங்கள் தொலைபேசி பூட்டப்பட்டிருந்தது. அடுத்த முறை அங்கே crosslah-ஐத் திறந்தால் சரியான நேரம் கிடைக்கும்.`,
+  estNote: (place: string) => `${place} மதிப்பீடு: அங்கே உங்கள் தொலைபேசி பூட்டப்பட்டிருந்தது. அடுத்த முறை அங்கே crosslah!-ஐத் திறந்தால் சரியான நேரம் கிடைக்கும்.`,
 };
 export const CROSSING_WORDS: Record<Lang, CrossingWords> = { en, ms, zh, ta };

@@ -17,7 +17,7 @@ const site0 = (site: string) => site.replace(/\/$/, '');
 /** The How tab as a plain page: same headings and paragraphs, the wordmark, and a link back to the app. */
 export function howPage(d: Dict, site: string, wordmark: string): string {
   const url = `${site0(site)}${HOW_PATH}`;
-  const desc = 'Where crosslah’s SG–JB crossing times come from: LTA traffic data, checkpoint cameras, bus positions, queue times people share anonymously, weather and holidays, and what it cannot see.';
+  const desc = 'Where the SG–JB crossing times on crosslah! come from: LTA traffic data, checkpoint cameras, bus positions, queue times people share anonymously, weather and holidays, and what it cannot see.';
   const body = d.how.sections
     .map((s) => `<section><h2>${esc(s.h)}</h2>${s.p.map((p) => `<p>${esc(p)}</p>`).join('')}</section>`)
     .join('\n');
@@ -26,12 +26,12 @@ export function howPage(d: Dict, site: string, wordmark: string): string {
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${esc(d.how.title)} · crosslah</title>
+<title>${esc(d.how.title)} · crosslah!</title>
 <meta name="description" content="${esc(desc)}" />
 <link rel="canonical" href="${url}" />
 <meta property="og:type" content="article" />
-<meta property="og:site_name" content="crosslah" />
-<meta property="og:title" content="${esc(d.how.title)} · crosslah" />
+<meta property="og:site_name" content="crosslah!" />
+<meta property="og:title" content="${esc(d.how.title)} · crosslah!" />
 <meta property="og:description" content="${esc(desc)}" />
 <meta property="og:url" content="${url}" />
 <meta property="og:image" content="${site0(site)}/og.png" />
@@ -64,7 +64,7 @@ export function howPage(d: Dict, site: string, wordmark: string): string {
 </head>
 <body>
 <main>
-<header><a href="/" aria-label="crosslah home">${wordmark}</a><a class="open" href="/">Open crosslah</a></header>
+<header><a href="/" aria-label="crosslah! home">${wordmark}</a><a class="open" href="/">Open crosslah!</a></header>
 <article>
 <h1>${esc(d.how.title)}</h1>
 ${body}
@@ -105,13 +105,13 @@ ${url(HOW_PATH)}
 /** llms.txt (llmstxt.org): a short Markdown summary that AI assistants can read in one go. */
 export function llmsTxt(d: Dict, site: string): string {
   const s = site0(site);
-  return `# crosslah
+  return `# crosslah!
 
 > Free web app showing how long it takes to cross between Singapore and Johor Bahru (the Causeway via Woodlands
 > Checkpoint, and the Second Link via Tuas Checkpoint) by car, motorbike, bus or on foot, in both directions,
 > updated every minute (checkpoint camera images about every 5 minutes).
 
-crosslah combines official LTA DataMall traffic data (expressway times, speed bands, incidents), vehicle counts
+crosslah! combines official LTA DataMall traffic data (expressway times, speed bands, incidents), vehicle counts
 from LTA checkpoint camera images (data.gov.sg), bus positions, queue times people share anonymously, NEA and MET
 Malaysia weather, and Singapore and Johor holidays into an estimated crossing time. For drivers, live traffic from
 TomTom is also used on the visitor's own screen only. Times are estimates for reference only.
@@ -120,7 +120,7 @@ ${d.notAffiliated}
 
 ## Pages
 
-- [crosslah](${s}/): live crossing times, checkpoint cameras, official notices and a trip planner
+- [crosslah!](${s}/): live crossing times, checkpoint cameras, official notices and a trip planner
 - [${d.how.title}](${s}${HOW_PATH}): where every number comes from, how the signs are combined, and the limits
 `;
 }
@@ -137,7 +137,7 @@ export function webAppJsonLd(site: string, description: string): string {
   const json = JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'WebApplication',
-    name: 'crosslah',
+    name: 'crosslah!',
     url: `${site0(site)}/`,
     description,
     applicationCategory: 'TravelApplication',

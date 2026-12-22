@@ -20,7 +20,7 @@ export default function Community({ sharing, onShare, tripsVersion = 0 }: { shar
   const mobile = platformOf(navigator.userAgent) !== 'desktop';
   const more = async () => {
     try {
-      if (navigator.share) { await navigator.share({ title: 'crosslah', text: t.shareText, url: links.share }); return; }
+      if (navigator.share) { await navigator.share({ title: 'crosslah!', text: t.shareText, url: links.share }); return; }
       await navigator.clipboard.writeText(links.share);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);

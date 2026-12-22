@@ -63,7 +63,7 @@ describe('sitemapXml', () => {
 describe('llmsTxt', () => {
   it('says what crosslah is, where its data comes from, and its limits, with links', () => {
     const t = llmsTxt(en, SITE);
-    expect(t.startsWith('# crosslah\n')).toBe(true);
+    expect(t.startsWith('# crosslah!\n')).toBe(true);
     expect(t).toContain(`${SITE}/`);
     expect(t).toContain(`${SITE}${HOW_PATH}`);
     expect(t).toMatch(/LTA/);
@@ -85,7 +85,7 @@ describe('webAppJsonLd', () => {
     expect(tag.startsWith('<script type="application/ld+json">')).toBe(true);
     expect(tag.match(/<\/script>/g)).toHaveLength(1);
     const json = JSON.parse(tag.replace(/^<script[^>]*>/, '').replace(/<\/script>$/, ''));
-    expect(json).toMatchObject({ '@context': 'https://schema.org', '@type': 'WebApplication', name: 'crosslah', url: `${SITE}/` });
+    expect(json).toMatchObject({ '@context': 'https://schema.org', '@type': 'WebApplication', name: 'crosslah!', url: `${SITE}/` });
     expect(json.offers).toMatchObject({ '@type': 'Offer', price: '0' });
     expect(json.description).toContain('</script>');
   });

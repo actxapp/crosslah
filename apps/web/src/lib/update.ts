@@ -38,10 +38,10 @@ async function remoteBuild(): Promise<string | null> {
 }
 
 const UPDATING: Record<string, string> = {
-  en: 'Updating crosslah to the latest version…',
-  ms: 'Mengemas kini crosslah ke versi terkini…',
-  zh: '正在将 crosslah 更新到最新版本…',
-  ta: 'crosslah புதிய பதிப்புக்குப் புதுப்பிக்கப்படுகிறது…',
+  en: 'Updating crosslah! to the latest version…',
+  ms: 'Mengemas kini crosslah! ke versi terkini…',
+  zh: '正在将 crosslah! 更新到最新版本…',
+  ta: 'crosslah! புதிய பதிப்புக்குப் புதுப்பிக்கப்படுகிறது…',
 };
 
 let busy = false;

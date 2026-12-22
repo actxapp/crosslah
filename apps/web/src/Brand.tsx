@@ -56,7 +56,7 @@ export default function Brand({ home }: { home: boolean }) {
       <a
         href="#/"
         className={`brand${now ? '' : ' idle'}`}
-        aria-label={`${t.appName}. ${label}`}
+        aria-label={`${t.appName} ${label}`}
         title={label}
         onClick={(e) => { if (home && now) { e.preventDefault(); setOpen(!open); } }}
       >
