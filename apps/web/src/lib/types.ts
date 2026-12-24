@@ -73,10 +73,13 @@ export interface RoutesDoc { v: string; routes: Route[] }
 export type Reason = { t: 'ciq' | 'wait'; z: string; m: number } | { t: 'peak_only' | 'not_running' } | null;
 // [total|null, confidence h/m/l, reports, leg minutes, leg sources (one letter per leg: l/h/t/d), reason]
 export type JourneyLive = [number | null, 'h' | 'm' | 'l', number, number[], string, Reason];
+/** One checkpoint zone now: [people there, level, minutes p50, p80, trend, then (v1.6.0, null under 5 people) p10, p20,
+ *  p90, separate 3-minute exit windows, people who crossed in the last 30 min]. Older servers send only the first five. */
+export type ZoneLive = [number | null, number | null, number | null, number | null, number, (number | null)?, (number | null)?, (number | null)?, (number | null)?, (number | null)?];
 export interface Snapshot {
   generated_at: string;
   computed_at: string | null;
-  zones: Record<string, [number | null, number | null, number | null, number | null, number]>;
+  zones: Record<string, ZoneLive>;
   journeys: Record<string, JourneyLive>;
   /** [hour, minutes, 1 if it rests on the typical-week estimate] for the next 6 hours */
   best_time: Record<string, [number, number, number?][]>;
@@ -152,6 +155,8 @@ export interface HistoryDoc {
   ciq: Record<string, [number, number, number | null][]>;
   /** checkpoint zone -> [dow, hour, usual queue minutes, 1 if estimate] for all 168 hours */
   ciq_typical?: Record<string, [number, number, number, number][]>;
+  /** v1.6.0: mode (car, moto, bus, walk, bus_door) -> [epoch_s of the hour, minutes crosslah showed], last 22 days */
+  past?: Record<string, [number, number][]>;
 }
 
 /** community.json: people who opened crosslah today (one per phone per day) and phones that shared a checkpoint wait

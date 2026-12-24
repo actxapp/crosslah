@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useState, type ComponentType } from 'react';
-import { quickestCrossing, shownCrossing } from '../lib/nav';
+import { quickestCrossing, savesMin, savesShown, shownCrossing } from '../lib/nav';
 import { useApp, useHistory } from '../lib/store';
 import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode } from '../lib/types';
 import { isSlow, modeLevel, type Level as Lvl } from '../lib/levels';
@@ -7,13 +7,16 @@ import { alertsFor } from '../lib/alerts';
 import { cardDue } from '../lib/autodir';
 import { TripStrip } from './TripStrip';
 import type { LiveTrip } from '../tracker/trip';
-import { bikesFew, bridgeCrawlNow, camsAge, checkpointJams, floorsOf, jamSigns, slowLocalKm, crowdNow, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
+import { bridgeKmNow, queueLine, slowLocalKm, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
 import { driveKeys, smoothEstimate } from '../lib/smooth';
 import { isLive } from '../lib/live';
-import { adjustBus, busCrossing, walkParts, WALK_MIN } from '../lib/bus';
+import { freshItems, type FreshKey } from '../lib/fresh';
+import { bayWait, CONF_OF, crowdOf, leadsWithRange, modeRange, spreadOf } from '../lib/sure';
+import { busCrossing, WALK_MIN } from '../lib/bus';
+import { BRIDGE, busCore, driveInputs, ROAD, walkCore, type LtaDocs } from '../lib/ltaanswer';
 import { usualTotal } from '../lib/journey';
 import { wxAt, wxNow, wxRainMm } from '../lib/weather';
-import { dayHoliday, holidayFactor } from '../lib/holidays';
+import { dayHoliday, holidayRush } from '../lib/holidays';
 import { busCkptHourly, driveHourly, pullSeries, walkHourly, type Series } from '../lib/forecast';
 import { fmtTime, hourLabel } from '../lib/i18n';
 import { TT_FRESH_MS, useTomTom, type TomTom } from '../lib/tomtom';
@@ -75,7 +78,6 @@ export function OptionCard({ o, compact }: { o: JourneyOption; compact?: boolean
   );
 }
 
-const ROAD: Record<Crossing, [string, string]> = { causeway: ['bke_woodlands', 'BKE → Woodlands'], second_link: ['aye_tuas', 'AYE → Tuas'] };
 
 /** LTA expressway time towards the SG checkpoint (leaving SG), plus incidents near this checkpoint. */
 function RoadLine({ c }: { c: Crossing }) {
@@ -134,7 +136,6 @@ function StopLine({ o }: { o: JourneyOption }) {
 // Road to the checkpoint + checkpoints & bridge (lib/drive.ts). Inputs: the LTA-calibrated typical week for the
 // checkpoint zones (F), LTA expressway time and speed bands (SG side), BAS.MY bus speeds (JB side), LTA bus positions
 // on the Causeway. Nobody measures car queues inside the checkpoints: it stays an estimate.
-const BRIDGE: Record<Direction, string> = { sg_to_jb: 'cw_bus_sg_jb', jb_to_sg: 'cw_bus_jb_sg' };
 
 /** LTA speed bands on the SG half of the bridge, this trip's direction; readings over 10 minutes old are not used */
 
@@ -146,48 +147,8 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, tt?: 
   const { snapshot, advisories, cameras, now } = app;
   const direction = dir ?? app.direction;
   const h = useHistory(`${c}_${direction}`);
-  const sg = new Date(now + 8 * 3600_000);
-  // F: usual queue now ÷ quietest hour of the week, summed over this trip's checkpoint zones
-  let usualNow = 0, quietest = 0, usualSg = 0;
-  for (const [z, cells] of Object.entries(h?.ciq_typical ?? {})) {
-    const cell = cells.find((x) => x[0] === sg.getUTCDay() && x[1] === sg.getUTCHours());
-    const min = cells.reduce((m, x) => Math.min(m, x[2]), Infinity);
-    if (cell && Number.isFinite(min)) { usualNow += cell[2]; quietest += min; if (z.startsWith('sg_')) usualSg += cell[2]; }
-  }
-  const road = snapshot?.road;
-  const pair = (k: string): [number, number | null] | null => (road?.[k] ? [road[k][0], road[k][1]] : null);
-  // minutes since each reading was taken, so an older one counts less
-  const minsSince = (ms: number | null | undefined) => (ms != null && Number.isFinite(ms) ? (now - ms) / 60_000 : null);
-  const roadAge = (k: string) => minsSince(road?.[k] ? road[k][2] * 1000 : null);
-  const crowd = crowdNow(snapshot?.zones, h?.ciq_typical, sg.getUTCDay(), sg.getUTCHours());
-  const q = cameras?.queues?.[`${c}_${direction}`];
-  const slowKm = direction === 'sg_to_jb' ? slowLocalKm(advisories, c, now) : null;
-  const crawl = bridgeCrawlNow(advisories, c, direction, now);
-  const est = estimateDrive({
-    crossing: c, direction, mode: mode === 'moto' ? 'moto' : 'car',
-    F: quietest > 0 ? usualNow / quietest : null,
-    roadNow: direction === 'sg_to_jb' ? road?.[ROAD[c][0]]?.[0] ?? null : null,
-    slowKmLocal: slowKm,
-    jbKmh: direction === 'jb_to_sg' && c === 'causeway' ? pair('jb_ciq_bus_kmh') : null,
-    bridge: c === 'causeway' ? pair(BRIDGE[direction]) : null,
-    incidents: snapshot?.incidents?.filter((i) => i.crossing === c) ?? null,
-    rainMm: advisories?.rain && now - Date.parse(advisories.rain.at) < 20 * 60_000 ? advisories.rain[c] : null,
-    holiday: holidayFactor(now, direction),
-    crowd: crowd?.r ?? null,
-    crowdN: crowd?.n ?? null,
-    cams: q ? Object.fromEntries(Object.entries(q).map(([k, [r]]) => [k, r])) : null,
-    camFloors: floorsOf(q),
-    ages: {
-      road: roadAge(ROAD[c][0]), jb: roadAge('jb_ciq_bus_kmh'), bridge: roadAge(BRIDGE[direction]),
-      crowd: minsSince(Date.parse(snapshot?.computed_at ?? snapshot?.generated_at ?? '')), cams: q ? camsAge(Object.values(q).map(([, at]) => at), now) : null,
-    },
-    sgShare: usualNow > 0 ? usualSg / usualNow : null,
-    jams: checkpointJams(snapshot?.incidents?.filter((i) => i.crossing === c), advisories?.notices?.filter((n) => n.crossing === c), c, direction, now, crawl,
-      jamSigns(c, direction, { now, slowKm, crawl, queue: q, roadNow: direction === 'sg_to_jb' ? road?.[ROAD[c][0]]?.[0] ?? null : null })),
-    bikesFew: mode === 'moto' && bikesFew(cameras?.bikes, c, direction, now),
-    ttDelay: tt?.delay ?? null,
-    ttParts: tt?.parts ?? null,
-  });
+  const docs: LtaDocs = { snapshot, advisories, cameras, network: app.network, stops: app.stops, history: h };
+  const est = estimateDrive({ ...driveInputs(docs, c, direction, mode === 'moto' ? 'moto' : 'car', now), ttDelay: tt?.delay ?? null, ttParts: tt?.parts ?? null });
   // eased only once the data is in: a first guess made before it loads must not hold the number down
   const k = driveKeys(c, direction, mode, mine);
   const shown = raw || !h || !snapshot ? est : smoothEstimate(k.key, est, now, k.pick);
@@ -259,7 +220,13 @@ export type Answer = {
   slowest?: 'road' | 'sg' | 'bridge' | 'jb' | null;
   tt?: TomTom | null;
   /** bus: minutes between the two checkpoint queues now (bay wait + ride over), and left out of the door-to-door trip */
-  bus?: { between: number; outside: number };
+  bus?: { between: number; outside: number };  /** v1.6.0: whether the card leads with the range (unsure) or one number, and the shared checkpoint times behind it */
+  /** car and motorbike (v1.6.0): the queue standing on the bridge or the road into the SG checkpoint, in km */
+  queue?: { where: 'bridge' | 'road'; km: number } | null;
+  /** v1.6.0: when each source behind this time was read (epoch ms), for "LTA 2 min ago · cameras 1 min ago" */
+  srcs?: { k: FreshKey; at: number | null }[];
+  lead?: 'range' | 'number';
+  crowd?: { n: number; together: boolean } | null;
 };
 
 /** What is known ahead for each hour of the day `offset` days from now: holidays, and showers forecast by NEA for
@@ -283,11 +250,17 @@ export function useQuickest(mode: Mode): Crossing {
   return quickestCrossing(cw.m, sl.m);
 }
 
+/** "Saves 9 min" under the quicker crossing (v1.6.0): from LTA-only answers, like useQuickest, so TomTom never decides it. */
+export function useSaves(mode: Mode) {
+  const cw = useAnswer('causeway', mode), sl = useAnswer('second_link', mode);
+  return mode === 'walk' ? null : savesMin(cw.m, sl.m);
+}
+
 /** tt: this visitor's TomTom reading for this crossing (used only while under 10 minutes old).
  *  mine: a cell of this visitor's own board (car and motorbike take TomTom; see useDriveEstimate). */
 export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, mine = false, dir?: Direction): Answer {
   const app = useApp();
-  const { snapshot, network, now, stops, advisories } = app;
+  const { snapshot, network, now, stops, advisories, cameras } = app;
   // dir: the answer for that direction instead of the one on screen (the story card shows both)
   const direction = dir ?? app.direction;
   const h = useHistory(`${c}_${direction}`);
@@ -301,53 +274,57 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
     const series = pullSeries(driveHourly(h?.ciq_typical, dow, c, direction, mode, adj), hour, drive.road + drive.checkpoints);
     const st = drive.stages, out = direction === 'sg_to_jb';
     const parts = { to: drive.road, first: out ? st.sg : st.jb, bridge: st.bridge, second: out ? st.jb : st.sg, onward: 0 };
-    return { c, m, lo: drive.lo, hi: drive.hi, level: drive.ready ? drive.level : 0, road: drive.road, checkpoints: drive.checkpoints, live: drive.live, series, hour, parts, reasons: drive.reasons, slowest: drive.ready ? drive.slowest : null, tt: fresh };
+    const spread = spreadOf(snapshot?.zones, Object.keys(h?.ciq_typical ?? {}));
+    const [lo, hi] = modeRange(m, { conf: drive.conf, ckpt: st.sg + st.jb, spread, waitMax: null }); // the bridge is ranged on confidence
+    const queue = queueLine(direction, direction === 'sg_to_jb' ? slowLocalKm(advisories, c, now) : null, bridgeKmNow(advisories, c, direction, now));
+    const roadAt = (k: string) => (snapshot?.road?.[k] ? snapshot.road[k]![2] * 1000 : null);
+    const q = cameras?.queues?.[`${c}_${direction}`];
+    const ltaAt = Math.max(roadAt(ROAD[c][0]) ?? 0, c === 'causeway' ? roadAt(BRIDGE[direction]) ?? 0 : 0, advisories?.bridges ? Date.parse(advisories.bridges.at) || 0 : 0) || null;
+    const srcs: Answer['srcs'] = [{ k: 'lta', at: ltaAt }, { k: 'cams', at: q ? Math.min(...Object.values(q).map(([, at]) => Date.parse(at))) : null }];
+    return { c, m, lo, hi, queue, srcs, lead: leadsWithRange({ conf: drive.conf, spread }) ? 'range' : 'number', crowd: crowdOf(spread), level: drive.ready ? drive.level : 0, road: drive.road, checkpoints: drive.checkpoints, live: drive.live, series, hour, parts, reasons: drive.reasons, slowest: drive.ready ? drive.slowest : null, tt: fresh };
   }
-  const head = network?.options.find((o) => o.headline === `${c}_${direction}`);
+  const docs: LtaDocs = { snapshot, advisories, cameras, network, stops, history: h };
   if (mode === 'walk') {
     // walking over the Causeway (only there): both checkpoint queues, live or usual, plus the walk
     const none: Answer = { c, m: null, lo: null, hi: null, level: 0, road: null, checkpoints: null, live: [], series: Array(24).fill(null), hour, parts: null, reasons: [] };
-    const j = head ? snapshot?.journeys[head.id] : undefined;
-    if (c !== 'causeway' || !head || !j?.[3]?.length) return none;
-    const adjW = adjustBus({ legs: head.legs, mins: j[3], srcs: j[4] ?? '', direction, holiday: holidayFactor(now, direction) });
-    const parts = walkParts(head.legs, adjW.mins);
-    if (!parts) return none;
-    const m = Math.round(parts.first + parts.bridge + parts.second);
+    const w = walkCore(docs, c, direction, now);
+    if (!w) return none;
+    const { j, adj: adjW, parts, m } = w;
     const series = pullSeries(walkHourly(h?.ciq_typical, dow), hour, m);
     const quiet = Object.values(h?.ciq_typical ?? {}).reduce((q, cells) => q + cells.reduce((x, y) => Math.min(x, y[2]), Infinity), 0) + WALK_MIN;
     // no usual-week queues for both checkpoints yet (history still loading): show no level rather than a false jam
     const r = Object.keys(h?.ciq_typical ?? {}).length >= 2 && Number.isFinite(quiet) && quiet > WALK_MIN ? m / quiet : null;
-    return { ...none, m, level: modeLevel('walk', r), series, parts,
+    const conf = CONF_OF[j[1]], spread = spreadOf(snapshot?.zones, Object.keys(h?.ciq_typical ?? {}));
+    const [lo, hi] = modeRange(m, { conf, ckpt: parts.first + parts.second, spread, waitMax: null });
+    const srcsW: Answer['srcs'] = [{ k: 'lta', at: Date.parse(snapshot?.generated_at ?? '') }, { k: 'crowd', at: spread ? Date.parse(snapshot?.computed_at ?? '') : null }];
+    return { ...none, m, lo, hi, srcs: srcsW, lead: leadsWithRange({ conf, spread }) ? 'range' : 'number', crowd: crowdOf(spread), level: modeLevel('walk', r), series, parts,
       live: adjW.live.filter((k) => k === 'crowd' || k === 'holiday'), reasons: adjW.reasons.filter((x) => x.k === 'holiday') };
   }
   // bus: checkpoint to checkpoint, from the server's door-to-door legs plus live conditions it does not include
-  const j = head ? snapshot?.journeys[head.id] : undefined;
+  const core = busCore(docs, c, direction, now);
   let m: number | null = null, door: number | null = null, parts: Parts | null = null, live: string[] = [], reasons: Reason[] = [];
   let bus: Answer['bus'];
-  if (head && j && j[0] != null && j[3]?.length) {
-    const route = head.legs[0]?.t === 'wait' ? head.legs[0].route : head.routes[0];
-    const adjBus = adjustBus({
-      legs: head.legs, mins: j[3], srcs: j[4] ?? '', direction,
-      bridge: c === 'causeway' && snapshot?.road?.[BRIDGE[direction]] ? [snapshot.road[BRIDGE[direction]]![0], snapshot.road[BRIDGE[direction]]![1]] : null,
-      incidents: snapshot?.incidents?.filter((i) => i.crossing === c) ?? null,
-      rainMm: advisories?.rain && now - Date.parse(advisories.rain.at) < 20 * 60_000 ? advisories.rain[c] : null,
-      holiday: holidayFactor(now, direction),
-      full: !!route && stops?.load?.[head.board]?.[route]?.[0] === 'LSD',
-      crossing: true,
-    });
-    door = adjBus.mins.reduce((a, x) => a + x, 0);
-    parts = busCrossing(head.legs, adjBus.mins);
-    m = Math.round(parts.first + parts.bridge + parts.second);
-    const ciq = head.legs.reduce((a, l, k) => a + (l.t === 'ciq' ? adjBus.mins[k]! : 0), 0);
+  let lo: number | null = null, hi: number | null = null, lead: Answer['lead'], crowd: Answer['crowd'] = null, srcs: Answer['srcs'];
+  if (core) {
+    const { j, adj: adjBus, head, ciq } = core;
+    door = core.door; parts = core.parts; m = core.m;
     bus = { between: m - ciq, outside: door - m };
     live = adjBus.live; reasons = adjBus.reasons;
+    // the range: the checkpoint queues' spread, the rest on the journey's confidence, and the wait at the bay from none
+    // to the full gap between buses (m already holds the expected wait, so it is taken out first)
+    const bay = bayWait(head.legs, adjBus.mins, now);
+    const conf = CONF_OF[j[1]], spread = spreadOf(snapshot?.zones, Object.keys(h?.ciq_typical ?? {}));
+    // the wait at the bay can run past one gap (busy bay, full bus): never less than the wait expected
+    [lo, hi] = modeRange(m - (bay?.expected ?? 0), { conf, ckpt: ciq, spread, waitMax: bay ? Math.max(bay.gap, bay.expected) : null }, m);
+    lead = leadsWithRange({ conf, spread }) ? 'range' : 'number'; crowd = crowdOf(spread);
+    srcs = [{ k: 'lta', at: Date.parse(snapshot?.generated_at ?? '') }, { k: 'crowd', at: spread ? Date.parse(snapshot?.computed_at ?? '') : null }];
   }
   // the status compares the whole trip with its quietest usual hour (the history is door to door)
   const quiet = (h?.typical ?? []).reduce((q, x) => Math.min(q, x[2]), Infinity);
   const r = door != null && Number.isFinite(quiet) && quiet > 0 ? door / quiet : null;
   const level = modeLevel('bus', r);
   const series = bus ? pullSeries(busCkptHourly(h?.ciq_typical, h?.typical, dow, bus.between, bus.outside), hour, m) : Array(24).fill(null);
-  return { c, m, lo: null, hi: null, level, road: null, checkpoints: null, live, series, hour, parts, reasons, bus };
+  return { c, m, lo, hi, lead, crowd, srcs, level, road: null, checkpoints: null, live, series, hour, parts, reasons, bus };
 }
 
 function StatusChip({ level }: { level: Answer['level'] }) {
@@ -456,7 +433,13 @@ function StageLine({ a, mode }: { a: Answer; mode: Mode }) {
           <div key={x.k} className={`n-${x.cls.split(' ')[0]}${x.cls.includes('slow') ? ' slow' : ''}`}><dt>{x.label}</dt><dd>{Math.round(x.m)}</dd></div>
         ))}
       </dl>
-      {a.slowest ? <p className="slowest">{t.slowestAt({ road: t.stageRoad, sg: t.stSgCiq, bridge: t.stageBridge, jb: t.stJbCiq }[a.slowest])}</p> : null}
+      {a.slowest || a.queue ? (
+        <p className="slowest">
+          {a.slowest ? t.slowestAt({ road: t.stageRoad, sg: t.stSgCiq, bridge: t.stageBridge, jb: t.stJbCiq }[a.slowest]) : null}
+          {a.slowest && a.queue ? ' · ' : null}
+          {a.queue ? t.queueKm(a.queue.km, a.queue.where) : null}
+        </p>
+      ) : null}
       {buses ? <p className="muted small">{t.busesOnBridge(buses)}</p> : null}
     </div>
   );
@@ -574,7 +557,7 @@ const MODES: Mode[] = ['car', 'moto', 'bus', 'walk'];
 type Answers = Record<Crossing, Record<Mode, Answer>>;
 
 /** C: every crossing and mode at once. Tapping a time selects it; the card below explains that one. */
-function Board({ answers, sel, onPick, children }: { answers: Answers; sel: { c: Crossing; m: Mode }; onPick: (c: Crossing, m: Mode) => void; children?: React.ReactNode }) {
+function Board({ answers, sel, onPick, saves, children }: { answers: Answers; sel: { c: Crossing; m: Mode }; onPick: (c: Crossing, m: Mode) => void; saves?: { c: Crossing; min: number } | null; children?: React.ReactNode }) {
   const { t } = useApp();
   const label = modeLabels(t);
   return (
@@ -588,7 +571,7 @@ function Board({ answers, sel, onPick, children }: { answers: Answers; sel: { c:
         const word = none ? '–' : lvl ? t.level[lvl] : '…';
         return (
           <div key={c} className="board-row">
-            <span className="board-name"><strong>{t[c]}</strong><span key={`${sel.m}${lvl}`} className={`board-status s${lvl}`}>{label[sel.m]} · {word}</span></span>
+            <span className="board-name"><strong>{t[c]}</strong><span key={`${sel.m}${lvl}`} className={`board-status s${lvl}`}>{label[sel.m]} · {word}</span>{saves?.c === c ? <span className="board-saves">{t.savesMin(saves.min)}</span> : null}</span>
             {MODES.map((m) => {
               const v = answers[c][m].m;
               const on = sel.c === c && sel.m === m;
@@ -631,10 +614,17 @@ function Selected({ a, mode }: { a: Answer; mode: Mode }) {
         <span className="sel-tags"><StatusChip key={a.level} level={a.level} /><SourceTag live={a.live} />{a.tt && a.live.includes('tomtom') ? <span className="src-tag on tt" title={t.tomtomNote}>{t.ttTag}</span> : null}</span>
       </header>
       {a.m != null ? (
-        <p className="sel-range"><strong className={a.level ? `s${a.level}` : undefined}><span key={a.m} className="flip">{a.m} {t.min}</span></strong>{a.lo != null ? <> · {a.lo}–{a.hi} · {t.driveEstTag}</> : <> · {t.walkCkpt}</>}</p>
+        a.lead === 'range' && a.lo != null ? (
+          // unsure: the range is the answer (v1.6.0); the middle figure stays in the line for reference
+          <p className="sel-range"><strong className={a.level ? `s${a.level}` : undefined}><span key={`${a.lo}-${a.hi}`} className="flip">{a.lo}–{a.hi} {t.min}</span></strong> · {t.driveEstTag}{mode === 'bus' || mode === 'walk' ? <> · {t.walkCkpt}</> : null}</p>
+        ) : (
+          <p className="sel-range"><strong className={a.level ? `s${a.level}` : undefined}><span key={a.m} className="flip">{a.m} {t.min}</span></strong>{a.lo != null ? <> · {a.lo}–{a.hi} · {t.driveEstTag}</> : null}{mode === 'bus' || mode === 'walk' ? <> · {t.walkCkpt}</> : null}</p>
+        )
       ) : null}
       {/* when jammed, the slow end of the range said plainly: how bad it could get right now */}
-      {a.m != null && a.level >= 4 && a.hi != null ? <p className="sel-worst">{t.worstNow(a.hi)}</p> : null}
+      {a.m != null && a.level >= 4 && a.hi != null && a.lead !== 'range' ? <p className="sel-worst">{t.worstNow(a.hi)}</p> : null}
+      {a.m != null ? <FreshLine srcs={a.srcs} /> : null}
+      {a.m != null && a.crowd ? <p className="sel-crowd muted small">{a.crowd.together ? t.crowdTogether(a.crowd.n) : t.crowdSpread(a.crowd.n)}</p> : null}
       <WhyChips reasons={a.reasons} />
       <WeatherLine c={a.c} />
       <StageLine a={a} mode={mode} />
@@ -645,6 +635,19 @@ function Selected({ a, mode }: { a: Answer; mode: Mode }) {
       </button>
       {open ? <div id="hero-details" className="details">{mode === 'bus' ? <BusDetails a={a} /> : mode === 'walk' ? <WalkDetails /> : <DriveDetails a={a} />}</div> : null}
     </section>
+  );
+}
+
+/** One quiet line: how long ago each source behind this time was read; an old one reads in the stale ink. */
+function FreshLine({ srcs }: { srcs: Answer['srcs'] }) {
+  const { t, now } = useApp();
+  const items = freshItems(srcs ?? [], now);
+  if (!items.length) return null;
+  const name: Record<FreshKey, string> = { lta: t.srcLta, cams: t.srcCams, crowd: t.srcCrowd };
+  return (
+    <p className="sel-fresh muted small">
+      {items.map((x, i) => <span key={x.k} className={x.stale ? 'stale' : undefined}>{i ? ' · ' : ''}{name[x.k]} {t.agoMin(x.min)}</span>)}
+    </p>
   );
 }
 
@@ -673,6 +676,14 @@ function LiveStrip({ first }: { first: Crossing }) {
       {open ? <CamViewer id={open} onClose={() => setOpen(null)} /> : null}
     </section>
   );
+}
+
+/** The two holiday rush windows (v1.6.0): one line above the board, only while one is on. Names no holiday. */
+function RushLine() {
+  const { t, direction, snapshot } = useApp();
+  const rush = holidayRush(snapshot ? Date.now() : 0, direction);
+  if (!rush) return null;
+  return <p className="rush-line" role="note">{rush === 'eve' ? t.rushEve : t.rushReturn}</p>;
 }
 
 /** One quiet line: the other direction right now (car or motorbike, LTA data), with a tap to switch to it. */
@@ -709,6 +720,10 @@ export default function Home({ sharing = false, onShare = () => {}, tripsVersion
     second_link: { car: useAnswer('second_link', 'car', tt.second_link, true), moto: useAnswer('second_link', 'moto', tt.second_link, true), bus: useAnswer('second_link', 'bus'), walk: useAnswer('second_link', 'walk') },
   };
   const auto = quickestCrossing(answers.causeway[mode].m, answers.second_link[mode].m);
+  // never under the crossing the board shows as slower, nor far from the gap the board's own cells show
+  const lta = useSaves(mode), other = auto === 'causeway' ? 'second_link' : 'causeway';
+  const boardGap = answers[auto][mode].m != null && answers[other][mode].m != null ? answers[other][mode].m! - answers[auto][mode].m! : null;
+  const saves = lta?.c === auto ? savesShown(lta, boardGap) : null;
   const selC = shownCrossing(crossing, auto);
   // the card explains the very number its board cell shows: same estimate, same easing, no jump on a tap
   const selA = answers[selC][mode];
@@ -723,7 +738,8 @@ export default function Home({ sharing = false, onShare = () => {}, tripsVersion
       {trips ? <Suspense fallback={null}><CrossingCard version={tripsVersion} /></Suspense> : null}
       {loading ? <><Skeleton /><Skeleton /></> : (
         <>
-          <Board answers={shown} sel={{ c: selC, m: mode }} onPick={(c, m) => { pickCrossing(c); setMode(m); }}><OtherWay /></Board>
+          <RushLine />
+          <Board answers={shown} sel={{ c: selC, m: mode }} saves={saves} onPick={(c, m) => { pickCrossing(c); setMode(m); }}><OtherWay /></Board>
           <Selected a={selA} mode={mode} />
           <p className="usual-link"><a className="link-btn" href="#/plan">{t.usualH} →</a></p>
         </>

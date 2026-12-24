@@ -154,7 +154,7 @@ const en = {
   fbErr: "Couldn't send. Check your connection and try again.", fbTooMany: 'Please wait a minute before sending again.', fbNeed: 'Pick a face or write a message.',
 
   shareImage: 'Share as image', storyTip: 'In Instagram, add a link sticker to crosslah.app',
-  driveEst: (lo: number, hi: number) => `${lo}–${hi}`, driveEstTag: 'estimate', worstNow: (hi: number) => `If it gets worse: up to ${hi} min`,
+  driveEst: (lo: number, hi: number) => `${lo}–${hi}`, driveEstTag: 'estimate', worstNow: (hi: number) => `If it gets worse: up to ${hi} min`, savesMin: (n: number) => `Saves ${n} min`, rushEve: 'The evening before a holiday is usually the busiest.', rushReturn: 'The last afternoon of a holiday is usually the busiest coming back.', pastRange: (n: number, day: string, lo: number, hi: number) => lo === hi ? `Last ${n === 1 ? '' : `${n} `}${day}${n === 1 ? '' : 's'}: ${lo} min` : `Last ${n} ${day}s: ${lo}–${hi} min`, pastLegend: 'Same weekday, last 3 weeks', srcLta: 'LTA', srcCams: 'cameras', srcCrowd: 'shared times', agoMin: (n: number) => (n < 1 ? 'just now' : `${n} min ago`), queueKm: (km: number, where: 'bridge' | 'road') => `Queue about ${km} km ${where === 'bridge' ? 'on the bridge' : 'on the road to the checkpoint'}`, crowdSpread: (n: number) => `${n} people shared their time, leaving at different times`, crowdTogether: (n: number) => `${n} people shared their time, mostly leaving together`,
   driveEstSub: 'Rough time to clear both checkpoints',
   driveBasis: (live: boolean): string => (live ? 'Based on the usual weekly pattern and live expressway traffic.' : 'Based on the usual weekly pattern only. No live traffic reading for this direction right now.'),
   driveNote: 'There is no live queue data for cars inside the checkpoints, so this is a rough guide. Check the cameras before you set off.',
@@ -356,7 +356,7 @@ const ms: Dict = {
   fbErr: 'Tidak dapat dihantar. Semak sambungan anda dan cuba lagi.', fbTooMany: 'Sila tunggu seminit sebelum menghantar lagi.', fbNeed: 'Pilih wajah atau tulis mesej.',
 
   shareImage: 'Kongsi sebagai gambar', storyTip: 'Di Instagram, tambah pelekat pautan ke crosslah.app',
-  driveEstTag: 'anggaran', worstNow: (hi: number) => `Jika bertambah teruk: sehingga ${hi} min`, driveEstSub: 'Anggaran masa melepasi kedua-dua pusat pemeriksaan',
+  driveEstTag: 'anggaran', worstNow: (hi: number) => `Jika bertambah teruk: sehingga ${hi} min`, savesMin: (n: number) => `Jimat ${n} min`, rushEve: 'Petang sebelum cuti biasanya paling sesak.', rushReturn: 'Petang hari terakhir cuti biasanya paling sesak untuk pulang.', pastRange: (n: number, day: string, lo: number, hi: number) => `${n} ${day} lepas: ${lo === hi ? lo : `${lo}–${hi}`} min`, pastLegend: 'Hari sama, 3 minggu lepas', srcLta: 'LTA', srcCams: 'kamera', srcCrowd: 'masa dikongsi', agoMin: (n: number) => (n < 1 ? 'baru sahaja' : `${n} min lalu`), queueKm: (km: number, where: 'bridge' | 'road') => `Barisan kira-kira ${km} km ${where === 'bridge' ? 'di atas jambatan' : 'di jalan ke pusat pemeriksaan'}`, crowdSpread: (n: number) => `${n} orang berkongsi masa mereka, keluar pada masa berbeza`, crowdTogether: (n: number) => `${n} orang berkongsi masa mereka, kebanyakannya keluar bersama`, driveEstSub: 'Anggaran masa melepasi kedua-dua pusat pemeriksaan',
   driveBasis: (live) => (live ? 'Berdasarkan corak mingguan biasa dan trafik lebuh raya langsung.' : 'Berdasarkan corak mingguan biasa sahaja. Tiada bacaan trafik langsung untuk arah ini sekarang.'),
   driveNote: 'Tiada data barisan langsung untuk kereta di dalam pusat pemeriksaan, jadi ini panduan kasar. Semak kamera sebelum bertolak.',
   motoNote: 'Motosikal menggunakan lorong sendiri yang biasanya lebih cepat. Anggaran ini mengambil kira perkara itu.',
@@ -557,7 +557,7 @@ const zh: Dict = {
   fbErr: '发送失败。请检查网络后再试。', fbTooMany: '请等一分钟再发送。', fbNeed: '请选一个表情或写留言。',
 
   shareImage: '分享为图片', storyTip: '在 Instagram 中加入指向 crosslah.app 的链接贴纸',
-  driveEstTag: '估计', worstNow: (hi: number) => `如果更堵：最多 ${hi} 分钟`, driveEstSub: '通过两个关卡的大约时间',
+  driveEstTag: '估计', worstNow: (hi: number) => `如果更堵：最多 ${hi} 分钟`, savesMin: (n: number) => `快 ${n} 分钟`, rushEve: '假期前一晚通常最拥挤。', rushReturn: '假期最后一天下午，回程通常最拥挤。', pastRange: (n: number, day: string, lo: number, hi: number) => `过去 ${n} 个${day}：${lo === hi ? lo : `${lo}–${hi}`} 分钟`, pastLegend: '过去 3 周的同一天', srcLta: 'LTA', srcCams: '摄像头', srcCrowd: '分享的时间', agoMin: (n: number) => (n < 1 ? '刚刚' : `${n} 分钟前`), queueKm: (km: number, where: 'bridge' | 'road') => `${where === 'bridge' ? '桥上' : '通往关卡的路上'}排队约 ${km} 公里`, crowdSpread: (n: number) => `${n} 人分享了时间，离开的时间各不相同`, crowdTogether: (n: number) => `${n} 人分享了时间，大多同时离开`, driveEstSub: '通过两个关卡的大约时间',
   driveBasis: (live) => (live ? '根据平常每周规律及实时高速公路交通。' : '仅根据平常每周规律。此方向目前没有实时交通数据。'),
   driveNote: '关卡内没有汽车排队的实时数据，因此仅供粗略参考。出发前请查看摄像头。',
   motoNote: '摩托车使用专用车道，通常较快。此估计已考虑这一点。',
@@ -764,7 +764,7 @@ const ta: Dict = {
   fbErr: 'அனுப்ப முடியவில்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயலுங்கள்.', fbTooMany: 'மீண்டும் அனுப்ப ஒரு நிமிடம் காத்திருங்கள்.', fbNeed: 'ஒரு முகத்தைத் தேர்ந்தெடுங்கள் அல்லது செய்தி எழுதுங்கள்.',
 
   shareImage: 'படமாகப் பகிர்', storyTip: 'Instagram-இல் crosslah.app-க்கு இணைப்பு ஸ்டிக்கரைச் சேர்க்கவும்',
-  driveEstTag: 'மதிப்பீடு', worstNow: (hi: number) => `மேலும் மோசமானால்: ${hi} நிமி வரை`, driveEstSub: 'இரு சோதனைச் சாவடிகளையும் கடக்க தோராயமான நேரம்',
+  driveEstTag: 'மதிப்பீடு', worstNow: (hi: number) => `மேலும் மோசமானால்: ${hi} நிமி வரை`, savesMin: (n: number) => `${n} நிமி மிச்சம்`, rushEve: 'விடுமுறைக்கு முந்தைய மாலை பொதுவாக மிகவும் நெரிசலாக இருக்கும்.', rushReturn: 'விடுமுறையின் கடைசி மதியம் திரும்பி வருவது பொதுவாக மிகவும் நெரிசலாக இருக்கும்.', pastRange: (n: number, day: string, lo: number, hi: number) => `கடந்த ${n} ${day}: ${lo === hi ? lo : `${lo}–${hi}`} நிமி`, pastLegend: 'அதே கிழமை, கடந்த 3 வாரங்கள்', srcLta: 'LTA', srcCams: 'கேமராக்கள்', srcCrowd: 'பகிர்ந்த நேரங்கள்', agoMin: (n: number) => (n < 1 ? 'இப்போது' : `${n} நிமி முன்`), queueKm: (km: number, where: 'bridge' | 'road') => `${where === 'bridge' ? 'பாலத்தில்' : 'சோதனைச் சாவடிக்குச் செல்லும் சாலையில்'} சுமார் ${km} கி.மீ வரிசை`, crowdSpread: (n: number) => `${n} பேர் தங்கள் நேரத்தைப் பகிர்ந்தனர், வெவ்வேறு நேரங்களில் வெளியேறினர்`, crowdTogether: (n: number) => `${n} பேர் தங்கள் நேரத்தைப் பகிர்ந்தனர், பெரும்பாலும் ஒன்றாக வெளியேறினர்`, driveEstSub: 'இரு சோதனைச் சாவடிகளையும் கடக்க தோராயமான நேரம்',
   driveBasis: (live: boolean) => (live ? 'வழக்கமான வார முறை மற்றும் நேரடி விரைவுச்சாலை போக்குவரத்தின் அடிப்படையில்.' : 'வழக்கமான வார முறையின் அடிப்படையில் மட்டும். இந்தத் திசைக்கு இப்போது நேரடி போக்குவரத்துத் தரவு இல்லை.'),
   driveNote: 'சோதனைச் சாவடிகளுக்குள் கார்களுக்கான நேரடி வரிசைத் தரவு இல்லை, எனவே இது தோராயமான வழிகாட்டி மட்டுமே. புறப்படும் முன் கேமராக்களைப் பாருங்கள்.',
   motoNote: 'மோட்டார் சைக்கிள்கள் தனிப் பாதைகளைப் பயன்படுத்துகின்றன, அவை வழக்கமாக விரைவானவை. இந்த மதிப்பீடு அதைக் கணக்கில் கொள்கிறது.',

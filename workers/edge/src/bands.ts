@@ -16,8 +16,8 @@ const WANT = new Map(Object.entries(BRIDGE_LINKS).flatMap(([k, ids]) => ids.map(
 const len = (l: BandLink) => Math.hypot((+l.EndLat - +l.StartLat) * 111, (+l.EndLon - +l.StartLon) * 111);
 const MIN_KM = 0.15;
 
-/** Share (0–1) of each bridge direction's measured length moving under 20 km/h (bands 1–2); band 0 = no reading. */
-export function bridgeCrawl(links: BandLink[]): Record<string, number> {
+/** Per bridge direction: [measured km, km moving under 20 km/h (bands 1–2)]; band 0 = no reading. */
+function crawlSums(links: BandLink[]): Record<string, [number, number]> {
   const sum: Record<string, [number, number]> = {};
   const seen = new Set<number>();
   for (const l of links) {
@@ -28,8 +28,20 @@ export function bridgeCrawl(links: BandLink[]): Record<string, number> {
     s[0] += len(l);
     if (band <= 2) s[1] += len(l);
   }
+  return sum;
+}
+
+/** Share (0–1) of each bridge direction's measured length moving under 20 km/h (bands 1–2); band 0 = no reading. */
+export function bridgeCrawl(links: BandLink[]): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const [k, [km, crawl]] of Object.entries(sum)) if (km >= MIN_KM) out[k] = Math.round((crawl / km) * 100) / 100;
+  for (const [k, [km, crawl]] of Object.entries(crawlSums(links))) if (km >= MIN_KM) out[k] = Math.round((crawl / km) * 100) / 100;
+  return out;
+}
+
+/** The same crawl in km (v1.6.0, "Queue about 0.8 km on the bridge"), keyed `<bridge direction>_km`. */
+export function bridgeCrawlKm(links: BandLink[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, [km, crawl]] of Object.entries(crawlSums(links))) if (km >= MIN_KM) out[`${k}_km`] = Math.round(crawl * 100) / 100;
   return out;
 }
 

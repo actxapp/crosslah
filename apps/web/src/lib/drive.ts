@@ -1,6 +1,6 @@
 // Driving estimate = road to the checkpoint + checkpoints & bridge. Pure; inputs come from LTA / data.gov.my data.
 // Constants are calibration guesses (see docs/superpowers/specs/2026-12-16-driving-routes-cameras-design.md).
-import type { AdvisoriesDoc, Crossing, Direction } from './types';
+import type { AdvisoriesDoc, Crossing, Direction, ZoneLive } from './types';
 import { driveLevel, type Lv } from './levels';
 
 export type DriveInputs = {
@@ -447,11 +447,10 @@ export function estimateDrive(i: DriveInputs): DriveEstimate {
   return { lo, hi, road, checkpoints, level: levelOf(ratio), live, stages, reasons, ratio, slowest: top[1] >= 5 ? top[0] : null, conf };
 }
 
-type ZoneNow = [number | null, number | null, number | null, number | null, number];
 /** Measured checkpoint minutes (people sharing their location) ÷ usual minutes this hour, over the trip's checkpoint
  *  zones that have at least 5 people sharing (the same floor as the published figures), with how many people that is;
  *  null when no zone qualifies. */
-export function crowdNow(zones: Record<string, ZoneNow> | undefined, ciqTypical: Record<string, [number, number, number, number?][]> | undefined, dow: number, hr: number): { r: number; n: number } | null {
+export function crowdNow(zones: Record<string, ZoneLive> | undefined, ciqTypical: Record<string, [number, number, number, number?][]> | undefined, dow: number, hr: number): { r: number; n: number } | null {
   let live = 0, usual = 0, n = 0;
   for (const [z, cells] of Object.entries(ciqTypical ?? {})) {
     const now = zones?.[z], cell = cells.find((x) => x[0] === dow && x[1] === hr);
@@ -492,4 +491,23 @@ export function bridgeCrawlNow(adv: AdvisoriesDoc | null | undefined, c: Crossin
   if (!b || !(now - Date.parse(b.at) < 10 * 60_000)) return null;
   const v = b[`${c}_${d}`];
   return typeof v === 'number' ? v : null;
+}
+
+/** Km of the SG half of the bridge crawling under 20 km/h this way (LTA speed bands), while under 10 min old. */
+export function bridgeKmNow(adv: AdvisoriesDoc | null | undefined, c: Crossing, d: Direction, now: number): number | null {
+  const b = adv?.bridges;
+  if (!b || !(now - Date.parse(b.at) < 10 * 60_000)) return null;
+  const v = b[`${c}_${d}_km`];
+  return typeof v === 'number' ? v : null;
+}
+
+/** shown only from this many km of queue */
+export const QUEUE_LINE_KM = 0.3;
+/** Where the queue stands and how long it is, for "Queue about 0.8 km on the bridge": the bridge first, else the road
+ *  into the SG checkpoint (only read going out of Singapore); null under QUEUE_LINE_KM. */
+export function queueLine(direction: Direction, roadKm: number | null, bridgeKm: number | null): { where: 'bridge' | 'road'; km: number } | null {
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  if (bridgeKm != null && bridgeKm >= QUEUE_LINE_KM) return { where: 'bridge', km: r1(bridgeKm) };
+  if (direction === 'sg_to_jb' && roadKm != null && roadKm >= QUEUE_LINE_KM) return { where: 'road', km: r1(roadKm) };
+  return null;
 }

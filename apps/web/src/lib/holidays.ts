@@ -38,6 +38,17 @@ export function holidayFactor(t: number, direction: Direction): number {
   return f;
 }
 
+/** The two rush windows holidayFactor lifts most: the evening before a break (leaving Singapore, from 4 pm SGT)
+ *  and the break's last afternoon (coming back, from 2 pm SGT). */
+export function holidayRush(t: number, direction: Direction): 'eve' | 'return' | null {
+  const d = sgDay(t), hr = new Date(t + 8 * 3600_000).getUTCHours();
+  for (const [a, b] of [...BLOCKS, ...SCHOOL]) {
+    if (direction === 'sg_to_jb' && d === shift(a, -1) && hr >= 16) return 'eve';
+    if (direction === 'jb_to_sg' && d === b && hr >= 14) return 'return';
+  }
+  return null;
+}
+
 /** holidayFactor for each hour of the Singapore day `offset` days after `now`. */
 export function dayHoliday(now: number, offset: number, direction: Direction): (hr: number) => number {
   const start = Date.parse(`${sgDay(now + offset * DAY)}T00:00:00+08:00`);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bikeSum, bikesFew, camsAge, checkpointJams, jamSigns, crowdFactor, crowdNow, estimateDrive, floorsOf, fresh, incidentDirection, incidentMinutes, queueKm, rangeOf, type DriveInputs } from './drive';
+import { bikeSum, bikesFew, camsAge, checkpointJams, jamSigns, crowdFactor, crowdNow, estimateDrive, floorsOf, fresh, incidentDirection, incidentMinutes, queueKm, queueLine, bridgeKmNow, rangeOf, type DriveInputs } from './drive';
 import prior from './drive.prior.json';
 
 const base: DriveInputs = {
@@ -593,4 +593,18 @@ describe('motorbike jam time follows the bikes on camera', () => {
     const a = estimateDrive({ ...base, jams: { sg: 2, jb: 0 } }), b = estimateDrive({ ...base, jams: { sg: 2, jb: 0 }, bikesFew: true });
     expect(b.stages.sg).toBe(a.stages.sg);
   });
+});
+
+describe('queueLine (v1.6.0)', () => {
+  it('names the bridge first', () => expect(queueLine('jb_to_sg', null, 0.84)).toEqual({ where: 'bridge', km: 0.8 }));
+  it('names the road into the SG checkpoint when the bridge is clear', () => expect(queueLine('sg_to_jb', 0.6, 0.1)).toEqual({ where: 'road', km: 0.6 }));
+  it('has no road reading coming into Singapore', () => expect(queueLine('jb_to_sg', 0.9, null)).toBeNull());
+  it('stays quiet under 0.3 km', () => expect(queueLine('sg_to_jb', 0.2, 0.2)).toBeNull());
+});
+
+describe('bridgeKmNow', () => {
+  const now = Date.parse('2026-12-24T12:00:00Z');
+  const adv = (ageMin: number) => ({ bridges: { at: new Date(now - ageMin * 60_000).toISOString(), causeway_jb_to_sg_km: 0.84 } }) as never;
+  it('reads the crawl km while fresh', () => expect(bridgeKmNow(adv(5), 'causeway', 'jb_to_sg', now)).toBe(0.84));
+  it('drops it after 10 minutes', () => expect(bridgeKmNow(adv(11), 'causeway', 'jb_to_sg', now)).toBeNull());
 });

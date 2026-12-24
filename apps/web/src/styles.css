@@ -1134,3 +1134,11 @@ html.settled .strip, html.settled .comm-stats strong { animation: none; }
 .before-go > :not(summary) { margin-left: 14px; margin-right: 14px; }
 .before-go[open] { padding-bottom: 4px; }
 @media (prefers-reduced-motion: reduce) { .before-go > summary::after { transition: none; } }
+.sel-fresh .stale { color: var(--l4-ink); }
+.board-saves { display: block; font-size: 0.75rem; font-weight: 600; color: var(--l1-ink); }
+.rush-line { margin: 10px 14px 0; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--busy) 35%, transparent); border-radius: 12px; background: var(--busy-bg); color: var(--busy-ink); font-size: 0.88rem; font-weight: 600; line-height: 1.4; }
+/* v1.6.0 past weeks: a thin mark per week at that hour's height, behind nothing, on top of the bar */
+.hb-past { position: absolute; height: 2px; border-radius: 1px; background: var(--ink); opacity: 0.35; pointer-events: none; }
+.hour-past { color: var(--ink-2); font-weight: 400; }
+.hour-legend-past { display: inline-flex; align-items: center; gap: 6px; }
+.hour-legend-past::before { content: ''; width: 12px; height: 2px; border-radius: 1px; background: var(--ink); opacity: 0.35; }

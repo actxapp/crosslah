@@ -9,11 +9,12 @@
 import { LIVE_PARTS, liveBundle } from './live';
 import { handleFeedback, handleHello } from './usage';
 import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
+import { answerRows } from './answers';
 import { jamChecks } from './jamcheck';
 import { bikeCounts, dirCounts, keepPoints, stageQueues, steadyCounts, vehicles, type CamCounts, type CamUsual, type RecentCounts } from './lanes';
 import { mergeAlerts, type Alert, type Incident } from './alerts';
 import { KEEP_MS, SIGNED_KEEP_MS, mergeFrames, type Frame } from './cams';
-import { BRIDGE_PAGES, bridgeCrawl, bridgeMissing, type BandLink } from './bands';
+import { BRIDGE_PAGES, bridgeCrawl, bridgeCrawlKm, bridgeMissing, type BandLink } from './bands';
 import { fuelRow } from './fuel';
 import { jbBusKmh, readVehicles } from './gtfsrt';
 import { bridgeMinutes, type BridgeRow } from './bridge';
@@ -542,7 +543,7 @@ async function bridgeBands(env: Env): Promise<{ at: string } & Record<string, nu
     const more = [...new Set(BRIDGE_PAGES.flatMap((p) => [p - 1, p + 1]))].filter((p) => !BRIDGE_PAGES.includes(p));
     links = links.concat((await Promise.all(more.map(get))).flat());
   }
-  return { at: new Date().toISOString(), ...bridgeCrawl(links) };
+  return { at: new Date().toISOString(), ...bridgeCrawl(links), ...bridgeCrawlKm(links) };
 }
 
 async function publishAdvisories(env: Env, m: number) {
@@ -586,6 +587,20 @@ async function logJamChecks(env: Env) {
   if (rows.length) await rpc(env, 'log_jam_checks', { p: rows });
 }
 
+/** Hourly (v1.6.0): the minutes the app showed for each trip and mode this hour, on LTA-side data only, for "past
+ *  weeks" on the hour chart (answers.ts). Reads the published files, as the app does. Never TomTom. */
+async function logAnswers(env: Env) {
+  const get = (f: string) => fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/${f}`)
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const [snapshot, advisories, cameras, network, stops, ...hist] = await Promise.all([
+    get('snapshot.json'), get('advisories.json'), get('cameras.json'), get('network.json'), get('stops.json'),
+    ...HEADLINES.map((j) => get(`history/${j}.json`)),
+  ]);
+  const rows = answerRows({ snapshot, advisories, cameras, network, stops } as never,
+    Object.fromEntries(HEADLINES.map((j, i) => [j, hist[i] ?? null])) as never, Date.now());
+  if (rows.length) await rpc(env, 'log_answers', { p: rows });
+}
+
 // ---------- cron dispatch ----------
 async function runCron(env: Env, when: Date, force = false) {
   const m = when.getUTCMinutes();
@@ -597,6 +612,7 @@ async function runCron(env: Env, when: Date, force = false) {
   if (force || m % 2 === 0) jobs.push(pollBusLoad(env), pollJbBuses(env, !force));
   if (force || m % 2 === 1) jobs.push(publishAdvisories(env, m)); // notices + taxis every 2 min, road speeds in 8 batches
   if (m % 5 === 2) jobs.push(logJamChecks(env).catch((e) => console.error(String(e)))); // watch-only (jamcheck.ts)
+  if (m === 37) jobs.push(logAnswers(env).catch((e) => console.error(String(e)))); // past weeks (answers.ts)
   if (force || m % 10 === 3) jobs.push(pollMrt(env, force || (when.getUTCHours() === 16 && m === 23))); // forecast daily ~00:23 SGT
   if (force || m === 5) {
     for (const j of HEADLINES) jobs.push(copy(env, 'build_history', `history/${j}.json`, 600, { p_journey: j }));

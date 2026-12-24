@@ -7,6 +7,7 @@ import type { Crossing } from '../lib/types';
 import { Minutes, Pills } from '../ui';
 import { modeLevel, type Level } from '../lib/levels';
 import { shownCrossing } from '../lib/nav';
+import { pastWeeks } from '../lib/pastweeks';
 
 const LOCALE: Record<Lang, string> = { en: 'en-SG', ms: 'ms-MY', zh: 'zh-CN', ta: 'ta-SG' };
 const ROWS = [1, 2, 3, 4, 5, 6, 0]; // Mon..Sun (Postgres dow: 0 = Sunday)
@@ -38,8 +39,8 @@ function dateLabel(ms: number, lang: Lang) {
 type Bar = { hr: number; m: number | null; fc: boolean; est?: boolean };
 
 /** One day's 24 hours in the shared chart: forecast and estimated hours are striped. */
-function DayBars({ bars, quiet, nowHr, label }: { bars: Bar[]; quiet: number; nowHr: number | null; label: string }) {
-  return <HourChart bars={bars.map((b) => ({ h: b.hr, m: b.m, level: levelOf(b.m, quiet), est: b.fc || b.est }))} now={nowHr} label={label} />;
+function DayBars({ bars, quiet, nowHr, label, past, pastDay }: { bars: Bar[]; quiet: number; nowHr: number | null; label: string; past?: (number | null)[][]; pastDay?: string }) {
+  return <HourChart bars={bars.map((b) => ({ h: b.hr, m: b.m, level: levelOf(b.m, quiet), est: b.fc || b.est }))} now={nowHr} label={label} past={past} pastDay={pastDay} />;
 }
 
 /** The five level colours, as on Now and Plan. */
@@ -85,6 +86,8 @@ export default function Trends() {
   // Selected day: past days are recorded, today is recorded so far + forecast, later days are forecast.
   const start = sgMidnight(now, offset);
   const dDow = (dow + offset + 70) % 7;
+  // v1.6.0: the bus trip door to door at each hour on this weekday 1, 2 and 3 weeks back, as crosslah showed it
+  const past = pastWeeks(h?.past?.bus_door, start);
   const recorded = new Map(week.map(([e, m]) => [Math.floor(e / 3600), m]));
   const startHr = Math.floor(start / 3600_000);
   const bars: Bar[] = Array.from({ length: 24 }, (_, hr) => {
@@ -184,9 +187,10 @@ export default function Trends() {
           {[-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7].map(dayChip)}
         </DayChips>
         <DayBars key={`${journey}:${offset}`} bars={bars} quiet={quiet} nowHr={offset === 0 ? hour : null}
-          label={`${t.byHour}, ${dateLabel(start, lang)}`} />
+          label={`${t.byHour}, ${dateLabel(start, lang)}`} past={past} pastDay={dayName(dDow, lang, 'long')} />
         <p className="heat-legend" aria-hidden="true">
           <i className="dbar-key" /> {t.recorded} <i className="dbar-key fc" /> {t.forecast} / {t.estBar}
+          {past.some((c) => c.some((x) => x != null)) ? <> <span className="hour-legend-past">{t.pastLegend}</span></> : null}
         </p>
         <Legend t={t} />
         <p className="muted small">{t.dayNote} {t.tapBar}{anyEstimate ? ` ${t.estNote}` : ''}</p>

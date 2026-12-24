@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TAB_ORDER, feedbackFrom, litTab, pageKey, quickestCrossing, shownCrossing, tabIndex } from './nav';
+import { TAB_ORDER, feedbackFrom, litTab, pageKey, quickestCrossing, savesMin, savesShown, shownCrossing, tabIndex } from './nav';
 
 describe('feedbackFrom', () => {
   it('keeps the last main screen when the user goes Map → Settings → Feedback', () => {
@@ -63,5 +63,25 @@ describe('quickestCrossing', () => {
     expect(quickestCrossing(30, 30)).toBe('causeway');
     expect(quickestCrossing(null, 30)).toBe('second_link');
     expect(quickestCrossing(null, null)).toBe('causeway');
+  });
+});
+
+describe('savesMin (v1.6.0)', () => {
+  it('names the quicker crossing and the gap', () => expect(savesMin(33, 42)).toEqual({ c: 'causeway', min: 9 }));
+  it('works the other way round', () => expect(savesMin(50, 41)).toEqual({ c: 'second_link', min: 9 }));
+  it('stays quiet under 5 minutes', () => expect(savesMin(30, 33)).toBeNull());
+  it('says 5 minutes', () => expect(savesMin(30, 35)).toEqual({ c: 'causeway', min: 5 }));
+  it('needs both times', () => { expect(savesMin(null, 20)).toBeNull(); expect(savesMin(20, undefined)).toBeNull(); });
+});
+
+describe('savesShown (review fix)', () => {
+  it('kept when the board shows about the same gap', () => {
+    expect(savesShown({ c: 'second_link', min: 9 }, 8)).toEqual({ c: 'second_link', min: 9 });
+  });
+  it('hidden when the board gap is far from it (this visitor\'s TomTom moved the board)', () => {
+    expect(savesShown({ c: 'second_link', min: 9 }, 3)).toBeNull();
+  });
+  it('nothing in, nothing out', () => {
+    expect(savesShown(null, 8)).toBeNull();
   });
 });

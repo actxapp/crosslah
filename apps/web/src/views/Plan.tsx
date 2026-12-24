@@ -14,6 +14,7 @@ import { busCkptHourly, driveHourly, pullSeries, walkHourly } from '../lib/forec
 import { hourLabel } from '../lib/i18n';
 import { barLevel } from '../lib/levels';
 import { HourChart } from './HourChart';
+import { pastWeeks } from '../lib/pastweeks';
 import { usualTotal } from '../lib/journey';
 import { useHistory } from '../lib/store';
 import type { Crossing } from '../lib/types';
@@ -139,6 +140,9 @@ function BestTime() {
   const day0 = Date.parse(`${new Date(now + 8 * 3600_000 + offset * 86400_000).toISOString().slice(0, 10)}T00:00:00+08:00`);
   const wxHr = (hr: number) => { const k = wxAt(advisories?.weather, c, day0 + hr * 3600_000 + 1800_000)?.kind; return k === 'rain' || k === 'thunder' ? k : null; };
   const series = offset === 0 ? pullSeries(base, hour, a.m) : base;
+  // v1.6.0: what crosslah showed at each hour on this weekday 1, 2 and 3 weeks back (LTA data, this mode)
+  const past = pastWeeks(h?.past?.[mode], day0);
+  const pastDay = new Date(day0).toLocaleDateString(LOC[lang], { weekday: 'long', timeZone: 'Asia/Singapore' });
   const vals = series.slice(FIRST_HR).filter((x): x is number => x != null);
   const quiet = Math.min(...vals, Infinity);
   const days = [0, 1, 2, 3].map((o) => o === 0 ? t.planToday
@@ -160,6 +164,7 @@ function BestTime() {
       <HourChart key={`${c}:${mode}:${offset}`} now={offset === 0 ? hour : null}
         label={vals.length ? `${t.usualH}, ${days[offset]}` : t.noData}
         bars={bars.map((b) => ({ h: b.hr, m: b.m, level: barLevel(mode, b.m, quiet, offset === 0 && b.hr === hour ? a.level : null), past: offset === 0 && b.hr < hour }))}
+        past={past} pastDay={pastDay}
         above={bars.some((b) => wxHr(b.hr)) ? (
           <div className="hour-wx" aria-label={`${t.wxRain}: ${bars.filter((b) => wxHr(b.hr)).map((b) => hourLabel(b.hr, lang)).join(', ')}`} role="img">
             {bars.map((b, i) => {
@@ -169,6 +174,7 @@ function BestTime() {
             })}
           </div>
         ) : null} />
+      {past.some((c) => c.some((x) => x != null)) ? <p className="heat-legend small" aria-hidden="true"><span className="hour-legend-past">{t.pastLegend}</span></p> : null}
       {worst || longWk ? (
         <p className="peak-line small">
           {worst ? t.usuallyWorst(new Date(Date.UTC(2023, 0, 1 + worst.dow)).toLocaleDateString(LOC[lang], { weekday: 'short', timeZone: 'UTC' }), `${hourLabel(worst.from, lang)}–${hourLabel(worst.to % 24, lang)}`) : null}

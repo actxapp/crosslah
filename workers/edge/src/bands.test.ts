@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BRIDGE_LINKS, bridgeCrawl, bridgeMissing } from './bands';
+import { BRIDGE_LINKS, bridgeCrawl, bridgeCrawlKm, bridgeMissing } from './bands';
 
 const link = (id: number, band: number, km = 0.1) => ({ LinkID: String(id), SpeedBand: band, StartLat: '1.35', StartLon: '103.63', EndLat: String(1.35 + km / 111), EndLon: '103.63' });
 
@@ -17,6 +17,18 @@ describe('bridgeCrawl', () => {
   it('says nothing for a bridge with under 150 m of readings', () => {
     const [a] = BRIDGE_LINKS.causeway_sg_to_jb;
     expect(bridgeCrawl([link(a, 1, 0.1)]).causeway_sg_to_jb).toBeUndefined();
+  });
+});
+
+describe('bridgeCrawlKm', () => {
+  it('gives the km crawling under 20 km/h, as `<bridge>_km`', () => {
+    const [a, b] = BRIDGE_LINKS.second_link_jb_to_sg;
+    const out = bridgeCrawlKm([link(a, 2, 0.5), link(b, 5, 0.5)]);
+    expect(out.second_link_jb_to_sg_km).toBeCloseTo(0.5, 2);
+  });
+  it('says nothing for a bridge with under 150 m of readings, like bridgeCrawl', () => {
+    const [a] = BRIDGE_LINKS.causeway_sg_to_jb;
+    expect(bridgeCrawlKm([link(a, 1, 0.1)]).causeway_sg_to_jb_km).toBeUndefined();
   });
 });
 

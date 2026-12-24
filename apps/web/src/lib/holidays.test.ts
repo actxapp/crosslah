@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayHoliday, holidayFactor } from './holidays';
+import { dayHoliday, holidayFactor, holidayRush } from './holidays';
 
 // Singapore time → epoch ms
 const sg = (iso: string) => Date.parse(`${iso}+08:00`);
@@ -40,5 +40,21 @@ describe('dayHoliday', () => {
     const f = dayHoliday(sg('2026-12-23T09:00'), 1, 'sg_to_jb'); // tomorrow = Christmas Eve
     expect(f(10)).toBeCloseTo(1.1, 5);
     expect(f(19)).toBeCloseTo(1.3, 5);
+  });
+});
+
+// Labour Day 2026 is a Friday: the break is Fri 1 – Sun 3 May
+describe('holidayRush', () => {
+  it('the evening before a break, leaving Singapore', () => {
+    expect(holidayRush(sg('2026-04-30T17:00'), 'sg_to_jb')).toBe('eve');
+  });
+  it('not before 4 pm', () => {
+    expect(holidayRush(sg('2026-04-30T15:00'), 'sg_to_jb')).toBeNull();
+  });
+  it('not coming back that evening', () => {
+    expect(holidayRush(sg('2026-04-30T17:00'), 'jb_to_sg')).toBeNull();
+  });
+  it('the last afternoon, coming back', () => {
+    expect(holidayRush(sg('2026-05-03T15:00'), 'jb_to_sg')).toBe('return');
   });
 });
