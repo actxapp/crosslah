@@ -2,14 +2,16 @@
 //  - POST /session: Turnstile check -> short-lived session token (hash stored in Supabase)
 //  - scheduled (one cron, every minute): copy SQL-built JSON to Supabase Storage, camera links (+1 h replay list),
 //    the daily SGD/MYR rate, and (with an LTA DataMall key) expressway times, incidents, live arrivals + crowding of the LTA-run cross-border buses, and MRT crowd
-// Published JSON lives in a public Supabase Storage bucket ("data"). Browsers read it via GET /data/*, which this
-// Worker answers from Cloudflare's edge cache (Cache API), so Supabase sees ~1 request per file per TTL per colo.
+// Published JSON lives in a private Supabase Storage bucket ("data", since v1.6.2), read only with the service key.
+// Browsers read it via GET /data/* (crosslah.app pages only, rate-limited: guard.ts), which this Worker answers from
+// Cloudflare's edge cache (Cache API), so Supabase sees ~1 request per file per TTL per colo.
 // GPS writes go browser -> Supabase RPC directly.
 
 import { LIVE_PARTS, liveBundle } from './live';
 import { handleFeedback, handleHello } from './usage';
 import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
 import { answerRows } from './answers';
+import { dataGuard } from './guard';
 import { jamChecks } from './jamcheck';
 import { bikeCounts, dirCounts, keepPoints, stageQueues, steadyCounts, vehicles, type CamCounts, type CamUsual, type RecentCounts } from './lanes';
 import { mergeAlerts, type Alert, type Incident } from './alerts';
@@ -39,6 +41,7 @@ export interface Env {
   TOMTOM_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // Cloudflare Rate Limiting: 10/min per IP
   HELLO_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // usage counts: 20/min per IP
   FEEDBACK_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // feedback: 2/min per IP
+  DATA_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // /data: 300/min per IP (v1.6.2)
 }
 
 const LTA = 'https://datamall2.mytransport.sg/ltaodataservice';
@@ -74,6 +77,14 @@ async function publish(env: Env, key: string, body: string, maxAge: number) {
     body,
   });
   if (!res.ok) throw new Error(`storage ${key} ${res.status}: ${await res.text()}`);
+}
+
+/** Reads one of our published files. The bucket is private (v1.6.2): only the Worker (and the admin dashboard)
+ *  read it, with the service key; visitors get the files through /data on crosslah.app. */
+function readData(env: Env, key: string): Promise<Response> {
+  return fetch(`${env.SUPABASE_URL}/storage/v1/object/authenticated/data/${key}`, {
+    headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` },
+  });
 }
 
 async function copy(env: Env, fn: string, key: string, maxAge: number, args: unknown = {}) {
@@ -160,7 +171,7 @@ async function countFrame(env: Env, f: Frame) {
  *  [cam, dir, hour, median, days with counts]. Not in cameras.json, which every visitor loads each minute. */
 type UsualDoc = { at: string; rows: [string, 'jb' | 'sg', number, number, number][] };
 async function camUsual(env: Env, now: number): Promise<CamUsual[]> {
-  let doc = await fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/cam_usual.json`)
+  let doc = await readData(env, 'cam_usual.json')
     .then((r) => (r.ok ? (r.json() as Promise<UsualDoc>) : null)).catch(() => null);
   if (!doc || !(now - Date.parse(doc.at) < 3600_000)) {
     try {
@@ -199,7 +210,7 @@ async function publishCameras(env: Env) {
 
 /** Latest frame per camera, plus the last hour of permanent frame links for replay. */
 async function writeCameras(env: Env) {
-  const prev = (await fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/cameras.json`)
+  const prev = (await readData(env, 'cameras.json')
     .then((r) => (r.ok ? (r.json() as Promise<CamDoc>) : null)).catch(() => null));
   const history: Record<string, [string, string][]> = {};
   const cutoff = Date.now() - REPLAY_MS;
@@ -548,7 +559,7 @@ async function bridgeBands(env: Env): Promise<{ at: string } & Record<string, nu
 
 async function publishAdvisories(env: Env, m: number) {
   if (!env.LTA_DATAMALL_KEY) return;
-  const prev = await fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/advisories.json`)
+  const prev = await readData(env, 'advisories.json')
     .then((r) => (r.ok ? (r.json() as Promise<AdvDoc>) : null)).catch(() => null);
   const k = Math.floor(m / 2) % QUEUE_CHUNKS;
   const [notices, taxis, chunk, rain, weather, alerts, bridges] = await Promise.all([
@@ -580,7 +591,7 @@ async function publishAdvisories(env: Env, m: number) {
 /** Every 5 minutes: when LTA or a camera sees a checkpoint jammed, what the other sources saw (jamcheck.ts). Reads
  *  the files the app reads, so it logs exactly what visitors are shown. Watch-only; LTA and camera data only. */
 async function logJamChecks(env: Env) {
-  const get = (f: string) => fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/${f}`)
+  const get = (f: string) => readData(env, f)
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const [snapshot, advisories, cameras] = await Promise.all([get('snapshot.json'), get('advisories.json'), get('cameras.json')]);
   const rows = jamChecks(snapshot as never, advisories as never, cameras as never, Date.now());
@@ -590,7 +601,7 @@ async function logJamChecks(env: Env) {
 /** Hourly (v1.6.0): the minutes the app showed for each trip and mode this hour, on LTA-side data only, for "past
  *  weeks" on the hour chart (answers.ts). Reads the published files, as the app does. Never TomTom. */
 async function logAnswers(env: Env) {
-  const get = (f: string) => fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/${f}`)
+  const get = (f: string) => readData(env, f)
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const [snapshot, advisories, cameras, network, stops, ...hist] = await Promise.all([
     get('snapshot.json'), get('advisories.json'), get('cameras.json'), get('network.json'), get('stops.json'),
@@ -633,21 +644,21 @@ async function runCron(env: Env, when: Date, force = false) {
   for (const r of results) if (r.status === 'rejected') console.error(String(r.reason));
 }
 
-// ---------- reads: edge-cached proxy to the public bucket ----------
+// ---------- reads: edge-cached proxy to the private bucket ----------
 const TTL: [RegExp, number][] = [[/^(snapshot|stops|community)\.json$/, 60], [/^(cameras|advisories)\.json$/, 60], [/^fx\.json$/, 3600], [/^history\/[a-z0-9_]+\.json$/, 600], [/^(network|routes)\.json$/, 3600]];
 
 async function serveData(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const key = url.pathname.slice('/data/'.length);
   const ttl = TTL.find(([re]) => re.test(key))?.[1];
   if (!ttl || key.includes('..')) return new Response('not found', { status: 404 });
-  const cacheKey = new Request(`${url.origin}/data/${key}`); // ignore query strings
+  const cacheKey = new Request(`${url.origin}/data/v2/${key}`); // ignore query strings; v2: no open CORS header (v1.6.2)
   const cache = caches.default;
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
-  const origin = await fetch(`${env.SUPABASE_URL}/storage/v1/object/public/data/${key}`);
+  const origin = await readData(env, key);
   if (!origin.ok) return new Response('not found', { status: origin.status === 400 ? 404 : origin.status });
   const res = new Response(origin.body, {
-    headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${ttl}`, 'access-control-allow-origin': '*' },
+    headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${ttl}` },
   });
   ctx.waitUntil(cache.put(cacheKey, res.clone()));
   return res;
@@ -655,7 +666,7 @@ async function serveData(req: Request, url: URL, env: Env, ctx: ExecutionContext
 
 /** /data/live.json: the four per-minute files in one response, itself edge-cached for 30 s. */
 async function serveLive(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const cacheKey = new Request(`${url.origin}/data/live.json`);
+  const cacheKey = new Request(`${url.origin}/data/v2/live.json`);
   const hit = await caches.default.match(cacheKey);
   if (hit) return hit;
   const bodies = await Promise.all(LIVE_PARTS.map(async (k) => {
@@ -665,7 +676,7 @@ async function serveLive(req: Request, url: URL, env: Env, ctx: ExecutionContext
     } catch { return null; }
   }));
   const res = new Response(liveBundle(bodies), {
-    headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=30', 'access-control-allow-origin': '*' },
+    headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=30' },
   });
   ctx.waitUntil(caches.default.put(cacheKey, res.clone()));
   return res;
@@ -794,8 +805,12 @@ export default {
         sections: (r?.sections ?? []).filter((x) => x.sectionType === 'TRAFFIC'),
       }, { headers: { 'cache-control': 'no-store' } });
     }
-    if (url.pathname === '/data/live.json' && req.method === 'GET') return serveLive(req, url, env, ctx);
-    if (url.pathname.startsWith('/data/') && req.method === 'GET') return serveData(req, url, env, ctx);
+    if (url.pathname.startsWith('/data/') && req.method === 'GET') {
+      // crosslah!'s own pages only, no obvious scripts, 300 a minute per IP (guard.ts)
+      const no = await dataGuard(req, url.origin, () => allowed(env.DATA_LIMIT, req));
+      if (no) return no;
+      return url.pathname === '/data/live.json' ? serveLive(req, url, env, ctx) : serveData(req, url, env, ctx);
+    }
     if (url.pathname === '/traffic/tomtom' && req.method === 'GET') return tomtom(req, env);
     if (url.pathname === '/hello' && req.method === 'POST') {
       try { return await hello(req, env); } catch (e) { console.error(String(e)); return new Response(null, { status: 204 }); }

@@ -52,7 +52,7 @@ These are the `usage_daily` metrics and keys. Use these labels, and show the cou
   - **`sharing`**: `on`, `off` (location sharing switched on at first open)
 - These count events: **`share_on`**, **`share_off`**, **`share_denied`** (key `''`).
 
-There are also **public data files**, readable without a key, at `https://xjwabfntfdroelxwxugs.supabase.co/storage/v1/object/public/data/<file>`. Each has a `generated_at` (ISO time). Use them for the "data sources" health panel:
+There are also **data files** in the private Storage bucket `data` (since crosslah v1.6.2), read server-side with the service key at `https://xjwabfntfdroelxwxugs.supabase.co/storage/v1/object/authenticated/data/<file>` (headers `apikey` and `Authorization: Bearer <service key>`). Each has a `generated_at` (ISO time). Use them for the "data sources" health panel:
 
 | File | How often it's written | Notes |
 |---|---|---|

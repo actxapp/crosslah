@@ -32,11 +32,15 @@ const en = (): LegalDoc => ({
       'Do not use crosslah! while driving or riding. Ask a passenger, or check before you set off. Never stop in a lane or at a checkpoint to use your phone.',
     ] },
     { h: 'What you must not do', p: [
-      'Submit false or automated reports, interfere with the service or its security, scrape or bulk-download our data or pages, or use crosslah! in a way that breaks the law. We may block access that does.',
+      'Submit false or automated reports, interfere with the service or its security, or use crosslah! in a way that breaks the law. We may block access that does.',
       'In feedback, do not include other people\'s personal details, or anything abusive, misleading or unlawful. You are responsible for what you write; we may delete any message.',
     ] },
+    { h: 'No copying for other services', p: [
+      'You may not scrape, crawl, bulk-download, mirror, frame or copy crosslah!\'s pages, data files, times, estimates, charts or text, whether by script, bot or by hand, to use in another app, website, channel, dataset or product, paid or free, without our written permission. This includes the files the app downloads to work (crosslah.app/data). Automated access is limited and may be refused or blocked without notice.',
+      'Sharing a link to crosslah!, or a screenshot for your own personal, non-commercial use with credit to crosslah!, is fine.',
+    ] },
     { h: 'Data and content', p: [
-      'Data from third parties is used under their licences, listed on the Credits & licences page. Our own published statistics may be viewed and shared for personal, non-commercial use with credit to crosslah! The app, its design and text are ours.',
+      'Data from third parties is used under their licences, listed on the Credits & licences page. Our own times, estimates and statistics are ours to publish in crosslah!; you may view them in the app and share them as allowed above. The app, its design and text are ours.',
     ] },
     { h: 'Links to other sites', p: [
       'crosslah! links to other websites and apps (for example official camera pages, Google Maps and Waze for directions, and official agency pages). We do not control them and are not responsible for their content or privacy practices.',
@@ -82,11 +86,15 @@ const ms = (): LegalDoc => ({
       'Jangan gunakan crosslah! semasa memandu atau menunggang. Minta penumpang, atau semak sebelum bertolak. Jangan sekali-kali berhenti di lorong atau di pusat pemeriksaan untuk menggunakan telefon anda.',
     ] },
     { h: 'Perkara yang tidak boleh dilakukan', p: [
-      'Menghantar laporan palsu atau automatik, mengganggu perkhidmatan atau keselamatannya, mengikis atau memuat turun data atau halaman kami secara pukal, atau menggunakan crosslah! dengan cara yang melanggar undang-undang. Kami boleh menyekat akses sedemikian.',
+      'Menghantar laporan palsu atau automatik, mengganggu perkhidmatan atau keselamatannya, atau menggunakan crosslah! dengan cara yang melanggar undang-undang. Kami boleh menyekat akses sedemikian.',
       'Dalam maklum balas, jangan masukkan butiran peribadi orang lain, atau apa-apa yang kesat, mengelirukan atau menyalahi undang-undang. Anda bertanggungjawab atas apa yang anda tulis; kami boleh memadam mana-mana mesej.',
     ] },
+    { h: 'Dilarang menyalin untuk perkhidmatan lain', p: [
+      'Anda tidak boleh mengikis, merangkak, memuat turun secara pukal, mencerminkan, membingkai atau menyalin halaman, fail data, masa, anggaran, carta atau teks crosslah!, sama ada dengan skrip, bot atau secara manual, untuk digunakan dalam aplikasi, laman web, saluran, set data atau produk lain, berbayar atau percuma, tanpa kebenaran bertulis kami. Ini termasuk fail yang dimuat turun oleh aplikasi untuk berfungsi (crosslah.app/data). Akses automatik dihadkan dan boleh ditolak atau disekat tanpa notis.',
+      'Berkongsi pautan ke crosslah!, atau tangkapan skrin untuk kegunaan peribadi bukan komersial anda dengan penghargaan kepada crosslah!, adalah dibenarkan.',
+    ] },
     { h: 'Data dan kandungan', p: [
-      'Data daripada pihak ketiga digunakan di bawah lesen mereka, yang disenaraikan di halaman Penghargaan & lesen. Statistik terbitan kami sendiri boleh dilihat dan dikongsi untuk kegunaan peribadi bukan komersial dengan penghargaan kepada crosslah! Aplikasi, reka bentuk dan teksnya adalah milik kami.',
+      'Data daripada pihak ketiga digunakan di bawah lesen mereka, yang disenaraikan di halaman Penghargaan & lesen. Masa, anggaran dan statistik kami sendiri adalah milik kami untuk diterbitkan dalam crosslah!; anda boleh melihatnya dalam aplikasi dan berkongsinya seperti yang dibenarkan di atas. Aplikasi, reka bentuk dan teksnya adalah milik kami.',
     ] },
     { h: 'Pautan ke laman lain', p: [
       'crosslah! memaut ke laman web dan aplikasi lain (contohnya halaman kamera rasmi, Google Maps dan Waze untuk arah, dan halaman agensi rasmi). Kami tidak mengawalnya dan tidak bertanggungjawab ke atas kandungan atau amalan privasinya.',

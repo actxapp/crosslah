@@ -4,7 +4,7 @@ Live, crowd-sourced bus queue times for the Johor–Singapore Causeway and Secon
 only "entered/left zone X at time T" from their phone. Supabase aggregates these reports in SQL, and Cloudflare serves the results as static JSON.
 
 Stack: Vite + React PWA on Workers Static Assets · one Cloudflare Worker (Turnstile sessions, one cron, edge-cached
-`/data/*` reads) · Supabase Postgres (RLS, pg_cron, one public RPC) + a public Supabase Storage bucket for the published JSON.
+`/data/*` reads) · Supabase Postgres (RLS, pg_cron, one public RPC) + a private Supabase Storage bucket for the published JSON (served to browsers only through the Worker's `/data/*`).
 No R2, KV, D1, Durable Objects or Realtime. Both free tiers only.
 
 ```mermaid
@@ -79,7 +79,7 @@ route patterns, time-rule variants and journey options) and `npm run db:reset`.
 
 ## Deploy
 
-1. Supabase: create 2 free projects (staging, production). Enable pg_cron (Database → Extensions). The migrations create the public Storage bucket `data`.
+1. Supabase: create 2 free projects (staging, production). Enable pg_cron (Database → Extensions). The migrations create the Storage bucket `data` and make it private (v1.6.2); only the service key reads it.
 2. Cloudflare: create a Turnstile widget. Put the Worker on a custom domain (a free Cloudflare zone): the Cache API that keeps
    `/data/*` reads off Supabase does not work on `*.workers.dev`. Without it, every poll is Supabase egress.
 3. Connect this repo in Cloudflare (Workers & Pages → Create → Import a repository), Worker name `crosslah`:
@@ -112,7 +112,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.6.1**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.6.2**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

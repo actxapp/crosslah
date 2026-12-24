@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { bearing, chunks, dropNear, keepOrReplace, km, simplify, sliceBetween } from './route-shapes-lib.mjs';
 
-const DATA = 'https://xjwabfntfdroelxwxugs.supabase.co/storage/v1/object/public/data';
+const DATA = 'https://crosslah.app/data'; // the bucket is private since v1.6.2
 const OUT = new URL('../apps/web/src/data/route-shapes.json', import.meta.url);
 const OSRM = 'https://router.project-osrm.org/route/v1/driving';
 const LTA = 'https://datamall2.mytransport.sg/ltaodataservice';

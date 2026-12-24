@@ -1,6 +1,6 @@
 {
   // crosslah edge Worker: static PWA, /session (Turnstile), edge-cached /data/* reads,
-  // and one per-minute cron that copies SQL-built JSON into the public Supabase Storage bucket "data".
+  // and one per-minute cron that copies SQL-built JSON into the private Supabase Storage bucket "data" (read only via /data on crosslah.app).
   // No R2, KV, D1 or Durable Objects.
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "crosslah",
@@ -19,7 +19,8 @@
   "ratelimits": [
     { "name": "TOMTOM_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "HELLO_LIMIT", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } },
-    { "name": "FEEDBACK_LIMIT", "namespace_id": "1003", "simple": { "limit": 2, "period": 60 } }
+    { "name": "FEEDBACK_LIMIT", "namespace_id": "1003", "simple": { "limit": 2, "period": 60 } },
+    { "name": "DATA_LIMIT", "namespace_id": "1004", "simple": { "limit": 300, "period": 60 } }
   ],
   "vars": {
     "SUPABASE_URL": "https://xjwabfntfdroelxwxugs.supabase.co",
@@ -35,7 +36,8 @@
       "ratelimits": [
     { "name": "TOMTOM_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "HELLO_LIMIT", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } },
-    { "name": "FEEDBACK_LIMIT", "namespace_id": "1003", "simple": { "limit": 2, "period": 60 } }
+    { "name": "FEEDBACK_LIMIT", "namespace_id": "1003", "simple": { "limit": 2, "period": 60 } },
+    { "name": "DATA_LIMIT", "namespace_id": "1004", "simple": { "limit": 300, "period": 60 } }
   ],
       "vars": {
         "SUPABASE_URL": "https://xjwabfntfdroelxwxugs.supabase.co",
