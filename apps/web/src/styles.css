@@ -48,6 +48,10 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); }
+/* no selecting, long-press menu or image dragging on the pages (lib/nocopy.ts); typing fields keep them */
+html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+img, svg, a { -webkit-user-drag: none; }
+input, textarea, select, [contenteditable=''], [contenteditable='true'] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 /* Archivo (self-hosted, OFL): grotesque with sturdy figures that read in sunlight. No CJK/Tamil glyphs: those fall through to the system face. */
 :root { --font: 'Archivo', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans Tamil', 'Tamil Sangam MN', 'Latha', sans-serif; --ease: cubic-bezier(0.16, 1, 0.3, 1);
   /* motion: one curve; quick feedback, a state change, a move between places */

@@ -1,6 +1,7 @@
 // Now screen: how many people use crosslah today, an invite to share, and one "tell a friend" Share button.
 // Numbers come from community.json in the live bundle (refreshed each minute). Under EARLY people a day it shows
 // an invite instead of a small number.
+import { copyText } from '../lib/nocopy';
 import { useState } from 'react';
 import { useApp } from '../lib/store';
 import { shareLinks } from '../lib/share';
@@ -21,7 +22,7 @@ export default function Community({ sharing, onShare, tripsVersion = 0 }: { shar
   const more = async () => {
     try {
       if (navigator.share) { await navigator.share({ title: 'crosslah!', text: t.shareText, url: links.share }); return; }
-      await navigator.clipboard.writeText(links.share);
+      if (!(await copyText(links.share))) return;
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch { /* cancelled */ }

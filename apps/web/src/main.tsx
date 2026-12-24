@@ -11,9 +11,11 @@ import App from './App';
 import './styles.css';
 import { startUpdates } from './lib/update';
 import { listenInstall } from './lib/install';
+import { noCopy } from './lib/nocopy';
 
 // before the app mounts: the browser's install offer can come early
 listenInstall();
+noCopy();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

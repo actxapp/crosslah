@@ -1,3 +1,4 @@
+import { copyText } from '../lib/nocopy';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../lib/store';
 import { currentWay, onInstallChange, promptInstall, type InstallWay } from '../lib/install';
@@ -33,7 +34,7 @@ export function InstallSheet({ from, onClose }: { from: 'invite' | 'settings'; o
     else if (r === 'dismissed') onClose('refused');
   };
   const copy = async () => {
-    try { await navigator.clipboard.writeText(location.origin + '/'); setCopied(true); } catch { /* not allowed here */ }
+    if (await copyText(location.origin + '/')) setCopied(true);
   };
   const no = () => onClose('refused');
   const steps = way === 'ios' ? (
