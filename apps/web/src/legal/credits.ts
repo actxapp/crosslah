@@ -43,7 +43,7 @@ export const credits = (): LegalDoc => ({
       'Public and school holiday dates are compiled from public announcements and may shift when dates are confirmed.',
     ] },
     { h: 'Road condition', p: [
-      'crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is. The maps are not shown in the app: only how much slower or quicker than usual each part of a trip is goes into the driving times.',
+      "crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is. The maps themselves are never shown: the app shows crosslah!'s own word for each part of a trip (clear, slowing, slow or jammed), and the driving times use how much slower or quicker than usual each part is.",
     ] },
     { h: 'Anonymous reports', p: [
       'Waiting times come from people who chose to share their location anonymously. Thank you. Figures are shown only when at least 5 people contributed.',

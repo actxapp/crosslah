@@ -1,5 +1,5 @@
 // How long ago each source behind a crossing time was read (v1.6.0): "LTA 2 min ago · cameras 1 min ago".
-export type FreshKey = 'lta' | 'cams' | 'crowd';
+export type FreshKey = 'lta' | 'cams' | 'crowd' | 'maps';
 /** a source read longer ago than this reads in the stale ink */
 export const STALE_MIN = 15;
 

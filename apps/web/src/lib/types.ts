@@ -76,6 +76,15 @@ export type JourneyLive = [number | null, 'h' | 'm' | 'l', number, number[], str
 /** One checkpoint zone now: [people there, level, minutes p50, p80, trend, then (v1.6.0, null under 5 people) p10, p20,
  *  p90, separate 3-minute exit windows, people who crossed in the last 30 min]. Older servers send only the first five. */
 export type ZoneLive = [number | null, number | null, number | null, number | null, number, (number | null)?, (number | null)?, (number | null)?, (number | null)?, (number | null)?];
+/** v1.6.7 road levels on the traffic maps: 0 clear, 1 slowing, 2 slow, 3 jammed. */
+export type RoadLevel = 0 | 1 | 2 | 3;
+/** [minutes before the trip's newest read, then the level of parts 1-5 in driving order: before the first checkpoint, at
+ *  it, the bridge, before the second checkpoint, at it]; null = not read */
+export type RoadRead = [number, RoadLevel | null, RoadLevel | null, RoadLevel | null, RoadLevel | null, RoadLevel | null];
+/** [effective dow (0 Sunday, a holiday reads Sunday; 7 = all days), hour, usual level of the slowest road part, days,
+ *  slowest road part (1, 3, 4; null when clear), usual level at the first booths, at the second] */
+export type RoadCell = [number, number, RoadLevel, number, 1 | 3 | 4 | null, RoadLevel | null, RoadLevel | null];
+
 export interface Snapshot {
   generated_at: string;
   computed_at: string | null;
@@ -88,6 +97,9 @@ export interface Snapshot {
   /** v1.6.6: road readings, how much slower (over 1) or quicker than usual each part of a trip is now; only while the
    *  server's switch is on. Factors and the reading's time only. */
   flow?: { at: string; trips: Partial<Record<string, Partial<Record<'sg' | 'bridge' | 'jb', number>>>> } | null;
+  /** v1.6.7: the road level of each of a trip's five parts, its reads from the last 30 minutes, newest first; only while
+   *  the server's switch is on. */
+  roads?: { trips: Partial<Record<string, { at: string; r: RoadRead[] }>> } | null;
   incidents?: { crossing: string; type: string; message: string }[];
 }
 export interface StopsDoc {
@@ -160,6 +172,8 @@ export interface HistoryDoc {
   ciq_typical?: Record<string, [number, number, number, number][]>;
   /** v1.6.0: mode (car, moto, bus, walk, bus_door) -> [epoch_s of the hour, minutes crosslah showed], last 22 days */
   past?: Record<string, [number, number][]>;
+  /** v1.6.7: usual road levels by effective weekday (7 = all days) and hour, 3+ days only; only while the switch is on */
+  roads?: RoadCell[] | null;
 }
 
 /** community.json: people who opened crosslah today (one per phone per day) and phones that shared a checkpoint wait

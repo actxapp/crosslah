@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState, type ComponentType } from 'react';
 import { quickestCrossing, savesMin, savesShown, shownCrossing } from '../lib/nav';
 import { useApp, useHistory } from '../lib/store';
-import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode } from '../lib/types';
+import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode, RoadLevel } from '../lib/types';
 import { isSlow, modeLevel, type Level as Lvl } from '../lib/levels';
 import { alertsFor } from '../lib/alerts';
 import { cardDue } from '../lib/autodir';
@@ -11,6 +11,8 @@ import { bridgeKmNow, queueLine, slowLocalKm, estimateDrive, incidentDirection, 
 import { driveKeys, smoothEstimate } from '../lib/smooth';
 import { isLive, shownLive } from '../lib/live';
 import { freshItems, type FreshKey } from '../lib/fresh';
+import { freshTrip } from '../lib/roads';
+import { BoardRoad, BoothWords, BothCrossings, RoadChangeLine, boothBg, levelBg, levelInk, useRoadNow } from './RoadParts';
 import { bayWait, CONF_OF, crowdOf, leadsWithRange, modeRange, spreadOf } from '../lib/sure';
 import { busCrossing, WALK_MIN } from '../lib/bus';
 import { BRIDGE, busCore, driveInputs, ROAD, walkCore, type LtaDocs } from '../lib/ltaanswer';
@@ -282,6 +284,8 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
     const q = cameras?.queues?.[`${c}_${direction}`];
     const ltaAt = Math.max(roadAt(ROAD[c][0]) ?? 0, c === 'causeway' ? roadAt(BRIDGE[direction]) ?? 0 : 0, advisories?.bridges ? Date.parse(advisories.bridges.at) || 0 : 0) || null;
     const srcs: Answer['srcs'] = [{ k: 'lta', at: ltaAt }, { k: 'cams', at: q ? Math.min(...Object.values(q).map(([, at]) => Date.parse(at))) : null }];
+    const maps = freshTrip(snapshot, c, direction, now); // v1.6.7: the road readings behind the stage bar's words
+    if (maps) srcs.push({ k: 'maps', at: maps.at });
     return { c, m, lo, hi, queue, srcs, lead: leadsWithRange({ conf: drive.conf, spread }) ? 'range' : 'number', crowd: crowdOf(spread), level: drive.ready ? drive.level : 0, road: drive.road, checkpoints: drive.checkpoints, live: drive.live, series, hour, parts, reasons: drive.reasons, slowest: drive.ready ? drive.slowest : null, tt: fresh };
   }
   const docs: LtaDocs = { snapshot, advisories, cameras, network, stops, history: h };
@@ -404,6 +408,8 @@ export function ModeSwitch() {
 function StageLine({ a, mode }: { a: Answer; mode: Mode }) {
   const bus = mode === 'bus', walk = mode === 'walk';
   const { t, direction, stops, now } = useApp();
+  // v1.6.7: the road readings, merged into the bar (car and motorbike only; null when none is fresh)
+  const road = useRoadNow(a.c);
   const p = a.parts;
   if (!p) return null;
   const buses = a.c === 'causeway' && mode !== 'walk' ? busesOnBridge(stops, direction, now).length : 0;
@@ -419,19 +425,31 @@ function StageLine({ a, mode }: { a: Answer; mode: Mode }) {
     { k: 'second', cls: `ckpt${slowAt(second) ? ' slow' : ''}`, label: out ? t.stJbCiq : t.stSgCiq, m: p.second },
     { k: 'onward', cls: 'onward', label: t.stOnward, m: p.onward },
   ].filter((x) => (x.k !== 'onward' && x.k !== 'to') || x.m >= 1);
+  // the road line under each piece, by the piece's key (never by position): to = part 1, first = its booths (2),
+  // bridge = 3, second = the road into it (4) and its booths (5) as two fixed halves; onward has no map part
+  const rd = road?.read;
+  const line = (k: string): Record<string, string> | null => !rd ? null
+    : k === 'to' ? { '--rl-a': levelBg(rd[1]) } : k === 'first' ? { '--rl-a': boothBg(rd[2]) } : k === 'bridge' ? { '--rl-a': levelBg(rd[3]) }
+    : k === 'second' ? { '--rl-a': levelBg(rd[4]), '--rl-b': boothBg(rd[5]) } : null;
+  const word = (l: RoadLevel | null | undefined) => l == null ? null : <dd className="rlvl" style={{ color: levelInk(l) }}>{t.roadLvl[l]}</dd>;
+  const words = (k: string) => !rd || !road ? null
+    : k === 'to' || k === 'bridge' ? word(rd[k === 'to' ? 1 : 3])
+    : k === 'first' ? <BoothWords t={t} l={rd[2]} note={road.booth[0]} />
+    : k === 'second' ? <>{rd[4] != null ? <dd className="rlvl" style={{ color: levelInk(rd[4]) }}>{t.roadIn(t.roadLvl[rd[4]]!)}</dd> : null}<BoothWords t={t} l={rd[5]} note={road.booth[1]} /></>
+    : null;
   return (
     <div className="stage">
       <div className="stage-ends" aria-hidden="true"><span>{from}</span><span>{to}</span></div>
-      <div className="stage-bar" role="img" aria-label={segs.map((x) => `${x.label} ${Math.round(x.m)} ${t.min}`).join(', ')}>
+      <div className={`stage-bar${rd ? ' has-road' : ''}`} role="img" aria-label={segs.map((x) => `${x.label} ${Math.round(x.m)} ${t.min}`).join(', ')}>
         {segs.map((x, i) => (
-          <span key={x.k} className={`seg ${x.cls}`} style={{ flexGrow: Math.max(x.m, 1.5), animationDelay: `${i * 0.08}s` }}>
+          <span key={x.k} className={`seg ${x.cls}${line(x.k) ? (x.k === 'second' ? ' rl rl2' : ' rl') : ''}`} style={{ flexGrow: Math.max(x.m, 1.5), animationDelay: `${i * 0.08}s`, ...line(x.k) }}>
             {x.k === 'bridge' && buses ? <span className="bridge-buses" aria-hidden="true">{Array.from({ length: Math.min(buses, 4) }, (_, k) => <i key={k} style={{ animationDelay: `${k * 1.1}s` }} />)}</span> : null}
           </span>
         ))}
       </div>
-      <dl className="stage-nums" style={{ gridTemplateColumns: `repeat(${segs.length}, minmax(0, 1fr))` }}>
+      <dl className={`stage-nums${rd ? ' road' : ''}`} style={{ gridTemplateColumns: `repeat(${segs.length}, minmax(0, 1fr))` }}>
         {segs.map((x) => (
-          <div key={x.k} className={`n-${x.cls.split(' ')[0]}${x.cls.includes('slow') ? ' slow' : ''}`}><dt>{x.label}</dt><dd>{Math.round(x.m)}</dd></div>
+          <div key={x.k} className={`n-${x.cls.split(' ')[0]}${x.cls.includes('slow') ? ' slow' : ''}`}><dt>{x.label}</dt><dd>{Math.round(x.m)}</dd>{words(x.k)}</div>
         ))}
       </dl>
       {a.slowest || a.queue ? (
@@ -441,6 +459,7 @@ function StageLine({ a, mode }: { a: Answer; mode: Mode }) {
           {a.queue ? t.queueKm(a.queue.km, a.queue.where) : null}
         </p>
       ) : null}
+      {road ? <RoadChangeLine c={a.c} d={direction} road={road} /> : null}
       {buses ? <p className="muted small">{t.busesOnBridge(buses)}</p> : null}
     </div>
   );
@@ -501,6 +520,7 @@ function DriveDetails({ a }: { a: Answer }) {
   const jb = direction === 'jb_to_sg' && a.c === 'causeway' ? snapshot?.road?.jb_ciq_bus_kmh : undefined;
   return (
     <>
+      <BothCrossings />
       {tt ? <p className="tomtom">{t.tomtomLine(tt.minutes, tt.delay)} <span className="muted small">· {t.tomtomNote} © TomTom</span></p> : null}
       <RoadLine c={a.c} />
       <AlertsLine c={a.c} />
@@ -572,7 +592,7 @@ function Board({ answers, sel, onPick, saves, children }: { answers: Answers; se
         const word = none ? '–' : lvl ? t.level[lvl] : '…';
         return (
           <div key={c} className="board-row">
-            <span className="board-name"><strong>{t[c]}</strong><span key={`${sel.m}${lvl}`} className={`board-status s${lvl}`}>{label[sel.m]} · {word}</span>{saves?.c === c ? <span className="board-saves">{t.savesMin(saves.min)}</span> : null}</span>
+            <span className="board-name"><strong>{t[c]}</strong><span key={`${sel.m}${lvl}`} className={`board-status s${lvl}`}>{label[sel.m]} · {word}</span>{sel.m === 'car' || sel.m === 'moto' ? <BoardRoad c={c} /> : null}{saves?.c === c ? <span className="board-saves">{t.savesMin(saves.min)}</span> : null}</span>
             {MODES.map((m) => {
               const v = answers[c][m].m;
               const on = sel.c === c && sel.m === m;
@@ -644,7 +664,7 @@ function FreshLine({ srcs }: { srcs: Answer['srcs'] }) {
   const { t, now } = useApp();
   const items = freshItems(srcs ?? [], now);
   if (!items.length) return null;
-  const name: Record<FreshKey, string> = { lta: t.srcLta, cams: t.srcCams, crowd: t.srcCrowd };
+  const name: Record<FreshKey, string> = { lta: t.srcLta, cams: t.srcCams, crowd: t.srcCrowd, maps: t.srcMaps };
   return (
     <p className="sel-fresh muted small">
       {items.map((x, i) => <span key={x.k} className={x.stale ? 'stale' : undefined}>{i ? ' · ' : ''}{name[x.k]} {t.agoMin(x.min)}</span>)}

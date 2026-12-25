@@ -193,7 +193,7 @@ const en = {
         'Live conditions move the time: LTA traffic incidents heading the same way as you (an accident adds about 8 minutes, a road block about 12), rain at the NEA stations near the checkpoint (up to a fifth longer on the usual road time; LTA\'s live times already show it), public and school holidays in Singapore and Johor (the evening before a long weekend and the last afternoon of one are the heaviest), and the queue times people at the checkpoint share anonymously when at least 5 of them are there. Times are shown to the minute. Showers in NEA\'s 2-hour forecast slightly raise the hours ahead. Rain expected later (NEA\'s 24-hour forecast, then MET Malaysia) is marked on the hour bars.',        'When you travel by car or motorbike, crosslah! also asks TomTom for live traffic on both crossings in your direction, when you open the page and every 10 minutes while it stays open, and uses it for the car and motorbike times on your own screen only (the logo gauge and anything you share never use TomTom). TomTom shows where it is slow (the road, either checkpoint or the bridge), and that part of the time is raised towards it; it never lowers a time, as it sees few phones inside the checkpoint buildings. TomTom\'s figures are not stored.',
         'Bus times start from the operator and LTA data and the queue reports, then take the same live conditions: buses moving slower or faster than usual on the Causeway, incidents on the way, rain, holidays, and a full next bus (you may need to wait for the one after). "Live" next to the status means at least one live reading went into the time; "Usual for this hour" means none did.',
         'Nobody measures car queues inside the checkpoints, so the result is a range marked as an estimate. Use the cameras to check the actual queue.',
-        'crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is.',
+        'crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is, and shows the road part by part in the trip card.',
       ] },
       { h: 'Forecasts', p: [
         'Future hours use the usual time for that weekday and hour, with public holidays treated like Sundays and the day before like a Friday. For the next few hours the forecast leans towards what is happening now, and leans less the further ahead you look.',
@@ -209,6 +209,17 @@ const en = {
       ] },
     ],
   },
+  // v1.6.7 road part by part
+  ckShort: { wdl: 'Woodlands', tuas: 'Tuas', bsi: 'BSI', ksab: 'KSAB' } as Record<'wdl' | 'tuas' | 'bsi' | 'ksab', string>,
+  roadLvl: ['Clear', 'Slowing', 'Slow', 'Jammed'] as string[], roadLvlIn: ['clear', 'slowing', 'slow', 'jammed'] as string[],
+  boothsLvl: (w: string) => `Booths ${w}`, busierUsual: 'Busier than usual', quieterUsual: 'Quieter than usual', roadIn: (w: string) => `Road in: ${w}`,
+  roadToSubj: (n: string) => `the road to ${n}`, bridgeSubj: 'the bridge', roadToWhere: (n: string) => `on the road to ${n}`, bridgeWhere: 'on the bridge', roadToShort: (n: string) => `to ${n}`,
+  worseH: 'Getting worse:', easingH: 'Easing:', changeBody: (part: string, from: string, to: string, n: number) => `${part} went from ${from} to ${to} ${n} min ago`,
+  boardRoad: (lvl: string, where: string) => `Road: ${lvl} ${where}`, boardRoadClear: 'Road: clear all the way',
+  bothH: 'Both crossings now', bothClearer: (c: string) => `${c}'s road is clearer right now`, bothSame: 'Both roads look about the same right now',
+  planRoad: (h: string, day: string, lvl: string, where: string) => `Road at ${h} on ${day}s: usually ${lvl}, slowest ${where}`,
+  planRoadClear: (h: string, day: string) => `Road at ${h} on ${day}s: usually clear all the way`,
+  srcMaps: 'road maps',
 };
 export type Dict = typeof en;
 
@@ -395,7 +406,7 @@ const ms: Dict = {
         'Keadaan semasa mengubah masa: insiden trafik LTA yang sehala dengan anda (kemalangan menambah kira-kira 8 minit, sekatan jalan kira-kira 12), hujan di stesen NEA berhampiran pusat pemeriksaan (sehingga seperlima lebih lama pada masa jalan biasa; masa langsung LTA sudah menunjukkannya), cuti umum dan cuti sekolah di Singapura dan Johor (petang sebelum cuti panjang dan petang terakhirnya paling sesak), dan masa barisan yang dikongsi tanpa nama oleh orang di pusat pemeriksaan apabila sekurang-kurangnya 5 orang ada di sana. Masa ditunjukkan hingga ke minit. Hujan dalam ramalan 2 jam NEA menaikkan sedikit jam-jam seterusnya. Hujan yang dijangka kemudian (ramalan 24 jam NEA, kemudian MET Malaysia) ditanda pada bar jam.',        'Apabila anda menaiki kereta atau motosikal, crosslah! juga meminta trafik langsung TomTom bagi kedua-dua laluan pada arah anda, semasa anda membuka halaman dan setiap 10 minit selagi ia terbuka, dan menggunakannya untuk masa kereta dan motosikal pada skrin anda sahaja (tolok logo dan apa-apa yang anda kongsi tidak menggunakan TomTom). TomTom menunjukkan di mana ia perlahan (jalan, mana-mana pusat pemeriksaan atau jambatan), dan bahagian masa itu dinaikkan ke arahnya; ia tidak pernah merendahkan masa, kerana ia melihat sedikit telefon di dalam bangunan pusat pemeriksaan. Angka TomTom tidak disimpan.',
         'Masa bas bermula daripada data pengendali dan LTA serta laporan barisan, kemudian mengambil keadaan semasa yang sama: bas di Tambak bergerak lebih perlahan atau cepat daripada biasa, insiden di laluan, hujan, cuti, dan bas seterusnya yang penuh (anda mungkin perlu menunggu bas berikutnya). "Langsung" di sebelah status bermaksud sekurang-kurangnya satu bacaan langsung digunakan; "Biasa untuk jam ini" bermaksud tiada.',
         'Tiada siapa mengukur barisan kereta di dalam pusat pemeriksaan, jadi hasilnya ialah julat yang ditanda sebagai anggaran. Gunakan kamera untuk melihat barisan sebenar.',
-        'crosslah! juga membaca peta trafik awam setiap 5 minit untuk menilai sejauh mana perlahannya setiap jalan.',
+        'crosslah! juga membaca peta trafik awam setiap 5 minit untuk menilai sejauh mana perlahannya setiap jalan, dan menunjukkan jalan bahagian demi bahagian dalam kad perjalanan.',
       ] },
       { h: 'Ramalan', p: [
         'Jam akan datang menggunakan masa biasa untuk hari dan jam tersebut; cuti umum dianggap seperti hari Ahad dan hari sebelumnya seperti hari Jumaat. Untuk beberapa jam terdekat, ramalan condong kepada keadaan semasa, dan semakin kurang apabila semakin jauh.',
@@ -411,6 +422,17 @@ const ms: Dict = {
       ] },
     ],
   },
+  // v1.6.7 road part by part
+  ckShort: { wdl: 'Woodlands', tuas: 'Tuas', bsi: 'BSI', ksab: 'KSAB' },
+  roadLvl: ['Lancar', 'Mula perlahan', 'Perlahan', 'Sesak'], roadLvlIn: ['lancar', 'mula perlahan', 'perlahan', 'sesak'],
+  boothsLvl: (w: string) => `Kaunter ${w}`, busierUsual: 'Lebih sesak drpd biasa', quieterUsual: 'Lebih lengang drpd biasa', roadIn: (w: string) => `Jalan masuk: ${w}`,
+  roadToSubj: (n: string) => `jalan ke ${n}`, bridgeSubj: 'jambatan', roadToWhere: (n: string) => `di jalan ke ${n}`, bridgeWhere: 'di atas jambatan', roadToShort: (n: string) => `ke ${n}`,
+  worseH: 'Bertambah teruk:', easingH: 'Semakin lega:', changeBody: (part: string, from: string, to: string, n: number) => `${part} berubah dari ${from} ke ${to} ${n} min lalu`,
+  boardRoad: (lvl: string, where: string) => `Jalan: ${lvl} ${where}`, boardRoadClear: 'Jalan: lancar sepanjang jalan',
+  bothH: 'Kedua-dua laluan sekarang', bothClearer: (c: string) => `Jalan ${c} lebih lancar sekarang`, bothSame: 'Kedua-dua jalan lebih kurang sama sekarang',
+  planRoad: (h: string, day: string, lvl: string, where: string) => `Jalan pada ${day}, ${h}: biasanya ${lvl}, paling perlahan ${where}`,
+  planRoadClear: (h: string, day: string) => `Jalan pada ${day}, ${h}: biasanya lancar sepanjang jalan`,
+  srcMaps: 'peta jalan',
 };
 
 const zh: Dict = {
@@ -597,7 +619,7 @@ const zh: Dict = {
         '实时情况会改变时间：与您同方向的 LTA 交通事故（车祸约加 8 分钟，封路约加 12 分钟）、关卡附近 NEA 雨量站的降雨（平常道路时间最多增加五分之一；LTA 的实时时间已反映降雨）、新加坡和柔佛的公共假期与学校假期（长周末前一晚和最后一天下午最拥挤），以及至少 5 人在关卡时匿名分享的排队时间。时间精确到分钟。NEA 2 小时预报中的阵雨会略微提高接下来几个小时的时间。稍后预计的降雨（NEA 24 小时预报，其后为 MET Malaysia）会在小时柱上标出。',        '当您开车或骑摩托车时，crosslah! 还会向 TomTom 查询您这个方向两条通道的实时路况：打开页面时查询一次，保持打开时每 10 分钟一次，只用于您自己屏幕上的汽车和摩托车时间（标志仪表和您分享的内容不使用 TomTom）。TomTom 会显示哪里慢（道路、任一关卡或桥上），该部分的时间会随之提高；它从不缩短时间，因为关卡大楼内的手机信号很少。TomTom 的数据不会被保存。',
         '巴士时间以运营商和 LTA 数据及排队报告为基础，再加入相同的实时情况：长堤上的巴士比平常慢或快、途中事故、下雨、假期，以及下一班巴士已满（可能要等下一班）。状态旁的“实时”表示至少用了一项实时数据；“此时段的平常情况”表示没有。',
         '没有人测量关卡内的汽车排队，因此结果以范围显示并标为估计。请通过摄像头查看实际排队情况。',
-        'crosslah! 也会每 5 分钟读取公开的交通地图，判断每条路有多慢。',
+        'crosslah! 也会每 5 分钟读取公开的交通地图，判断每条路有多慢，并在行程卡中逐段显示路况。',
       ] },
       { h: '预测', p: [
         '未来时段采用该星期几该时段的通常时间；公共假期按星期日计算，假期前一天按星期五计算。未来几小时的预测会偏向当前情况，越往后偏向越少。',
@@ -613,6 +635,17 @@ const zh: Dict = {
       ] },
     ],
   },
+  // v1.6.7 road part by part
+  ckShort: { wdl: '兀兰', tuas: '大士', bsi: 'BSI', ksab: 'KSAB' },
+  roadLvl: ['畅通', '渐慢', '缓慢', '堵塞'], roadLvlIn: ['畅通', '渐慢', '缓慢', '堵塞'],
+  boothsLvl: (w: string) => `柜台${w}`, busierUsual: '比平时拥挤', quieterUsual: '比平时顺畅', roadIn: (w: string) => `进关道路：${w}`,
+  roadToSubj: (n: string) => `往${n}的路`, bridgeSubj: '桥上', roadToWhere: (n: string) => `在往${n}的路上`, bridgeWhere: '在桥上', roadToShort: (n: string) => `往${n}`,
+  worseH: '变堵：', easingH: '好转：', changeBody: (part: string, from: string, to: string, n: number) => `${part}在 ${n} 分钟前从${from}变为${to}`,
+  boardRoad: (lvl: string, where: string) => `道路：${where}${lvl}`, boardRoadClear: '道路：全程畅通',
+  bothH: '两个关卡现况', bothClearer: (c: string) => `${c}的道路目前较顺畅`, bothSame: '两边道路目前差不多',
+  planRoad: (h: string, day: string, lvl: string, where: string) => `${day} ${h} 的道路：通常${lvl}，最慢${where}`,
+  planRoadClear: (h: string, day: string) => `${day} ${h} 的道路：通常全程畅通`,
+  srcMaps: '路况地图',
 };
 
 // Tamil: machine-assisted draft, to be checked by a native speaker before launch. Missing keys fall back to English.
@@ -805,7 +838,7 @@ const ta: Dict = {
         'நேரடி நிலைமைகள் நேரத்தை மாற்றுகின்றன: நீங்கள் செல்லும் திசையில் உள்ள LTA போக்குவரத்துச் சம்பவங்கள் (விபத்து சுமார் 8 நிமிடம், சாலை மூடல் சுமார் 12 நிமிடம் சேர்க்கும்), சாவடி அருகே உள்ள NEA நிலையங்களில் மழை (வழக்கமான சாலை நேரம் ஐந்தில் ஒரு பங்கு வரை கூடும்; LTA நேரடி நேரங்கள் ஏற்கெனவே அதைக் காட்டுகின்றன), சிங்கப்பூர் மற்றும் ஜொகூர் பொது விடுமுறைகள், பள்ளி விடுமுறைகள் (நீண்ட வார இறுதிக்கு முந்தைய மாலையும் அதன் கடைசி மதியமும் மிக நெரிசலானவை), குறைந்தது 5 பேர் சாவடியில் இருக்கும்போது அவர்கள் பெயர் தெரியாமல் பகிரும் வரிசை நேரம். நேரங்கள் நிமிடத் துல்லியத்தில் காட்டப்படுகின்றன. NEA வின் 2 மணிநேர முன்னறிவிப்பில் உள்ள மழை வரும் மணிநேரங்களைச் சற்று உயர்த்தும். பின்னர் எதிர்பார்க்கப்படும் மழை (NEA வின் 24 மணிநேர முன்னறிவிப்பு, பிறகு MET Malaysia) மணிநேரப் பட்டைகளில் குறிக்கப்படும்.',        'நீங்கள் கார் அல்லது மோட்டார் சைக்கிளில் சென்றால், crosslah! உங்கள் திசையில் உள்ள இரண்டு வழிகளின் நேரடிப் போக்குவரத்தையும் TomTom இடம் கேட்கிறது: பக்கத்தைத் திறக்கும்போது ஒருமுறையும், திறந்திருக்கும் வரை 10 நிமிடங்களுக்கு ஒருமுறையும்; இது உங்கள் திரையில் உள்ள கார், மோட்டார் சைக்கிள் நேரங்களுக்கு மட்டுமே (லோகோ அளவீடும் நீங்கள் பகிர்வதும் TomTom-ஐப் பயன்படுத்துவதில்லை). TomTom எங்கே மெதுவாக உள்ளது என்று காட்டுகிறது (சாலை, ஏதேனும் ஒரு சாவடி அல்லது பாலம்); நேரத்தின் அந்தப் பகுதி அதை நோக்கி உயர்த்தப்படுகிறது. சாவடிக் கட்டடங்களுக்குள் குறைவான தொலைபேசிகளையே அது பார்ப்பதால், அது ஒருபோதும் நேரத்தைக் குறைப்பதில்லை. TomTom தரவு சேமிக்கப்படுவதில்லை.',
         'பேருந்து நேரங்கள் இயக்குநர், LTA தரவு மற்றும் வரிசை அறிக்கைகளில் இருந்து தொடங்கி, அதே நேரடி நிலைமைகளைச் சேர்க்கின்றன: காஸ்வேயில் பேருந்துகள் வழக்கத்தை விட மெதுவாகவோ வேகமாகவோ செல்வது, வழியில் சம்பவங்கள், மழை, விடுமுறைகள், அடுத்த பேருந்து நிறைந்திருப்பது (அடுத்ததற்குக் காத்திருக்க வேண்டியிருக்கலாம்). நிலைக்கு அருகில் "நேரடி" என்றால் குறைந்தது ஒரு நேரடித் தரவு பயன்பட்டது; "இந்த மணிநேர வழக்கம்" என்றால் இல்லை.',
         'சோதனைச் சாவடிகளுக்குள் கார் வரிசையை யாரும் அளவிடுவதில்லை, எனவே முடிவு மதிப்பீடு எனக் குறிக்கப்பட்ட வரம்பாகக் காட்டப்படுகிறது. உண்மையான வரிசையைப் பார்க்க கேமராக்களைப் பயன்படுத்துங்கள்.',
-        'ஒவ்வொரு சாலையும் எவ்வளவு மெதுவாக உள்ளது என்பதை அறிய crosslah! ஒவ்வொரு 5 நிமிடமும் பொது போக்குவரத்து வரைபடங்களையும் படிக்கிறது.',
+        'ஒவ்வொரு சாலையும் எவ்வளவு மெதுவாக உள்ளது என்பதை அறிய crosslah! ஒவ்வொரு 5 நிமிடமும் பொது போக்குவரத்து வரைபடங்களையும் படிக்கிறது; பயண அட்டையில் சாலையைப் பகுதி பகுதியாகக் காட்டுகிறது.',
       ] },
       { h: 'முன்னறிவிப்புகள்', p: [
         'எதிர்கால மணிநேரங்கள் அந்த வார நாள் மற்றும் மணிநேரத்தின் வழக்கமான நேரத்தைப் பயன்படுத்துகின்றன; பொது விடுமுறைகள் ஞாயிறு போலவும், அதற்கு முந்தைய நாள் வெள்ளி போலவும் கருதப்படும். அடுத்த சில மணிநேரங்களுக்கு முன்னறிவிப்பு தற்போதைய நிலையை நோக்கிச் சாய்கிறது; தொலைவில் பார்க்கப் பார்க்க அது குறைகிறது.',
@@ -821,6 +854,17 @@ const ta: Dict = {
       ] },
     ],
   },
+  // v1.6.7 road part by part
+  ckShort: { wdl: 'உட்லண்ட்ஸ்', tuas: 'துவாஸ்', bsi: 'BSI', ksab: 'KSAB' },
+  roadLvl: ['சீராக', 'மெதுவாகிறது', 'மெதுவாக', 'நெரிசல்'], roadLvlIn: ['சீராக', 'மெதுவாகிறது', 'மெதுவாக', 'நெரிசல்'],
+  boothsLvl: (w: string) => `கவுண்டர்கள்: ${w}`, busierUsual: 'வழக்கத்தைவிட நெரிசல்', quieterUsual: 'வழக்கத்தைவிட குறைவு', roadIn: (w: string) => `நுழைவு சாலை: ${w}`,
+  roadToSubj: (n: string) => `${n} செல்லும் சாலை`, bridgeSubj: 'பாலம்', roadToWhere: (n: string) => `${n} செல்லும் சாலையில்`, bridgeWhere: 'பாலத்தில்', roadToShort: (n: string) => `${n} நோக்கி`,
+  worseH: 'மோசமாகிறது:', easingH: 'சீராகிறது:', changeBody: (part: string, from: string, to: string, n: number) => `${n} நிமி முன் ${part} ${from} நிலையிலிருந்து ${to} ஆனது`,
+  boardRoad: (lvl: string, where: string) => `சாலை: ${where} ${lvl}`, boardRoadClear: 'சாலை: முழுவதும் சீராக',
+  bothH: 'இரு சோதனைச் சாவடிகளும் இப்போது', bothClearer: (c: string) => `${c} சாலை இப்போது மற்றதை விட சீராக உள்ளது`, bothSame: 'இரு சாலைகளும் இப்போது ஏறக்குறைய ஒரே மாதிரி',
+  planRoad: (h: string, day: string, lvl: string, where: string) => `${day} ${h} சாலை: வழக்கமாக ${lvl}, மிகவும் மெதுவான பகுதி ${where}`,
+  planRoadClear: (h: string, day: string) => `${day} ${h} சாலை: வழக்கமாக முழுவதும் சீராக`,
+  srcMaps: 'சாலை வரைபடங்கள்',
 };
 
 export const DICTS: Record<Lang, Dict> = { en, ms, zh, ta };

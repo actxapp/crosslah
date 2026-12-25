@@ -2,7 +2,7 @@ import { shownCrossing } from '../lib/nav';
 import Cross from './Cross';
 import { worstWindow } from '../lib/peak';
 import { effectiveDow, nextLongWeekend } from '../lib/holidays';
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { lazyPage } from './PageBoundary';
 // Trends loads on demand (v1.3.0: keeps the first file under its budget); warmed with the other pages
 const Trends = lazyPage(() => import('./Trends'));
@@ -14,6 +14,7 @@ import { busCkptHourly, driveHourly, pullSeries, walkHourly } from '../lib/forec
 import { hourLabel } from '../lib/i18n';
 import { barLevel } from '../lib/levels';
 import { HourChart } from './HourChart';
+import { PlanRoadLine } from './RoadParts';
 import { pastWeeks } from '../lib/pastweeks';
 import { usualTotal } from '../lib/journey';
 import { useHistory } from '../lib/store';
@@ -130,6 +131,9 @@ function BestTime() {
   const quick = useQuickest(mode);
   const c = shownCrossing(picked, quick);
   const [offset, setOffset] = useState(0);
+  // v1.6.7: the hour picked on the chart, for the road line; a new crossing, mode or day starts unpicked
+  const [pickedHr, setPickedHr] = useState<number | null>(null);
+  useEffect(() => setPickedHr(null), [c, mode, offset]);
   const a = useAnswer(c, mode);
   const h = useHistory(`${c}_${direction}`);
   const sg = new Date(now + 8 * 3600_000);
@@ -162,7 +166,7 @@ function BestTime() {
       <div className="chips days" role="group" aria-label={t.pickDay}>
         {days.map((d, o) => <button key={o} type="button" aria-pressed={o === offset} onClick={() => setOffset(o)}>{d}</button>)}
       </div>
-      <HourChart key={`${c}:${mode}:${offset}`} now={offset === 0 ? hour : null}
+      <HourChart key={`${c}:${mode}:${offset}`} now={offset === 0 ? hour : null} onPick={setPickedHr}
         label={vals.length ? `${t.usualH}, ${days[offset]}` : t.noData}
         bars={bars.map((b) => ({ h: b.hr, m: b.m, level: barLevel(mode, b.m, quiet, offset === 0 && b.hr === hour ? a.level : null), past: offset === 0 && b.hr < hour }))}
         past={past} pastDay={pastDay}
@@ -175,6 +179,8 @@ function BestTime() {
             })}
           </div>
         ) : null} />
+      <PlanRoadLine c={c} dow={dow} hour={pickedHr ?? (offset === 0 ? hour : null)}
+        day={new Date(Date.UTC(2023, 0, 1 + dow)).toLocaleDateString(LOC[lang], { weekday: 'long', timeZone: 'UTC' })} />
       {past.some((c) => c.some((x) => x != null)) ? <p className="heat-legend small" aria-hidden="true"><span className="hour-legend-past">{t.pastLegend}</span></p> : null}
       {worst || longWk ? (
         <p className="peak-line small">

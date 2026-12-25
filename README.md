@@ -104,6 +104,8 @@ The Worker also exports a private `AdminTraffic` entrypoint (since v1.6.5) for t
 
 Since v1.6.6 the car and motorbike time can also use the admin dashboard's 5-minute road readings (`admin_road_reads`) as a "slower or quicker than usual" factor per part (`road_flow()`). `build_snapshot` adds it as `flow` only while `app_config` key `road_flow` is `"on"`. The switch starts off, and turning it on or off needs no release. Every hour the Worker saves the time with and without the factors in `answer_trial`, whatever the switch says. `answer_hourly` ("past weeks") never uses them.
 
+Since v1.6.7 the app can also show those readings part by part: the road level under each piece of the trip card's stage bar, one road line per crossing on the board, both crossings in the card's details, and "usually …" on Plan. `build_snapshot` adds the last 30 minutes of levels as `roads` (`road_parts()`) and each trip's history file adds usual levels per weekday and hour as `roads` (`road_parts_usual()`), only while `app_config` key `road_parts` is `"on"`. It is separate from `road_flow`, starts off, and adds no request or table.
+
 ## Brand assets
 
 The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
@@ -116,7 +118,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.6.6**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.6.7**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.
