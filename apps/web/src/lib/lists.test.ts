@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { keptList, listPath, listStale } from './lists';
+import { describe, expect, it, vi } from 'vitest';
+import { keptList, listPath, listStale, oneTimer } from './lists';
 
 const doc = { v: 'v1' };
 
@@ -42,5 +42,23 @@ describe('listPath', () => {
   it('names the version, so the server knows a newer file is wanted', () => {
     expect(listPath('network.json', '2026-12-12 15:06:21+00')).toBe('network.json?v=2026-12-12%2015%3A06%3A21%2B00');
     expect(listPath('network.json', undefined)).toBe('network.json');
+  });
+});
+
+describe('oneTimer (a list that cannot be downloaded)', () => {
+  it('has one retry waiting however many downloads fail, so an outage never makes a page ask more and more often', () => {
+    vi.useFakeTimers();
+    const run = vi.fn();
+    const again = oneTimer(run, 30_000);
+    again(); again();
+    vi.advanceTimersByTime(20_000);
+    again(); // the minute's poll failed as well
+    vi.advanceTimersByTime(29_000);
+    expect(run).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_000);
+    expect(run).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(300_000);
+    expect(run).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });

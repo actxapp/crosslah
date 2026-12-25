@@ -3,7 +3,7 @@ import { DirNote, type AutoNote } from './views/DirNote';
 import { useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { lsGet, lsSet, useApp } from './lib/store';
 import type { Direction } from './lib/types';
-import { Sharing, type ShareStatus } from './tracker/sharing';
+import { Sharing, shareFailed, type ShareStatus } from './tracker/sharing';
 import type { GeoZone } from './tracker/geofence';
 import Home from './views/Home';
 import { RouteDetail } from './views/Routes';
@@ -14,6 +14,8 @@ import { PageBoundary, lazyPage } from './views/PageBoundary';
 import { PageSkeleton } from './ui';
 import { useScrollKeep } from './lib/useScrollKeep';
 import type { Screen } from './views/Feedback';
+import { useFeedback } from './lib/feedback';
+import { ShareChoice } from './lib/sharechoice';
 import { sendHello, sendShareEvent } from './lib/hello';
 import { SETTINGS_SUB, feedbackFrom, pageKey, tabIndex } from './lib/nav';
 import { shouldInvite } from './lib/install';
@@ -46,7 +48,7 @@ function useHash() {
 }
 
 export default function App() {
-  const { t, direction, setDirection, network, lang, themePref, snapshot, autoDir, dirKnown } = useApp();
+  const { t, direction, setDirection, network, lang, themePref, snapshot, autoDir, dirKnown, netFailed } = useApp();
   // checkpoints and bridges, [lat, lng]: near one, opening the app says nothing about the direction
   const checkpoints = useMemo(() => (network?.zones.features ?? []).map((f) => f.properties)
     .filter((p) => p.kind === 'ciq_arrival' || p.kind === 'ciq_departure' || p.kind === 'bridge').map((p): [number, number] => [p.lat, p.lng]), [network]);
@@ -72,6 +74,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const other: Direction = direction === 'sg_to_jb' ? 'jb_to_sg' : 'sg_to_jb';
+  const unsent = useFeedback();
   const [share, setShare] = useState<ShareStatus>({ state: 'off', zone: null, pending: 0, trip: null });
   // First-visit prompt: shown until answered; after "Not now" it may ask again after a week.
   // It waits for the visitor's first move (a tap on the board, another tab, or a scroll past the board), not first paint.
@@ -180,18 +183,17 @@ export default function App() {
     () => network?.zones.features.map((f) => ({ id: f.properties.id, dir: f.properties.dir, geom: f.geometry })) ?? [],
     [network],
   );
-  // set when the user turns sharing on, so share_on counts that choice and not every reopen
-  const asked = useRef(false);
+  const [choice] = useState(() => new ShareChoice((paused) => lsSet('bp.paused', paused), sendShareEvent));
   useEffect(() => {
     if (!geoZones.length) return;
     if (!sharing.current) {
       sharing.current = new Sharing(geoZones, direction);
-      sharing.current.onChange = setShare;
+      sharing.current.onChange = (x) => { choice.state(x.state); setShare(x); };
       sharing.current.onTrip = () => setTripsVersion((v) => v + 1);
       sharing.current.onSide = (s, inZone, open) => autoRef.current(s, inZone, open);
       sharing.current.published = (z) => !!snapRef.current?.zones?.[z];
       // counted only when the user turned sharing on and the phone then gave a location
-      sharing.current.onGranted = () => { if (asked.current) { asked.current = false; sendShareEvent('share_on'); } };
+      sharing.current.onGranted = () => choice.started();
       if (lsGet('bp.consent', false) && !lsGet('bp.paused', false)) void sharing.current.start();
     } else sharing.current.setZones(geoZones);
     sharing.current.setProps(zoneProps);
@@ -200,20 +202,21 @@ export default function App() {
   useEffect(() => { sharing.current?.setDirection(direction); }, [direction]);
 
   const startShare = () => {
-    asked.current = true;
     lsSet('bp.consent', true);
-    lsSet('bp.paused', false);
-    void sharing.current?.start();
+    choice.on();
+    if (sharing.current) void sharing.current.start();
+    else setShare((x) => ({ ...x, state: 'verifying' })); // the area list is still loading: it starts when that is in
   };
-  const accept = () => {
-    asked.current = true;
-    lsSet('bp.consent', true);
-    lsSet('bp.paused', false);
-    setConsentOpen(false);
-    void sharing.current?.start();
-  };
+  const accept = () => { setConsentOpen(false); startShare(); };
+  // the area list did not load, so sharing cannot start
+  const stuck = share.state === 'verifying' && !network && netFailed;
+  useEffect(() => { if (stuck) { choice.state('error'); setShare((x) => ({ ...x, state: 'error' })); } }, [stuck, choice]);
   const later = () => { lsSet('bp.askedAt', Date.now()); setConsentOpen(false); };
-  const pause = () => { sendShareEvent('share_off'); lsSet('bp.paused', true); sharing.current?.pause(); };
+  const pause = () => {
+    choice.off();
+    if (sharing.current) sharing.current.pause();
+    else setShare((x) => ({ ...x, state: 'paused' }));
+  };
   // "Help by sharing my wait" on Now: straight on for someone who agreed before, else the consent sheet
   const askShare = () => (lsGet('bp.consent', false) ? startShare() : setConsentOpen(true));
   const denied = share.state === 'denied';
@@ -223,6 +226,26 @@ export default function App() {
     if (ok) setTripsVersion((v) => v + 1);
     return ok;
   };
+
+  // something shown as done did not work (or Cloudflare needs a tick): the lines saying so stay under the header for
+  // 8 seconds however far down the page is, then go back to their place at the top
+  const fbLine = hash === '#/feedback' ? null : unsent.asking ? t.fbTick : unsent.step === 'failed' && !unsent.seen ? (unsent.why === 'busy' ? t.fbTooMany : t.fbErr) : null;
+  const shareLine = hash === '#/settings' || !shareFailed(share.state) ? null : share.state === 'denied' ? t.denied : t.sessionFailed;
+  // pinned by what has just happened, not by which page is open or by an older line that is still there
+  const shareNews = shareFailed(share.state) ? share.state : '';
+  const fbNews = unsent.asking ? 'ask' : unsent.step === 'failed' ? `${unsent.n}` : '';
+  const last = useRef({ shareNews: '', fbNews: '' });
+  const [pinned, setPinned] = useState(0);
+  useEffect(() => {
+    const was = last.current;
+    last.current = { shareNews, fbNews };
+    if ((shareNews && shareNews !== was.shareNews) || (fbNews && fbNews !== was.fbNews)) setPinned((n) => n + 1);
+  }, [shareNews, fbNews]);
+  useEffect(() => {
+    if (!pinned) return;
+    const id = setTimeout(() => setPinned(0), 8000);
+    return () => clearTimeout(id);
+  }, [pinned]);
 
   let view;
   if (hash.startsWith('#/routes/')) view = <RouteDetail id={decodeURIComponent(hash.slice(9))} />;
@@ -250,9 +273,11 @@ export default function App() {
       </header>
       <DirNote note={dirNote} onUndo={undoAuto} onDone={() => setDirNote(null)} />
       <DirHint hide={dirTapped} />
-      {/* Settings shows its own, next to the switch */}
-      {share.state === 'denied' && hash !== '#/settings' ? <p className="banner">{t.denied}</p> : null}
-      {share.state === 'error' ? <p className="banner">{t.sessionFailed}</p> : null}
+      {/* Settings and Feedback show their own, next to the switch and Send */}
+      <div className={`notes${pinned ? ' pinned' : ''}`}>
+        {shareLine ? <p className="banner" role="alert">{shareLine}</p> : null}
+        {fbLine ? <p className="banner" role="alert"><a href="#/feedback">{t.feedbackLink}</a>: {fbLine}</p> : null}
+      </div>
       <main>
         <div key={key} className={`page page-${dir.current}`}>
           {SETTINGS_SUB.includes(hash) ? (

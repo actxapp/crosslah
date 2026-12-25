@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Sharing } from './sharing';
+import { Sharing, shareFailed, type ShareState } from './sharing';
 
 type Geo = { ok?: (p: unknown) => void; err?: (e: unknown) => void };
 
@@ -306,5 +306,45 @@ describe('direction from your side and your crossing (v1.3.0)', () => {
     await expect(s.renewId()).resolves.toBe(true);
     expect(localStorage.getItem('bp.trips.v1')).toBeNull();
     expect(localStorage.getItem('bp.shareCount')).toBe('3');
+  });
+});
+
+describe('turning sharing on', () => {
+  it('goes back when the server or the phone says no, so the switch can too', async () => {
+    vi.useFakeTimers();
+    const geo = browser();
+    const s = new Sharing([], 'sg_to_jb'), seen: ShareState[] = [];
+    s.onChange = (x) => { if (seen[seen.length - 1] !== x.state) seen.push(x.state); };
+    await s.start();
+    geo.err!({ code: 1, PERMISSION_DENIED: 1 });
+    expect(seen).toEqual(['verifying', 'on', 'denied']);
+    expect(seen.map(shareFailed)).toEqual([false, false, true]);
+    expect(shareFailed('error')).toBe(true);
+    expect(shareFailed('unsupported')).toBe(true);
+    expect(shareFailed('paused')).toBe(false);
+  });
+});
+
+describe('off and on again during the check', () => {
+  it('an older check that is refused late does not undo the newer one', async () => {
+    browser();
+    localStorage.removeItem('bp.session.v1');
+    const answers: ((r: Response) => void)[] = [];
+    vi.stubGlobal('fetch', () => new Promise<Response>((r) => answers.push(r)));
+    vi.stubGlobal('window', { turnstile: { render: (_: unknown, o: { callback: (t: string) => void }) => { o.callback('t'); return '1'; }, remove: () => {} } });
+    Object.assign(document, { createElement: () => ({ style: {}, remove: () => {} }), body: { appendChild: () => {} } });
+    const s = new Sharing([], 'sg_to_jb');
+    const first = s.start();
+    await vi.waitFor(() => expect(answers.length).toBe(1));
+    s.pause();
+    const second = s.start();
+    await vi.waitFor(() => expect(answers.length).toBe(2));
+    answers[1](new Response(JSON.stringify({ token: 'new', expires_at: new Date(Date.now() + 864e5).toISOString() })));
+    await second;
+    answers[0](new Response('{}', { status: 403 }));
+    await first;
+    expect(s.status.state).toBe('on');
+    expect((s as unknown as { token: string | null }).token).toBe('new');
+    s.pause();
   });
 });

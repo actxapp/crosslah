@@ -22,9 +22,9 @@ export default function Settings({ share, onShare, onPause, onRenewId, onInstall
     setRenew('busy');
     setRenew((await onRenewId().catch(() => false)) ? 'done' : 'fail');
   };
-  const on = share.state === 'on';
-  const busy = share.state === 'verifying';
-  const status = on ? t.sharing : share.state === 'paused' ? t.paused : busy ? '…' : t.shareOff;
+  // on at once, while the check runs in the background; it goes back to off, with why, if that fails
+  const on = share.state === 'on' || share.state === 'verifying';
+  const status = share.state === 'verifying' ? t.verifying : on ? t.sharing : share.state === 'paused' ? t.paused : t.shareOff;
 
   return (
     <div className="view settings">
@@ -54,8 +54,10 @@ export default function Settings({ share, onShare, onPause, onRenewId, onInstall
               <span id="set-share" className="set-row-label">{t.locSharing}</span>
               <span className={`set-state${on ? ' on' : ''}`} role="status">{status}</span>
             </div>
-            <Switch on={on} busy={busy} label={t.locSharing} describedBy="set-share-note" onChange={(v) => (v ? onShare() : onPause())} />
+            <Switch on={on} label={t.locSharing} describedBy="set-share-note" onChange={(v) => (v ? onShare() : onPause())} />
           </div>
+          {share.state === 'denied' ? <p className="banner" role="alert">{t.denied}</p> : null}
+          {share.state === 'error' || share.state === 'unsupported' ? <p className="banner" role="alert">{t.sessionFailed}</p> : null}
           <p id="set-share-note" className="muted small">{t.helpShareNote}</p>
           <p className="small share-new">{cw.shareNew}</p>
           <div className="set-row set-sep">
@@ -63,7 +65,6 @@ export default function Settings({ share, onShare, onPause, onRenewId, onInstall
             <Switch on={autoDir} label={cw.autoDirSetting} describedBy="set-autodir-note" onChange={setAutoDir} />
           </div>
           <p id="set-autodir-note" className="muted small">{cw.autoDirSettingNote}</p>
-          {share.state === 'denied' ? <p className="banner" role="alert">{t.denied}</p> : null}
           {share.pending ? <p className="muted small">{share.pending} {t.pending}</p> : null}
           <details className="fold">
             <summary>{t.firstMore}</summary>

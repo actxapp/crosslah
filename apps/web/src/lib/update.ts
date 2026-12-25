@@ -45,6 +45,9 @@ const UPDATING: Record<string, string> = {
 };
 
 let busy = false;
+let hold = () => false;
+/** The app does not reload itself while this says so (feedback on its way would be lost). It checks again later. */
+export const holdUpdates = (f: () => boolean) => { hold = f; };
 /** Reload onto the latest build: show a short notice, drop the old offline copy and service worker cache, reload. */
 export async function applyUpdate(target: string): Promise<void> {
   if (busy) return;
@@ -64,9 +67,9 @@ export async function applyUpdate(target: string): Promise<void> {
 }
 
 export async function checkForUpdate(): Promise<void> {
-  if (busy || document.visibilityState !== 'visible') return;
+  if (busy || hold() || document.visibilityState !== 'visible') return;
   const remote = await remoteBuild();
-  if (updateAction(BUILD_ID, remote, readTried(), Date.now()) === 'reload') await applyUpdate(remote!);
+  if (!hold() && updateAction(BUILD_ID, remote, readTried(), Date.now()) === 'reload') await applyUpdate(remote!);
 }
 
 /** Starts the checks: on open, whenever the app comes back to the screen, and every 5 minutes while it is shown. */
@@ -78,6 +81,7 @@ export function startUpdates(): void {
   // happened (a retry message, or sharing's error state). If it failed because a new deploy removed the old build's
   // files, load the new build; offline, or on the same build, there is nothing newer to load, so no reload.
   addEventListener('vite:preloadError', () => {
+    if (hold()) return; // the regular check brings the new build once nothing would be lost
     void (async () => {
       const remote = await remoteBuild();
       if (updateAction(BUILD_ID, remote, readTried(), Date.now()) === 'reload') await applyUpdate(remote!);

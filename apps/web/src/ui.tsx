@@ -261,11 +261,11 @@ export function Pills<V extends string>({ value, options, onChange, label }: { v
   );
 }
 
-/** On/off switch. `busy` while the change is in progress (the knob waits half way). */
-export function Switch({ on, busy, onChange, label, describedBy }: { on: boolean; busy?: boolean; onChange: (on: boolean) => void; label: string; describedBy?: string }) {
+/** On/off switch. It moves at once; whoever owns it puts it back, with a message, if the change fails. */
+export function Switch({ on, onChange, label, describedBy }: { on: boolean; onChange: (on: boolean) => void; label: string; describedBy?: string }) {
   return (
-    <button type="button" role="switch" className={`switch${busy ? ' busy' : ''}`} aria-checked={on} aria-busy={busy || undefined} aria-label={label} aria-describedby={describedBy}
-      disabled={busy} onClick={() => onChange(!on)}>
+    <button type="button" role="switch" className="switch" aria-checked={on} aria-label={label} aria-describedby={describedBy}
+      onClick={() => onChange(!on)}>
       <i aria-hidden="true" />
     </button>
   );

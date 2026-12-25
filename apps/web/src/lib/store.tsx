@@ -1,4 +1,4 @@
-import { keptList, listPath, listStale } from './lists';
+import { keptList, listPath, listStale, oneTimer } from './lists';
 import { shared } from './once';
 import { withPlainName } from './places';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -109,6 +109,7 @@ function useList<V extends { v: string }>(path: string, net: string | undefined,
   const [doc, setDoc] = useState<V | null>(() => keptList<V>(lsGet<unknown>(key, null), BUILD_ID));
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [again] = useState(() => oneTimer(() => setRetry((x) => x + 1), 30_000)); // the minute's poll asks too: never two waiting
   const asked = useRef<{ net: string | undefined; tries: number }>({ net: undefined, tries: 0 });
   const busy = useRef(false);
   const v = doc?.v;
@@ -124,7 +125,7 @@ function useList<V extends { v: string }>(path: string, net: string | undefined,
         busy.current = false;
         if (asked.current.net === net) asked.current.tries--; // only an answer with another version counts as a try
         setFailed(true);
-        setTimeout(() => setRetry((x) => x + 1), 30_000);
+        again();
       },
     );
   }, [path, net, polledAt, retry, v]); // eslint-disable-line react-hooks/exhaustive-deps -- v stands for doc: the same version again waits for the next poll
@@ -179,6 +180,8 @@ interface Ctx {
   isFav: (f: Fav) => boolean;
   now: number;
   dataDown: boolean;
+  /** the lists of places, areas and options could not be loaded at the last try */
+  netFailed: boolean;
 }
 const AppCtx = createContext<Ctx | null>(null);
 export const useApp = () => useContext(AppCtx)!;
@@ -292,6 +295,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     isFav,
     now,
     dataDown,
+    netFailed,
   };
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

@@ -19,3 +19,9 @@ export function keptList<V>(saved: unknown, build: string): V | null {
 }
 
 export const listPath = (path: string, net: string | undefined) => (net ? `${path}?v=${encodeURIComponent(net)}` : path);
+
+/** Runs `run` once, `ms` after the latest call: however many ask, one is waiting. */
+export function oneTimer(run: () => void, ms: number): () => void {
+  let id: ReturnType<typeof setTimeout> | undefined;
+  return () => { clearTimeout(id); id = setTimeout(run, ms); };
+}

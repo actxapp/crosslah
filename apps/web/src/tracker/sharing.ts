@@ -8,6 +8,8 @@ import { VisitQueue, peekAnon, rpcSender } from './visits';
 import { withTimeout } from '../lib/once';
 
 export type ShareState = 'off' | 'verifying' | 'on' | 'paused' | 'denied' | 'unsupported' | 'error';
+/** Sharing did not start: the switch goes back to off, with why. */
+export const shareFailed = (s: ShareState) => s === 'error' || s === 'denied' || s === 'unsupported';
 /** trip: the crossing under way (where the phone last saw you), for the strip on the board */
 export interface ShareStatus { state: ShareState; zone: string | null; pending: number; trip: LiveTrip | null }
 
@@ -38,7 +40,8 @@ function loadTurnstile(): Promise<void> {
   });
 }
 
-export async function turnstileToken(): Promise<string> {
+/** `ask`: true when Cloudflare shows a box to tick, false once that is done. */
+export async function turnstileToken(ask?: (needed: boolean) => void): Promise<string> {
   await loadTurnstile();
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:60';
@@ -52,6 +55,8 @@ export async function turnstileToken(): Promise<string> {
         'error-callback': () => rej(new Error('turnstile')),
         'expired-callback': () => rej(new Error('turnstile expired')),
         'timeout-callback': () => rej(new Error('turnstile timeout')),
+        'before-interactive-callback': () => ask?.(true),
+        'after-interactive-callback': () => ask?.(false),
         appearance: 'interaction-only',
       });
     }), 60_000);
@@ -164,8 +169,9 @@ export class Sharing {
 
   private async ensureSession() {
     try {
-      this.token = await getSession();
-      return !!this.token;
+      const got = await getSession();
+      if (got) this.token = got; // an older check refused late leaves a newer one's session alone
+      return !!got;
     } catch {
       return false;
     }
