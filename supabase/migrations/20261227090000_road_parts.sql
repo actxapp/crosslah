@@ -140,7 +140,7 @@ language sql stable security definer set search_path = public as $$
       -- v1.6.7 roads: usual road levels per weekday and hour (road_parts_usual), only while the switch is on
       'roads', case when (select value from app_config where key = 'road_parts') = '"on"'::jsonb
                      and p_journey in ('causeway_sg_to_jb', 'causeway_jb_to_sg', 'second_link_sg_to_jb', 'second_link_jb_to_sg')
-                then road_parts_usual(p_journey) end))
+                then road_parts_usual(p_journey) end)
   ) end
 $$;
 
