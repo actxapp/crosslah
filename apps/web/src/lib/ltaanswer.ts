@@ -14,6 +14,9 @@ export type LtaDocs = {
 export const ROAD: Record<Crossing, [string, string]> = { causeway: ['bke_woodlands', 'BKE → Woodlands'], second_link: ['aye_tuas', 'AYE → Tuas'] };
 export const BRIDGE: Record<Direction, string> = { sg_to_jb: 'cw_bus_sg_jb', jb_to_sg: 'cw_bus_jb_sg' };
 
+/** The snapshot without the road readings' factors: for what must stay on LTA-side data alone ("past weeks"). */
+export const withoutFlow = (s: Snapshot | null): Snapshot | null => (s ? { ...s, flow: null } : null);
+
 /** Everything estimateDrive needs for this trip now, from the docs. TomTom is never read here (ttDelay/ttParts null):
  *  the app adds this visitor's own reading afterwards. */
 export function driveInputs(d: LtaDocs, c: Crossing, direction: Direction, mode: 'car' | 'moto', now: number): DriveInputs {
@@ -37,6 +40,7 @@ export function driveInputs(d: LtaDocs, c: Crossing, direction: Direction, mode:
   const q = cameras?.queues?.[`${c}_${direction}`];
   const slowKm = direction === 'sg_to_jb' ? slowLocalKm(advisories, c, now) : null;
   const crawl = bridgeCrawlNow(advisories, c, direction, now);
+  const flow = snapshot?.flow?.trips?.[`${c}_${direction}`] ?? null;
   return {
     crossing: c, direction, mode,
     F: quietest > 0 ? usualNow / quietest : null,
@@ -55,6 +59,8 @@ export function driveInputs(d: LtaDocs, c: Crossing, direction: Direction, mode:
     ages: {
       road: roadAge(ROAD[c][0]), jb: roadAge('jb_ciq_bus_kmh'), bridge: roadAge(BRIDGE[direction]),
       crowd: minsSince(Date.parse(snapshot?.computed_at ?? snapshot?.generated_at ?? '')), cams: q ? camsAge(Object.values(q).map(([, at]) => at), now) : null,
+      // no time: stale (fresh() gives 0), so factors without a reading time never count
+      flow: flow ? minsSince(Date.parse(snapshot?.flow?.at ?? '')) ?? 1e9 : null,
     },
     sgShare: usualNow > 0 ? usualSg / usualNow : null,
     jams: checkpointJams(snapshot?.incidents?.filter((i) => i.crossing === c), advisories?.notices?.filter((n) => n.crossing === c), c, direction, now, crawl,
@@ -62,6 +68,7 @@ export function driveInputs(d: LtaDocs, c: Crossing, direction: Direction, mode:
     bikesFew: mode === 'moto' && bikesFew(cameras?.bikes, c, direction, now),
     ttDelay: null,
     ttParts: null,
+    flow,
   };
 }
 

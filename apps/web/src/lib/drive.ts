@@ -43,8 +43,11 @@ export type DriveInputs = {
   cams?: Partial<Record<keyof Stages, number>> | null;
   /** at least this many minutes per part: a queue seen on a camera that far before the checkpoint (crawl time) */
   camFloors?: Partial<Record<keyof Stages, number>> | null;
+  /** v1.6.6: how much slower (over 1) or quicker than usual each part is on the road readings (0.6–2.5, from
+   *  snapshot.flow; only while the server's switch is on) */
+  flow?: Partial<Record<keyof Stages, number>> | null;
   /** minutes since each live reading was taken; missing: fresh */
-  ages?: Partial<Record<'road' | 'jb' | 'bridge' | 'crowd' | 'cams', number | null>> | null;
+  ages?: Partial<Record<'road' | 'jb' | 'bridge' | 'crowd' | 'cams' | 'flow', number | null>> | null;
 };
 /** checkpoint part split by place: Singapore checkpoint, the bridge between them, Johor checkpoint (minutes) */
 export type Stages = { sg: number; bridge: number; jb: number };
@@ -256,7 +259,7 @@ const ok = (x: number | null | undefined): x is number => x != null && Number.is
 // prior, weight 1) and every live source that sees that part, each giving its own full estimate in minutes. A source
 // weighs its trust times how fresh it is. Official LTA readings weigh most. See
 // docs/superpowers/specs/2026-12-18-source-weighting-design.md; the numbers are to be re-tuned on measured crossings.
-export const TRUST = { road: 4, jamReported: 4, jamLikely: 2, busJb: 2, bridge: 2, crowd: 3, cams: 1, tomtom: 2 } as const;
+export const TRUST = { road: 4, jamReported: 4, jamLikely: 2, busJb: 2, bridge: 2, crowd: 3, cams: 1, tomtom: 2, flow: 2 } as const;
 const W0 = 1;
 /** v1.6.4: the usual's weight when two or more separate live readings clearly agree against it */
 const W0_AGREE = 0.5;
@@ -371,13 +374,24 @@ function parts(i: DriveInputs, live: string[]) {
   }
   // the cameras are one source, however many stages they see: their stages' average
   if (camVote.length) vote(camVote.reduce((a, b) => a + b, 0) / camVote.length, 1);
+  // the road readings (v1.6.6): each part's usual scaled by how much slower or quicker the road is than usual for this
+  // weekday and hour; like the cameras, one vote however many parts they cover
+  const flowVote: number[] = [];
+  for (const p of ['sg', 'bridge', 'jb'] as const) {
+    const f = i.flow?.[p];
+    if (ok(f) && add(p, usual[p] * clamp(f, 0.6, 2.5), TRUST.flow * fresh(age.flow))) { seen('flow'); flowVote.push(f); }
+  }
+  if (flowVote.length) vote(flowVote.reduce((a, b) => a + b, 0) / flowVote.length, 1);
   // the buses likewise: one vote, and only when they point the same way (else none)
   if (busVote.length && (busVote.every((r) => r <= 1 - AGREE_BY) || busVote.every((r) => r >= 1 + AGREE_BY))) vote(busVote.reduce((a, b) => a + b, 0) / busVote.length, 1);
   // a checkpoint LTA reports as jammed pulls strongly towards its jam time. Motorbikes queue there too, unless the
   // cameras see almost no bikes going this way: then the jam is the cars', and bikes get it scaled like the rest.
   const bikesJammed = !(i.mode === 'moto' && i.bikesFew);
   for (const p of ['sg', 'jb'] as const) {
-    const lvl = i.jams?.[p];
+    // an LTA "reported" jam where the road readings show the approach clear counts only as likely (v1.6.6): LTA left
+    // one up at the Second Link's JB checkpoint in all 288 checks of 24–25 Dec 2026 while the maps showed it clear
+    const f = i.flow?.[p];
+    const lvl = i.jams?.[p] === 2 && ok(f) && f <= 1 && fresh(age.flow) > 0 ? 1 : i.jams?.[p];
     if (lvl && add(p, JAM_FLOOR[i.crossing][lvl], lvl === 2 ? TRUST.jamReported : TRUST.jamLikely, bikesJammed)) seen('jam');
   }
 

@@ -9,7 +9,7 @@ import { TripStrip } from './TripStrip';
 import type { LiveTrip } from '../tracker/trip';
 import { bridgeKmNow, queueLine, slowLocalKm, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
 import { driveKeys, smoothEstimate } from '../lib/smooth';
-import { isLive } from '../lib/live';
+import { isLive, shownLive } from '../lib/live';
 import { freshItems, type FreshKey } from '../lib/fresh';
 import { bayWait, CONF_OF, crowdOf, leadsWithRange, modeRange, spreadOf } from '../lib/sure';
 import { busCrossing, WALK_MIN } from '../lib/bus';
@@ -140,7 +140,7 @@ function StopLine({ o }: { o: JourneyOption }) {
 
 /** LTA speed bands on the SG half of the bridge, this trip's direction; readings over 10 minutes old are not used */
 
-/** tt: this visitor's TomTom delay (and where it is), for their own board only (the header gauge stays on LTA data, the same for all).
+/** tt: this visitor's TomTom delay (and where it is), for their own board only (the header gauge never uses TomTom, so it is the same for all).
  *  raw: the estimate as worked out this minute, not eased (the admin check page).
  *  mine: this visitor's own board cell, eased under its own key (driveKeys), so TomTom can come and go smoothly. */
 export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, tt?: Pick<TomTom, 'delay' | 'parts'> | null, raw = false, mine = false) {
@@ -338,7 +338,7 @@ function StatusChip({ level }: { level: Answer['level'] }) {
 function SourceTag({ live }: { live: string[] }) {
   const { t } = useApp();
   const on = isLive(live);
-  return <span className={`src-tag${on ? ' on' : ''}`} title={on ? t.driveLive(live.map((k) => t.liveSig[k] ?? k).join(', ')) : t.driveTypical}>{on ? t.srcLive : t.srcUsual}</span>;
+  return <span className={`src-tag${on ? ' on' : ''}`} title={on ? t.driveLive(shownLive(live).map((k) => t.liveSig[k] ?? k).join(', ')) : t.driveTypical}>{on ? t.srcLive : t.srcUsual}</span>;
 }
 
 /** Why the time is what it is: each live condition and the minutes it adds. */
@@ -508,7 +508,7 @@ function DriveDetails({ a }: { a: Answer }) {
       {jb ? <div className="road"><p className={jb[1] != null && jb[0] < jb[1] * 0.6 ? 'worse' : ''}>{t.jbSpeed(Math.round(jb[0]))}</p></div> : null}
       {a.c === 'causeway' ? <CausewayBuses /> : null}
       <TaxiLine c={a.c} />
-      <p className="muted small">{isLive(a.live) ? t.driveLive(a.live.map((k) => t.liveSig[k]).join(', ')) : t.driveTypical} {mode === 'moto' ? t.motoNote : ''}</p>
+      <p className="muted small">{isLive(a.live) ? t.driveLive(shownLive(a.live).map((k) => t.liveSig[k] ?? k).join(', ')) : t.driveTypical} {mode === 'moto' ? t.motoNote : ''}</p>
       <NavLinks c={a.c} />
       <p className="muted small">{t.driveNote}</p>
       <p><a className="link-btn" href="#/plan/cross">{t.crossLink}</a></p>

@@ -50,3 +50,21 @@ describe('checkpoint names', () => {
     expect(withPlainName(other)).toBe(other);
   });
 });
+
+describe('the road readings are named as a source (v1.6.6)', async () => {
+  const { terms } = await import('../legal/terms');
+  const { credits } = await import('../legal/credits');
+  const LINE = 'crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is.';
+  const flat = (d: { sections: { p: string[] }[] }) => d.sections.flatMap((s) => s.p).join(' ');
+  it('in every language, in "How we estimate" under driving times', () => {
+    expect(DICTS.en.how.sections[1]!.p).toContain(LINE);
+    for (const [lang, t] of Object.entries(DICTS)) {
+      expect(t.how.sections[1]!.p.some((p) => p.includes('crosslah!') && /5/.test(p) && p.length < 160), lang).toBe(true);
+    }
+  });
+  it('in the Terms (English and Malay) and the credits', () => {
+    expect(flat(terms('en'))).toContain(LINE);
+    expect(flat(terms('ms'))).toContain('crosslah! juga membaca peta trafik awam');
+    expect(flat(credits())).toContain(LINE);
+  });
+});

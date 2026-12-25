@@ -692,3 +692,45 @@ describe('bridgeKmNow', () => {
   it('reads the crawl km while fresh', () => expect(bridgeKmNow(adv(5), 'causeway', 'jb_to_sg', now)).toBe(0.84));
   it('drops it after 10 minutes', () => expect(bridgeKmNow(adv(11), 'causeway', 'jb_to_sg', now)).toBeNull());
 });
+
+describe('road readings: the flow factor (v1.6.6)', () => {
+  const back: DriveInputs = { ...base, direction: 'jb_to_sg', roadNow: null };
+  const sl: DriveInputs = { ...base, crossing: 'second_link', roadNow: 27 };
+  it("no flow gives exactly today's estimate", () => {
+    for (const i of [base, back, sl, { ...base, mode: 'moto' as const, jams: { sg: 2 as const, jb: 0 as const } }]) {
+      expect(estimateDrive({ ...i, flow: null })).toEqual(estimateDrive(i));
+    }
+  });
+  it('a factor over 1 raises its part and marks the time live', () => {
+    const e = estimateDrive({ ...sl, flow: { jb: 2 } });
+    expect(e.stages.jb).toBeGreaterThan(estimateDrive(sl).stages.jb);
+    expect(e.live).toContain('flow');
+  });
+  it('a factor under 1 lowers its part', () => {
+    expect(estimateDrive({ ...sl, flow: { bridge: 0.6 } }).stages.bridge).toBeLessThan(estimateDrive(sl).stages.bridge);
+  });
+  it('a 20-minute-old reading counts for nothing', () => {
+    const e = estimateDrive({ ...sl, flow: { jb: 2 }, ages: { flow: 20 } });
+    expect(e.stages).toEqual(estimateDrive(sl).stages);
+    expect(e.live).not.toContain('flow');
+  });
+  it('flow is one vote however many parts it covers', () => {
+    const u = estimateDrive(back).stages.bridge;
+    // alone: no agreement, the usual keeps weight 1
+    expect(estimateDrive({ ...back, flow: { sg: 2, bridge: 2, jb: 2 } }).stages.bridge).toBeCloseTo((u + 2 * u * 2) / 3, 5);
+    // with a second busier reading (people sharing): the usual counts half
+    expect(estimateDrive({ ...back, flow: { sg: 2, bridge: 2, jb: 2 }, crowd: 2, crowdN: 15 }).stages.bridge).toBeCloseTo((0.5 * u + 2 * u * 2) / 2.5, 5);
+  });
+  it('a clear approach on the map treats an LTA reported jam as only likely', () => {
+    const clear = { jb: 0.8 };
+    expect(estimateDrive({ ...base, jams: { sg: 0, jb: 2 }, flow: clear }).stages.jb)
+      .toBeCloseTo(estimateDrive({ ...base, jams: { sg: 0, jb: 1 }, flow: clear }).stages.jb, 5);
+    const busy = { jb: 1.2 };
+    expect(estimateDrive({ ...base, jams: { sg: 0, jb: 2 }, flow: busy }).stages.jb)
+      .toBeGreaterThan(estimateDrive({ ...base, jams: { sg: 0, jb: 1 }, flow: busy }).stages.jb);
+  });
+  it('motorbikes: the factor part is scaled like the other readings', () => {
+    const car = estimateDrive({ ...sl, flow: { jb: 2 } }).stages.jb;
+    expect(estimateDrive({ ...sl, mode: 'moto', flow: { jb: 2 } }).stages.jb).toBeCloseTo(car * 0.6, 5);
+  });
+});

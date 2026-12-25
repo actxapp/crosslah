@@ -41,3 +41,22 @@ describe('confText', () => {
     expect(confText([30, 'h', 4, [10, 20], 'll', { t: 'none' } as never], en)).toBe('High confidence · 4 reports · live reports');
   });
 });
+
+describe('shownLive (v1.6.6): the road readings shape the time but are never listed by name', async () => {
+  const { shownLive, isLive } = await import('./live');
+  const { DICTS } = await import('./i18n');
+  const { estimateDrive } = await import('./drive');
+  it('drops "flow" and keeps the rest in order', () => {
+    expect(shownLive(['road', 'flow', 'cams'])).toEqual(['road', 'cams']);
+  });
+  it('every source a drive estimate lists for visitors has its words in every language', () => {
+    const e = estimateDrive({ crossing: 'second_link', direction: 'sg_to_jb', mode: 'car', F: 1, roadNow: 30, slowKmLocal: 1, jbKmh: null, bridge: null, flow: { jb: 2 }, cams: { sg: 2 }, crowd: 2, crowdN: 15 });
+    expect(e.live).toContain('flow');
+    expect(isLive(['flow'])).toBe(true); // still "Live": a reading of the road shaped the time
+    for (const [lang, t] of Object.entries(DICTS)) for (const k of shownLive(e.live)) expect(t.liveSig[k], `${lang} ${k}`).toBeTruthy();
+  });
+  it('the How text no longer says shared numbers stay on LTA data alone', () => {
+    for (const t of Object.values(DICTS)) expect(t.how.sections[1]!.p.join(' ')).toContain('TomTom');
+    expect(DICTS.en.how.sections[1]!.p.join(' ')).toContain('the logo gauge and anything you share never use TomTom');
+  });
+});

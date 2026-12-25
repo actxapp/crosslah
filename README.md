@@ -102,6 +102,8 @@ The service-role key exists only as a Worker secret. The browser holds the anon 
 
 The Worker also exports a private `AdminTraffic` entrypoint (since v1.6.5) for the admin dashboard, reached only through a service binding (no public route). `compare()` returns crosslah's car time for the four headline trips next to one live TomTom call each. Those calls count against the same daily cap as the app (`TOMTOM_DAILY_CAP`, 600), and the result is never stored or cached.
 
+Since v1.6.6 the car and motorbike time can also use the admin dashboard's 5-minute road readings (`admin_road_reads`) as a "slower or quicker than usual" factor per part (`road_flow()`). `build_snapshot` adds it as `flow` only while `app_config` key `road_flow` is `"on"`. The switch starts off, and turning it on or off needs no release. Every hour the Worker saves the time with and without the factors in `answer_trial`, whatever the switch says. `answer_hourly` ("past weeks") never uses them.
+
 ## Brand assets
 
 The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
@@ -114,7 +116,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.6.5**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.6.6**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

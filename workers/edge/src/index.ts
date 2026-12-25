@@ -10,7 +10,7 @@
 import { LIVE_PARTS, liveBundle } from './live';
 import { handleFeedback, handleHello } from './usage';
 import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
-import { answerRows } from './answers';
+import { answerRows, trialRows } from './answers';
 import { compareTrips } from './admintraffic';
 import { dataGuard } from './guard';
 import { jamChecks } from './jamcheck';
@@ -604,8 +604,13 @@ async function logJamChecks(env: Env) {
  *  weeks" on the hour chart (answers.ts). Reads the published files, as the app does. Never TomTom. */
 async function logAnswers(env: Env) {
   const { docs, history } = await ltaDocs(env);
-  const rows = answerRows(docs as never, history as never, Date.now());
+  const now = Date.now();
+  const rows = answerRows(docs as never, history as never, now);
   if (rows.length) await rpc(env, 'log_answers', { p: rows });
+  // v1.6.6 trial: the same times with the road readings' factors, whatever the switch says (answers.ts trialRows)
+  const flow = await rpc(env, 'road_flow', {}).then((r) => r.json()).catch((e) => { console.error('road_flow:', e instanceof Error ? e.name : 'error'); return null; });
+  const trial = trialRows(docs as never, history as never, flow as never, now);
+  if (trial.length) await rpc(env, 'log_answer_trial', { p: trial });
 }
 
 /** The published files the app reads for its LTA-side times, and each headline trip's history. */

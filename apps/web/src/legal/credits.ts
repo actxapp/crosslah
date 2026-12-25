@@ -42,6 +42,9 @@ export const credits = (): LegalDoc => ({
       'Bus routes, stops and time rules are compiled by crosslah! from publicly available operator information and may be out of date. Route names and operator names belong to their owners.',
       'Public and school holiday dates are compiled from public announcements and may shift when dates are confirmed.',
     ] },
+    { h: 'Road condition', p: [
+      'crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is. The maps are not shown in the app: only how much slower or quicker than usual each part of a trip is goes into the driving times.',
+    ] },
     { h: 'Anonymous reports', p: [
       'Waiting times come from people who chose to share their location anonymously. Thank you. Figures are shown only when at least 5 people contributed.',
     ] },

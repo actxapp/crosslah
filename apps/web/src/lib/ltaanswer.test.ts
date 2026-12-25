@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { driveInputs, ltaMinutes, type LtaDocs } from './ltaanswer';
+import { driveInputs, ltaMinutes, withoutFlow, type LtaDocs } from './ltaanswer';
 import { estimateDrive } from './drive';
 import type { HistoryDoc, Snapshot } from './types';
 
@@ -58,5 +58,22 @@ describe('ltaMinutes', () => {
   it('bus and walk need the network doc', () => {
     expect(ltaMinutes(docs, 'causeway', 'sg_to_jb', 'bus', now)).toBeNull();
     expect(ltaMinutes(docs, 'causeway', 'sg_to_jb', 'walk', now)).toBeNull();
+  });
+});
+
+describe('road readings in the snapshot (v1.6.6)', () => {
+  const flowSnap: Snapshot = { ...snapshot, flow: { at: new Date(now - 5 * 60_000).toISOString(), trips: { causeway_jb_to_sg: { sg: 1.5 } } } };
+  const fd: LtaDocs = { ...docs, snapshot: flowSnap };
+  it("reads this trip's factors and how old they are, and nothing for another trip", () => {
+    const i = driveInputs(fd, 'causeway', 'jb_to_sg', 'car', now);
+    expect(i.flow).toEqual({ sg: 1.5 });
+    expect(i.ages?.flow).toBeCloseTo(5);
+    expect(driveInputs(fd, 'causeway', 'sg_to_jb', 'car', now).flow).toBeNull();
+  });
+  it('withoutFlow drops them, giving the same minutes as a snapshot that never had them', () => {
+    const jb: LtaDocs = { ...fd, history: { ...history, journey: 'causeway_jb_to_sg' } };
+    expect(ltaMinutes({ ...jb, snapshot: withoutFlow(flowSnap) }, 'causeway', 'jb_to_sg', 'car', now))
+      .toBe(ltaMinutes({ ...jb, snapshot }, 'causeway', 'jb_to_sg', 'car', now));
+    expect(withoutFlow(null)).toBeNull();
   });
 });

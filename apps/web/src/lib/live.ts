@@ -12,6 +12,10 @@ export function liveAge(at: string | null | undefined, now: number): { live: boo
 const NOT_A_READING = new Set(['holiday', 'rain']);
 /** True when at least one live reading (road, queue, cameras, reports…) shaped the time: holiday or rain alone is not "Live". */
 export const isLive = (live: readonly string[]): boolean => live.some((k) => !NOT_A_READING.has(k));
+/** Sources that shape the time but are not named on screen (v1.6.6: the road readings; visitors see minutes only). */
+const UNNAMED = new Set(['flow']);
+/** The live sources to list for visitors, by name. */
+export const shownLive = (live: readonly string[]): string[] => live.filter((k) => !UNNAMED.has(k));
 
 const SRC: Record<string, string> = { l: 'live', h: 'history', t: 'timetable', d: 'default', e: 'estimate', r: 'road', b: 'benchmark' };
 const CONF: Record<string, string> = { h: 'high', m: 'medium', l: 'low' };

@@ -85,6 +85,9 @@ export interface Snapshot {
   best_time: Record<string, [number, number, number?][]>;
   /** LTA expressway time to the SG checkpoint: route -> [minutes now, usual or null, epoch_s] */
   road?: Record<string, [number, number | null, number]>;
+  /** v1.6.6: road readings, how much slower (over 1) or quicker than usual each part of a trip is now; only while the
+   *  server's switch is on. Factors and the reading's time only. */
+  flow?: { at: string; trips: Partial<Record<string, Partial<Record<'sg' | 'bridge' | 'jb', number>>>> } | null;
   incidents?: { crossing: string; type: string; message: string }[];
 }
 export interface StopsDoc {
