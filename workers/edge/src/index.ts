@@ -11,6 +11,7 @@ import { LIVE_PARTS, liveBundle } from './live';
 import { handleFeedback, handleHello } from './usage';
 import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
 import { answerRows } from './answers';
+import { compareTrips } from './admintraffic';
 import { dataGuard } from './guard';
 import { jamChecks } from './jamcheck';
 import { bikeCounts, dirCounts, keepPoints, stageQueues, steadyCounts, vehicles, type CamCounts, type CamUsual, type RecentCounts } from './lanes';
@@ -20,7 +21,8 @@ import { BRIDGE_PAGES, bridgeCrawl, bridgeCrawlKm, bridgeMissing, type BandLink 
 import { fuelRow } from './fuel';
 import { jbBusKmh, readVehicles } from './gtfsrt';
 import { bridgeMinutes, type BridgeRow } from './bridge';
-import { handleTomTom, parseSummary, sameOrigin, signPass, tripUrl, verifyPass } from './tomtom';
+import { WorkerEntrypoint } from 'cloudflare:workers';
+import { dailyCap, handleTomTom, parseSummary, sameOrigin, signPass, tripUrl, verifyPass } from './tomtom';
 import { backfillSlots, dgsFetch } from './dgs';
 import { MY_URL, SG_24H_URL, SG_2H_URL, TEMP_URL, jbForecast, sg24Periods, sgForecast, tempNear, type JbDay, type SgForecast, type SgPeriod, type Temp } from './weather';
 import { RAIN_URL, rainNear, type Rain } from './rain';
@@ -601,15 +603,20 @@ async function logJamChecks(env: Env) {
 /** Hourly (v1.6.0): the minutes the app showed for each trip and mode this hour, on LTA-side data only, for "past
  *  weeks" on the hour chart (answers.ts). Reads the published files, as the app does. Never TomTom. */
 async function logAnswers(env: Env) {
+  const { docs, history } = await ltaDocs(env);
+  const rows = answerRows(docs as never, history as never, Date.now());
+  if (rows.length) await rpc(env, 'log_answers', { p: rows });
+}
+
+/** The published files the app reads for its LTA-side times, and each headline trip's history. */
+async function ltaDocs(env: Env) {
   const get = (f: string) => readData(env, f)
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const [snapshot, advisories, cameras, network, stops, ...hist] = await Promise.all([
     get('snapshot.json'), get('advisories.json'), get('cameras.json'), get('network.json'), get('stops.json'),
     ...HEADLINES.map((j) => get(`history/${j}.json`)),
   ]);
-  const rows = answerRows({ snapshot, advisories, cameras, network, stops } as never,
-    Object.fromEntries(HEADLINES.map((j, i) => [j, hist[i] ?? null])) as never, Date.now());
-  if (rows.length) await rpc(env, 'log_answers', { p: rows });
+  return { docs: { snapshot, advisories, cameras, network, stops }, history: Object.fromEntries(HEADLINES.map((j, i) => [j, hist[i] ?? null])) };
 }
 
 // ---------- cron dispatch ----------
@@ -759,6 +766,27 @@ async function trafficPass(req: Request, env: Env): Promise<Response> {
   return Response.json({ pass, expires_at: Number(pass.split('.')[0]) }, { headers: { 'cache-control': 'private, no-store' } });
 }
 
+/** Live check for the admin dashboard (v1.6.5), reached only through crosslah-admin's Worker-to-Worker binding (no
+ *  public route): crosslah's car time and TomTom's live time for the four headline trips, on demand. The TomTom result
+ *  goes straight back and is never stored or cached (TomTom terms 11.4); each call counts against the daily cap. */
+export class AdminTraffic extends WorkerEntrypoint<Env> {
+  async compare() {
+    const env = this.env;
+    return compareTrips({
+      docs: () => ltaDocs(env) as never,
+      hasKey: !!env.TOM_TOM_KEY,
+      take: async () => (await (await rpc(env, 'tomtom_take', { p_cap: dailyCap(env.TOMTOM_DAILY_CAP) })).json()) === true,
+      route: async (trip) => {
+        const u = tripUrl(trip, env.TOM_TOM_KEY ?? '');
+        if (!u) return null;
+        const res = await fetch(u, { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+        return res.ok ? res.json() : null;
+      },
+      now: Date.now(),
+    });
+  }
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
@@ -791,7 +819,7 @@ export default {
       if (from && !/^\d+\.\d+,\d+\.\d+$/.test(from)) return new Response('from=lat,lng\n', { status: 400 });
       const u = u0 && from ? u0.replace(/calculateRoute\/[\d.]+,[\d.]+:/, `calculateRoute/${from}:`) : u0;
       if (!u) return new Response('trip?\n', { status: 400 });
-      if (!(await (await rpc(env, 'tomtom_take', { p_cap: Number(env.TOMTOM_DAILY_CAP) || 600 })).json())) return new Response('cap\n', { status: 429 });
+      if (!(await (await rpc(env, 'tomtom_take', { p_cap: dailyCap(env.TOMTOM_DAILY_CAP) })).json())) return new Response('cap\n', { status: 429 });
       const res = await fetch(`${u}&instructionsType=text`, { cache: 'no-store' });
       if (!res.ok) return new Response(`tomtom ${res.status}\n`, { status: 502, headers: { 'cache-control': 'no-store' } });
       const j = (await res.json()) as {

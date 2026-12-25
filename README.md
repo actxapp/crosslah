@@ -100,6 +100,8 @@ route patterns, time-rule variants and journey options) and `npm run db:reset`.
 
 The service-role key exists only as a Worker secret. The browser holds the anon key, which can only call `ingest_visits` and `retire_anon_id`.
 
+The Worker also exports a private `AdminTraffic` entrypoint (since v1.6.5) for the admin dashboard, reached only through a service binding (no public route). `compare()` returns crosslah's car time for the four headline trips next to one live TomTom call each. Those calls count against the same daily cap as the app (`TOMTOM_DAILY_CAP`, 600), and the result is never stored or cached.
+
 ## Brand assets
 
 The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
@@ -112,7 +114,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.6.4**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.6.5**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

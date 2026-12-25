@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PASS_TTL_MS, TRIPS, handleTomTom, parseSummary, partOf, sameOrigin, signPass, tripUrl, verifyPass, type TomTomDeps } from './tomtom';
+import { PASS_TTL_MS, TRIPS, dailyCap, handleTomTom, parseSummary, partOf, sameOrigin, signPass, tripUrl, verifyPass, type TomTomDeps } from './tomtom';
 
 describe('tomtom pass-through', () => {
   it('knows exactly the four crossing trips', () => {
@@ -170,5 +170,16 @@ describe('handleTomTom with a traffic pass', () => {
     const r = await handleTomTom(req('good'), deps());
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ minutes: 20, delay: 1 });
+  });
+});
+
+describe('dailyCap', () => {
+  it('is a whole number above 0, else 600, the same for visitors and the admin check', () => {
+    expect(dailyCap(undefined)).toBe(600);
+    expect(dailyCap('')).toBe(600);
+    expect(dailyCap('-1')).toBe(600);
+    expect(dailyCap('abc')).toBe(600);
+    expect(dailyCap('600.5')).toBe(600);
+    expect(dailyCap('300')).toBe(300);
   });
 });

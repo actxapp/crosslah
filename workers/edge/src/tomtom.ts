@@ -74,6 +74,13 @@ export function parseSummary(j: unknown, trip = ''): { minutes: number; delay: n
   return { ...out, parts: { road: min(sec.road), sg: min(sec.sg), bridge: min(sec.bridge), jb: min(sec.jb) } };
 }
 
+/** TomTom calls allowed per Singapore day: a whole number above 0, else 600 (600 × 31 < TomTom's 20,000 free Routing
+ *  requests a month). Visitors and the admin live check read it the same way. */
+export function dailyCap(v: string | undefined): number {
+  const n = Math.floor(Number(v));
+  return n > 0 ? n : 600;
+}
+
 /** Only our own pages may spend the daily allowance. */
 export function sameOrigin(req: Request): boolean {
   const site = req.headers.get('sec-fetch-site');
@@ -128,7 +135,7 @@ export async function handleTomTom(req: Request, d: TomTomDeps): Promise<Respons
     if (!nonce) return none(401); // the page fetches a new pass (Turnstile) and tries again
     // per pass and per IP: one solved check cannot be replayed from many places, nor one place hammer us
     if (!(await d.limit(`pass:${nonce}`)) || !(await d.limit(req.headers.get('cf-connecting-ip') ?? 'unknown'))) return none(429);
-    const cap = Number(d.cap) > 0 ? Math.floor(Number(d.cap)) : 600; // 600 × 31 < TomTom's 20,000 free Routing requests a month
+    const cap = dailyCap(d.cap);
     if (!(await d.take(cap))) return none(429); // today's allowance used up: the page hides the TomTom line
     const res = await d.fetch(target);
     const sum = res.ok ? parseSummary(await res.json(), new URL(req.url).searchParams.get('trip') ?? '') : null;
