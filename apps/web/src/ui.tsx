@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { fmtTime } from './lib/i18n';
 import { confText } from './lib/live';
 import { useApp } from './lib/store';
@@ -89,6 +89,49 @@ function useCountUp(target: number | null): [number | null, boolean] {
   return [shown, bumped];
 }
 
+/** How long sheets and folds take to leave or open; at once for people who ask for less motion. */
+export const motionMs = (ms: number) => (reduceMotion() ? 0 : ms);
+
+/** A sheet that leaves the way it came: `close()` plays the exit, then `done` takes it off the page. */
+export function useClosing(done: () => void, ms = 200): [boolean, () => void] {
+  const [closing, setClosing] = useState(false);
+  const last = useRef(done);
+  last.current = done;
+  const id = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (id.current) clearTimeout(id.current); }, []);
+  const close = useCallback(() => {
+    if (id.current) return; // already leaving
+    setClosing(true);
+    id.current = setTimeout(() => last.current(), motionMs(ms));
+  }, [ms]);
+  return [closing, close];
+}
+
+/** Content that opens and shuts by its height (v1.6.9), so what is under it glides instead of jumping. Its children
+ *  are there only while open, or stay once opened with `keep` (a typed amount survives a close). */
+export function Reveal({ id, open, keep, className = '', children }: { id: string; open: boolean; keep?: boolean; className?: string; children: ReactNode }) {
+  const [here, setHere] = useState(open), [wide, setWide] = useState(open), [still, setStill] = useState(open);
+  useEffect(() => {
+    setStill(false);
+    if (open) {
+      setHere(true);
+      let b = 0;
+      const a = requestAnimationFrame(() => { b = requestAnimationFrame(() => setWide(true)); }); // one painted frame shut, then open
+      const done = setTimeout(() => setStill(true), motionMs(300)); // focus rings may spill out once it rests
+      return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); clearTimeout(done); };
+    }
+    setWide(false);
+    if (keep) return;
+    const gone = setTimeout(() => setHere(false), motionMs(260));
+    return () => clearTimeout(gone);
+  }, [open, keep]);
+  return (
+    <div id={id} className={`reveal${wide ? ' open' : ''}${still && open ? ' still' : ''}`} inert={!open || undefined}>
+      <div className={`reveal-in ${className}`}>{here ? children : null}</div>
+    </div>
+  );
+}
+
 export function Minutes({ m, big }: { m: number | null | undefined; big?: boolean }) {
   const { t } = useApp();
   const target = m == null ? null : Math.round(m);
@@ -102,14 +145,33 @@ export function Minutes({ m, big }: { m: number | null | undefined; big?: boolea
   );
 }
 
-export function Skeleton({ lines = 3 }: { lines?: number }) {
+const Sk = ({ w, h, className = '' }: { w: string; h: number; className?: string }) => <i className={`sk ${className}`} style={{ width: w, height: h }} />;
+
+/** Now while the times load: the board and the card under it in their own shapes, so the real ones simply take over. */
+export function BoardSkeleton() {
   return (
-    <div className="crossing skeleton" aria-hidden="true">
-      <div className="sk-row"><i className="sk sk-title" /><i className="sk sk-num" /></div>
-      <i className="sk sk-strip" />
-      {Array.from({ length: lines }, (_, i) => <i key={i} className="sk sk-line" style={{ width: `${88 - i * 18}%` }} />)}
+    <>
+      <div className="board sk-board" aria-hidden="true">
+        {[0, 1].map((i) => <div key={i} className="sk-line-row"><Sk w="32%" h={34} />{[0, 1, 2, 3].map((k) => <Sk key={k} w="12%" h={28} />)}</div>)}
+        <div className="sk-line-row"><Sk w="70%" h={14} /></div>
+        <div className="sk-line-row"><Sk w="56%" h={30} /><Sk w="20%" h={36} /></div>
+      </div>
+      <CardSkeleton />
+    </>
+  );
+}
+function CardSkeleton() {
+  return (
+    <div className="hero sk-card" aria-hidden="true">
+      <div className="sk-line-row"><Sk w="46%" h={22} /><Sk w="24%" h={26} /></div>
+      <Sk w="58%" h={16} /><Sk w="100%" h={14} /><Sk w="82%" h={34} />
     </div>
   );
+}
+/** A page still being fetched: shows only after a short wait, so a quick one never flashes grey. */
+export function PageSkeleton() {
+  const { t } = useApp();
+  return <div className="view page-sk" role="status"><span className="sr-only">{t.loading}</span><Sk w="100%" h={50} className="sk-tab" /><CardSkeleton /><CardSkeleton /></div>;
 }
 
 const LEG_CLASS: Record<string, string> = { wait: 'wait', ride: 'ride', ciq: 'ciq', bridge: 'bridge', walk: 'walk' };

@@ -10,7 +10,7 @@
   --accent: #1f5fbf;
   --accent-ink: #ffffff;
   --signal: #f2b705;        /* road-sign yellow: the brand mark only */
-  --l0: #8d99a8; --l1: #1f8a5b; --l2: #5f8f25; --l3: #a87d00; --l4: #c25a0c; --l5: #c42b2b;
+  --l0: #8d99a8; --l1: #1f8a5b; --l2: #4d8326; --l3: #b88400; --l4: #b84a0a; --l5: #a11717; /* kept apart for colour-blind people too (levelcolors.test.ts) */
   /* the five levels as text on a tinted chip (≥ 4.5:1) */
   --l1-ink: #1f6e49; --l2-ink: #466b16; --l3-ink: #7a5300; --l4-ink: #9a4508; --l5-ink: #a8231b;
   --ok: #1f8a5b; --ok-ink: #1f6e49; --ok-bg: #e3f4ec;
@@ -131,12 +131,6 @@ main { flex: 1; padding-bottom: calc(118px + env(safe-area-inset-bottom)); overf
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 .btn.ghost { background: transparent; }
 
-/* crossing cards: the number is the hero */
-.crossing { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 14px; box-shadow: var(--shadow); }
-.crossing > header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.crossing h2 { margin: 0; font-size: 1.25rem; }
-.crossing .sub { margin: 2px 0 10px; color: var(--ink-2); font-size: 0.85rem; }
-.crossing.rts { border-style: dashed; box-shadow: none; }
 .mins { font-variant-numeric: tabular-nums; font-weight: 700; border-radius: 6px; }
 .mins small { font-size: max(0.55em, 0.75rem); font-weight: 500; margin-left: 3px; color: var(--ink-2); letter-spacing: 0; }
 .mins.big { font-size: 2.8rem; line-height: 1; letter-spacing: -0.02em; }
@@ -180,7 +174,6 @@ main { flex: 1; padding-bottom: calc(118px + env(safe-area-inset-bottom)); overf
 /* options / plan */
 .option { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
 .option header { display: flex; gap: 10px; align-items: center; }
-.option header > div { flex: 1; }
 .option h3 { margin: 0; font-size: 0.95rem; font-weight: 600; }
 .option .mins.big { font-size: 1.9rem; }
 .routes { display: inline-flex; gap: 4px; margin-right: 6px; }
@@ -321,26 +314,27 @@ select { min-height: 44px; padding: 9px 10px; border-radius: 10px; border: 1px s
 .live-dot.fresh::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--l1); animation: ping 1.2s var(--ease) 2; }
 
 /* skeletons */
-.skeleton { box-shadow: none; }
 .sk { display: block; border-radius: 6px; background: linear-gradient(90deg, var(--surface-2) 0%, color-mix(in srgb, var(--surface-2) 55%, var(--surface)) 50%, var(--surface-2) 100%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
-.sk-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.sk-title { width: 42%; height: 18px; }
-.sk-num { width: 72px; height: 40px; }
-.sk-strip { height: 22px; margin: 6px 0 12px; }
-.sk-line { height: 12px; margin: 8px 0; }
 .sk-inline { display: inline-block; width: 150px; height: 10px; vertical-align: middle; }
 
-/* the one orchestrated moment: Home's cards settle in on load */
-.view.home > * { animation: rise 0.5s var(--ease) both; }
-.view.home > :nth-child(2) { animation-delay: 60ms; }
-.view.home > :nth-child(3) { animation-delay: 130ms; }
-.view.home > :nth-child(4) { animation-delay: 200ms; }
-.view.home > :nth-child(n + 5) { animation-delay: 260ms; }
+/* the one orchestrated moment on load: the board and its card take over from placeholders of the same shape (never a
+   blank between), their numbers turn over, and what is under them settles in */
+.view.home > :is(.live-strip, .before-go, .comm, .usual-link, .disclaimer) { animation: rise 0.4s var(--ease) both; }
+.board.sk-board { display: flex; flex-direction: column; justify-content: space-between; min-height: 316px; padding: 30px 14px 20px; }
+.sk-line-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sk-board .sk { background: linear-gradient(90deg, #16283c 0%, #21384f 50%, #16283c 100%) 0 0 / 200% 100%; }
+.sk-card { min-height: 190px; }
+.page-sk { display: grid; gap: 14px; animation: fade-in 0.2s var(--ease) 0.18s both; }
+.page-sk .sk-tab { border-radius: 14px; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes strip-in { from { clip-path: inset(0 100% 0 0 round 6px); } to { clip-path: inset(0 0 0 0 round 6px); } }
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-down { to { transform: translateY(32px); opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes cam-in { from { opacity: 0; transform: translateY(12px) scale(0.97); } }
+@keyframes cam-out { to { opacity: 0; transform: translateY(8px) scale(0.98); } }
 @keyframes tab-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes spin-in { from { transform: rotate(-90deg) scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
@@ -420,7 +414,10 @@ select { min-height: 44px; padding: 9px 10px; border-radius: 10px; border: 1px s
 .cam-badge { position: absolute; top: 8px; left: 8px; background: var(--signal); color: #13263d; font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
 .cam-replay { position: absolute; bottom: 8px; right: 8px; background: rgba(15, 23, 34, 0.75); color: #fff; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; }
 .cam-viewer { width: min(100vw, 1100px); max-width: 100vw; max-height: 100dvh; padding: 12px; border: 0; border-radius: 14px; background: var(--surface); color: var(--ink); }
-.cam-viewer::backdrop { background: rgba(5, 10, 18, 0.8); }
+.cam-viewer::backdrop { background: rgba(5, 10, 18, 0.8); animation: fade-in 0.2s var(--ease) both; }
+.cam-viewer[open] { animation: cam-in 0.24s var(--ease) both; }
+.cam-viewer.closing { animation: cam-out 0.18s ease-in both; }
+.cam-viewer.closing::backdrop { animation: fade-out 0.2s ease-in both; }
 .cam-viewer header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .cam-viewer h2 { margin: 0; font-size: 1.05rem; }
 .cv-stage { overflow: hidden; border-radius: 10px; background: #000; touch-action: pinch-zoom; cursor: zoom-in; }
@@ -550,11 +547,18 @@ select { min-height: 44px; padding: 9px 10px; border-radius: 10px; border: 1px s
 .mode-switch button { position: relative; min-width: 0; min-height: 44px; padding: 4px; border: 0; background: transparent; font-size: 0.9rem; line-height: 1.2; font-weight: 600; color: var(--ink-2); cursor: pointer; border-radius: 11px; overflow-wrap: break-word; }
 .mode-switch button[aria-pressed='true'] { color: var(--ink); }
 
-.details-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--accent); font-weight: 600; cursor: pointer; margin: 0 -20px -16px; border-radius: 0 0 var(--r-hero) var(--r-hero); }
+.details-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; width: 100%; border: 0; background: none; color: var(--accent); font-weight: 600; cursor: pointer; border-radius: 0 0 var(--r-hero) var(--r-hero); }
 .details-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; transition: transform 0.25s var(--ease); }
 .details-btn[aria-expanded='true'] svg { transform: rotate(180deg); }
-.details { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; animation: open-in 0.3s var(--ease); }
-.details-btn[aria-expanded='true'] { margin-bottom: 0; }
+.hero-more { margin: 4px -20px -16px; border-top: 1px solid var(--line); }
+.details { display: flex; flex-direction: column; gap: 14px; padding: 0 20px; }
+.reveal.open .details { padding-top: 6px; padding-bottom: 20px; }
+/* v1.6.9: opens and shuts by its height (ui.tsx Reveal), so what is under it glides */
+.reveal { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.26s var(--ease), opacity 0.2s var(--ease); }
+.reveal.open { grid-template-rows: 1fr; opacity: 1; }
+.reveal-in { min-height: 0; min-width: 0; overflow: hidden; transition: padding 0.26s var(--ease); }
+.reveal.still > .reveal-in { overflow: visible; }
+.hero p, .hero .why, .hero .wx-line { margin: 0; } /* the card's own 12 px gap is the only space between its lines */
 @keyframes open-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
 /* stage line (B) */
@@ -605,7 +609,7 @@ select { min-height: 44px; padding: 9px 10px; border-radius: 10px; border: 1px s
 .more-list svg { margin-left: auto; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; }
 
 @media (prefers-reduced-motion: reduce) {
-  .status.s3, .status.s4, .status.s5, .big .num, .stage-bar .seg, .bridge-buses i, .details, .dir-label { animation: none !important; }
+  .status.s3, .status.s4, .status.s5, .big .num, .stage-bar .seg, .bridge-buses i, .dir-label { animation: none !important; }
   .mode-mark, .details-btn svg, .dir-pill svg { transition: none !important; }
 }
 
@@ -647,7 +651,7 @@ select { min-height: 44px; padding: 9px 10px; border-radius: 10px; border: 1px s
 .board-row { border-top: 1px solid var(--board-line); padding-top: 6px; padding-bottom: 6px; }
 .board-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .board-name strong { font-size: 1rem; line-height: 1.2; }
-.board-status { overflow-wrap: break-word; font-size: 0.75rem; font-weight: 600; color: var(--board-sub); animation: chip-in 0.24s var(--ease) both; }
+.board-status { overflow-wrap: break-word; font-size: 0.75rem; line-height: 1.25; font-weight: 600; color: var(--board-sub); animation: chip-in 0.24s var(--ease) both; }
 /* the board is dark in both themes: its own light shade of each level */
 .board { --b1: #7fe0b0; --b2: #c4e88a; --b3: #ffd166; --b4: #ffb27a; --b5: #ff8a80; }
 [data-theme='dark'] .board { border: 1px solid var(--line); } /* so the board does not merge into the dark page */
@@ -736,19 +740,22 @@ select { min-height: 44px; padding: 9px 10px; border-radius: 10px; border: 1px s
 .cell.off { display: flex; align-items: center; justify-content: flex-end; color: var(--board-sub); font-size: 1.2rem; padding-right: 12px; cursor: default; }
 .board-head span { padding-right: 4px; }
 /* RTS Link placeholder row */
-.board-row.rts .board-name strong { color: var(--board-sub); }
+.board-row.rts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; padding-top: 8px; padding-bottom: 8px; color: var(--board-sub); font-size: 0.8rem; line-height: 1.3; }
+.board-row.rts p { margin: 0; }
+.board-row.rts .rts-soon { margin-right: 4px; } /* ends where the times end */
 /* v1.4.0: phones — "min" once in the corner instead of in every cell, so the numbers breathe and names stay on one line */
 .board-head .board-unit { visibility: hidden; text-align: left; font-weight: 600; }
 @media (max-width: 420px) {
-  .board-head, .board-row { grid-template-columns: minmax(0, 1.8fr) repeat(4, minmax(0, 1fr)); column-gap: 4px; padding: 0 10px 0 14px; }
+  .board-head, .board-row { grid-template-columns: minmax(0, 1.8fr) repeat(4, minmax(0, 1fr)); column-gap: 4px; padding-left: 14px; padding-right: 10px; }
   .board .unit { display: none; }
   .board-head .board-unit { visibility: visible; }
   .board-head span { font-size: 0.75rem; line-height: 1.15; }
   :lang(ta) .board-head span, :lang(ms) .board-head span { font-size: 0.68rem; } /* Tamil and Malay mode names: whole words, wrapping only between them */
   .board-name strong { font-size: 0.92rem; overflow-wrap: break-word; }
+  .board-row:not(.rts) .board-status { min-height: 2.5em; } /* two lines kept: "Motorbike · Very jammed" must not make the row taller */
+  :lang(ta) .board-row:not(.rts) .board-status { min-height: 3.75em; } /* Tamil needs three */
   .way-ask .btn { white-space: nowrap; font-size: 0.9rem; padding-left: 10px; padding-right: 10px; }
 }
-.rts-soon { grid-column: 2 / -1; font-size: 0.8rem; line-height: 1.3; color: var(--board-sub); padding: 8px 4px 8px 0; text-align: right; }
 .mode-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .mode-mark { width: calc((100% - 8px) / 4); }
 /* narrow phones (≤ 370 px): keep logo, direction and settings on one line */
@@ -757,6 +764,7 @@ select { min-height: 44px; padding: 9px 10px; border-radius: 10px; border: 1px s
 @media (max-width: 370px) {
   .top { padding: 10px 12px; }
   .brand span { display: none; }
+  .board-name strong { font-size: 0.85rem; } /* "Second Link" on one line */
   .dir-pill { padding: 0 12px; }
   .mode-switch button { padding: 4px 2px; font-size: 0.8rem; } /* "Motosikal" fits whole */
 }
@@ -1006,7 +1014,13 @@ select { min-height: 44px; padding: 9px 10px; border-radius: 10px; border: 1px s
 .board-other { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--board-line); padding: 8px 12px 8px 14px; }
 .board-other p { margin: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 0.8125rem; }
 .board-other .bo-h { font-weight: 700; color: var(--board-ink); }
+.board-other { min-height: 76px; }
+.board-other .bo-v > span { white-space: nowrap; }
 .board-other .bo-v { color: var(--board-sub); font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) {
+  .board-other .bo-v { min-height: 2.6em; line-height: 1.3; } /* two lines kept: Walk has one crossing, the others two */
+  :lang(ta) .board-other .bo-v > span { white-space: normal; } /* else it runs under the Switch button */
+}
 .bo-switch { flex: none; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--board-line); background: transparent; color: var(--board-ink); font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: pointer; }
 .bo-switch:active { transform: scale(0.96); }
 .bo-switch:focus-visible { outline: 3px solid var(--board-num); outline-offset: 2px; }
@@ -1076,7 +1090,7 @@ html[data-traffic] .tabs a.tab-now[aria-current='page'] { box-shadow: 0 0 0 2px 
 @media (prefers-reduced-motion: reduce) { .tabs.ready .tab-pill, .tabs a.tab-now { transition: none; } }
 
 /* the first-load show plays once per visit; after that, returning to a tab only slides the page in, and data changes morph */
-html.settled .view.home > *, html.settled .hb, html.settled .stage-bar .seg, html.settled .big .num, html.settled .best h2,
+html.settled .view.home > :not(dialog), html.settled .hb, html.settled .stage-bar .seg, html.settled .big .num, html.settled .best h2,
 html.settled .strip, html.settled .comm-stats strong { animation: none; }
 
 /* v1.3.0: the first-visit "Which way are you going?", and your own crossing (Home card, Now list) */
@@ -1153,16 +1167,17 @@ html.settled .strip, html.settled .comm-stats strong { animation: none; }
 
 /* Now: "Before you go" holds petrol, exchange rate, notices and ICA updates, closed until asked for */
 .before-go { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; margin: 14px 0; }
-.before-go > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 0 14px; cursor: pointer; list-style: none; }
-.before-go > summary::-webkit-details-marker { display: none; }
-.before-go > summary::after { content: ''; width: 9px; height: 9px; border: solid var(--ink-2); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 0.2s var(--ease); flex: none; }
-.before-go[open] > summary::after { transform: rotate(-135deg); }
-.before-go > summary .section-h { margin: 0; }
-.before-go > :not(summary) { margin-left: 14px; margin-right: 14px; }
-.before-go[open] { padding-bottom: 4px; }
-@media (prefers-reduced-motion: reduce) { .before-go > summary::after { transition: none; } }
+.before-go .section-h { margin: 0; }
+.before-go h2 button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 0 14px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.before-go .chev { width: 20px; height: 20px; margin-left: auto; flex: none; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.25s var(--ease); }
+.before-go [aria-expanded='true'] .chev { transform: rotate(180deg); }
+.before-in { display: flex; flex-direction: column; gap: 14px; padding: 0 14px; }
+.before-in > * { margin: 0; }
+.reveal.open .before-in { padding-bottom: 14px; }
+.bg-sign { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 12px; background: var(--busy-bg); color: var(--busy-ink); font-size: 0.75rem; font-weight: 600; }
+.bg-sign svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .sel-fresh .stale { color: var(--l4-ink); }
-.board-saves { display: block; font-size: 0.75rem; font-weight: 600; color: var(--l1-ink); }
+.board-saves { flex: none; margin-left: auto; color: var(--b1); }
 .rush-line { margin: 10px 14px 0; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--busy) 35%, transparent); border-radius: 12px; background: var(--busy-bg); color: var(--busy-ink); font-size: 0.88rem; font-weight: 600; line-height: 1.4; }
 /* v1.6.0 past weeks: a thin mark per week at that hour's height, behind nothing, on top of the bar */
 .hb-past { position: absolute; height: 2px; border-radius: 1px; background: var(--ink); opacity: 0.35; pointer-events: none; }
@@ -1239,7 +1254,9 @@ html.settled .strip, html.settled .comm-stats strong { animation: none; }
 @media (prefers-reduced-motion: reduce) { .pills-mark, .mode-mark, .tabs.ready .tab-pill { transition: none; } }
 
 /* v1.6.7: the road on the board, inside details (both crossings) and on Plan */
-.board-road { font-size: 0.72rem; font-weight: 600; line-height: 1.25; color: var(--ink-2); overflow-wrap: anywhere; }
+/* v1.6.9: under the names and times, across the row, with its line always kept: the board never changes height on a tap */
+.board-sub { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-height: 1.25em; padding-right: 4px; font-size: 0.75rem; font-weight: 600; line-height: 1.25; }
+.board-road { color: var(--board-sub); min-width: 0; overflow-wrap: anywhere; }
 .both-roads { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
 .both-roads .both-h { margin: 0; font-size: 0.85rem; font-weight: 700; }
 .both-row { display: grid; grid-template-columns: 7.5em 1fr; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--ink-2); }
@@ -1249,7 +1266,14 @@ html.settled .strip, html.settled .comm-stats strong { animation: none; }
 .best .plan-road { margin: 8px 0 0; font-weight: 600; color: var(--ink); }
 
 /* v1.6.8: "Share a picture", a bottom sheet over the app */
-.share-back { position: fixed; inset: 0; z-index: 60; background: rgba(8, 14, 22, 0.45); display: flex; align-items: flex-end; justify-content: center; }
+.share-back { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgba(8, 14, 22, 0.45); color: inherit; align-items: flex-end; justify-content: center; animation: fade-in 0.2s var(--ease) both; }
+.share-back[open] { display: flex; }
+.share-back::backdrop { background: none; }
+.share-back.closing { animation: fade-out 0.2s ease-in both; }
+.share-back.closing .share-sheet { animation: sheet-down 0.2s ease-in both; }
+/* the page behind an open sheet or camera stays where it is */
+html:has(dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
+.share-sheet, .cam-viewer { overscroll-behavior: contain; }
 .share-sheet { width: 100%; max-width: 520px; max-height: 92dvh; overflow-y: auto; background: var(--surface); color: var(--ink); border-radius: 20px 20px 0 0;
   padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; animation: sheet-up 0.28s var(--ease) both; }
 .share-sheet .sheet-head { display: flex; align-items: center; justify-content: space-between; }
@@ -1279,3 +1303,19 @@ html.settled .strip, html.settled .comm-stats strong { animation: none; }
 .share-save { align-self: center; min-height: 44px; }
 .trip-share { margin-left: auto; min-height: 44px; }
 @media (prefers-reduced-motion: reduce) { .share-sheet { animation: none; } }
+
+/* v1.6.9: a bus way on Plan leads with its number and time (the places are in the form above) */
+.option.lean header { gap: 8px; }
+.option.lean h3 { flex: 1; min-width: 0; }
+.option.lean .routes { flex-wrap: wrap; margin: 0; }
+.option.lean .route-chip { font-size: 1.05rem; padding: 3px 10px; border-radius: 8px; }
+.option > header h3 { flex: 1; min-width: 0; }
+.option.lean .ckpt-total { margin: 0; }
+.option.lean .strip { margin: 10px 0 8px; }
+.option.lean .facts { margin: 0; }
+.option.lean .reason { margin: 6px 0 0; }
+.plan .strip-legend { margin: 4px 0 12px; }
+.plan .strip-legend .legend-src { margin-left: 0; }
+.option.lean .facts .slow dt { color: var(--ink); font-weight: 600; }
+.trend-mode { margin-top: 10px; }
+.alerts-more { width: 100%; margin-top: 10px; font-weight: 600; }

@@ -12,6 +12,9 @@ const TABS: Record<Tab, ['tabNow' | 'plan' | 'map' | 'cameras' | 'settings', str
   '#/settings': ['settings', 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'],
 };
 
+/** A tap on the tab you are on goes back to the top of the page. */
+const toTop = () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+
 /** The floating glass bar: Now raised in the middle, and a soft capsule that glides to the lit side tab. */
 export default function TabBar({ hash }: { hash: string }) {
   const { t } = useApp();
@@ -40,7 +43,11 @@ export default function TabBar({ hash }: { hash: string }) {
       {TAB_ORDER.map((href) => {
         const [key, d] = TABS[href];
         return (
-          <a key={href} href={href} className={href === '#/' ? 'tab-now' : undefined} aria-current={lit === href ? 'page' : undefined}>
+          <a key={href} href={href} onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab or window
+            if (href === (hash || '#/')) { e.preventDefault(); toTop(); }
+            else if (href === lit) setTimeout(toTop, 60); // Trends to Trip: same tab, so to the top once Trip is there
+          }} className={href === '#/' ? 'tab-now' : undefined} aria-current={lit === href ? 'page' : undefined}>
             <span className="tab-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>
             <span className="tab-label">{t[key]}</span>
           </a>

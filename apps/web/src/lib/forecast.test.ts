@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestHour, busCkptHourly, busHourly, driveHourly, walkHourly, whenEases } from './forecast';
+import { bestHour, busCkptHourly, busHourly, driveHourly, modeHourly, walkHourly, whenEases } from './forecast';
 import { WALK_MIN } from './bus';
 
 const day = (vals: Record<number, number>) => Array.from({ length: 24 }, (_, h) => vals[h] ?? 30);
@@ -102,5 +102,24 @@ describe('walkHourly', () => {
     const z = { sg_a: [[5, 8, 10, 1], [5, 9, 30, 1]] as [number, number, number, number][], my_b: [[5, 8, 12, 1], [5, 9, 20, 1]] as [number, number, number, number][] };
     const s = walkHourly(z, 5);
     expect([s[8], s[9], s[10]]).toEqual([22 + WALK_MIN, 50 + WALK_MIN, null]);
+  });
+});
+
+describe('modeHourly: one usual day for every way of travelling (Plan and Trends)', () => {
+  const week = (m: number) => Array.from({ length: 7 * 24 }, (_, i) => [Math.floor(i / 24), i % 24, m + (i % 24 === 8 ? 20 : 0), 1] as [number, number, number, number]);
+  const h = { ciq_typical: { a: week(10), b: week(15) }, typical: week(90) };
+  it('bus: both queues plus the ride between; nothing while the bus answer loads', () => {
+    expect(modeHourly('bus', h, 1, 'causeway', 'sg_to_jb', { between: 12, outside: 50 })[3]).toBe(37);
+    expect(modeHourly('bus', h, 1, 'causeway', 'sg_to_jb', null).every((x) => x == null)).toBe(true);
+  });
+  it('walk: only over the Causeway', () => {
+    expect(modeHourly('walk', h, 1, 'causeway', 'sg_to_jb', null)[3]).toBeGreaterThan(25);
+    expect(modeHourly('walk', h, 1, 'second_link', 'sg_to_jb', null).every((x) => x == null)).toBe(true);
+  });
+  it('car: the same series as driveHourly', () => {
+    expect(modeHourly('car', h, 1, 'causeway', 'sg_to_jb', null)).toEqual(driveHourly(h.ciq_typical, 1, 'causeway', 'sg_to_jb', 'car'));
+  });
+  it('no history: 24 empty hours', () => {
+    expect(modeHourly('car', null, 1, 'causeway', 'sg_to_jb', null)).toEqual(Array(24).fill(null));
   });
 });

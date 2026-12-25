@@ -11,6 +11,8 @@ import Cameras from './views/Cameras';
 import Brand from './Brand';
 import TabBar from './views/TabBar';
 import { PageBoundary, lazyPage } from './views/PageBoundary';
+import { PageSkeleton } from './ui';
+import { useScrollKeep } from './lib/useScrollKeep';
 import type { Screen } from './views/Feedback';
 import { sendHello, sendShareEvent } from './lib/hello';
 import { SETTINGS_SUB, feedbackFrom, pageKey, tabIndex } from './lib/nav';
@@ -63,7 +65,7 @@ export default function App() {
     dir.current = idx >= prev.current.idx ? 'fwd' : 'back';
     prev.current = { key, idx };
   }
-  useEffect(() => { if (dir.current !== 'none') window.scrollTo(0, 0); }, [key]);
+  useScrollKeep(hash, key);
   // usage count: once per open, no ID (lib/hello.ts)
   useEffect(() => {
     sendHello({ lang, theme: themePref, sharing: lsGet('bp.consent', false) && !lsGet('bp.paused', false) });
@@ -224,17 +226,17 @@ export default function App() {
 
   let view;
   if (hash.startsWith('#/routes/')) view = <RouteDetail id={decodeURIComponent(hash.slice(9))} />;
-  else if (hash === '#/plan') view = <Suspense fallback={<div className="view" />}><Plan sub="trip" /></Suspense>;
-  else if (hash === '#/plan/trends' || hash === '#/trends') view = <Suspense fallback={<div className="view" />}><Plan sub="trends" /></Suspense>;
-  else if (hash === '#/plan/cross') view = <Suspense fallback={<div className="view" />}><Plan sub="cross" /></Suspense>;
-  else if (hash === '#/map' || hash === '#/routes') view = <Suspense fallback={<div className="view" />}><MapView /></Suspense>;
+  else if (hash === '#/plan') view = <Suspense fallback={<PageSkeleton />}><Plan sub="trip" /></Suspense>;
+  else if (hash === '#/plan/trends' || hash === '#/trends') view = <Suspense fallback={<PageSkeleton />}><Plan sub="trends" /></Suspense>;
+  else if (hash === '#/plan/cross') view = <Suspense fallback={<PageSkeleton />}><Plan sub="cross" /></Suspense>;
+  else if (hash === '#/map' || hash === '#/routes') view = <Suspense fallback={<PageSkeleton />}><MapView /></Suspense>;
   else if (hash === '#/cameras') view = <Cameras />;
-  else if (hash === '#/privacy' || hash === '#/terms' || hash === '#/credits') view = <Suspense fallback={<div className="view" />}><Legal page={hash.slice(2) as 'privacy' | 'terms' | 'credits'} /></Suspense>;
-  else if (hash === '#/how') view = <Suspense fallback={<div className="view" />}><How /></Suspense>;
-  else if (hash === '#/alerts') view = <Suspense fallback={<div className="view" />}><Alerts /></Suspense>;
-  else if (hash === '#/feedback') view = <Suspense fallback={<div className="view" />}><Feedback from={fromScreen.current ?? 'settings'} /></Suspense>;
-  else if (hash === '#/check') view = <Suspense fallback={<div className="view" />}><Check /></Suspense>;
-  else if (hash === '#/settings') view = <Suspense fallback={<div className="view" />}><Settings share={share} onShare={askShare} onPause={pause} onRenewId={renewId} onInstall={way === 'installed' ? null : () => setInstall('settings')} /></Suspense>;
+  else if (hash === '#/privacy' || hash === '#/terms' || hash === '#/credits') view = <Suspense fallback={<PageSkeleton />}><Legal page={hash.slice(2) as 'privacy' | 'terms' | 'credits'} /></Suspense>;
+  else if (hash === '#/how') view = <Suspense fallback={<PageSkeleton />}><How /></Suspense>;
+  else if (hash === '#/alerts') view = <Suspense fallback={<PageSkeleton />}><Alerts /></Suspense>;
+  else if (hash === '#/feedback') view = <Suspense fallback={<PageSkeleton />}><Feedback from={fromScreen.current ?? 'settings'} /></Suspense>;
+  else if (hash === '#/check') view = <Suspense fallback={<PageSkeleton />}><Check /></Suspense>;
+  else if (hash === '#/settings') view = <Suspense fallback={<PageSkeleton />}><Settings share={share} onShare={askShare} onPause={pause} onRenewId={renewId} onInstall={way === 'installed' ? null : () => setInstall('settings')} /></Suspense>;
   else view = <Home sharing={share.state === 'on' || share.state === 'verifying'} onShare={askShare} tripsVersion={tripsVersion} live={share.trip} />;
 
   return (

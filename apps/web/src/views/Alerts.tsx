@@ -4,10 +4,13 @@ import { useApp } from '../lib/store';
 import type { Crossing } from '../lib/types';
 import { Pills } from '../ui';
 
+const SHOWN = 5;
+
 /** LTA traffic incidents near one checkpoint: open now, and cleared within the last day. */
 export default function Alerts() {
   const { t, lang, now, advisories } = useApp();
   const [c, setC] = useState<Crossing>('causeway');
+  const [all, setAll] = useState(false); // cleared ones: the latest few until asked for
   const { open, earlier, stale } = alertsFor(advisories, c, now);
   const item = (a: Alert) => (
     <li key={`${a.first}|${a.message}`} className={`alert-row cat-${alertCategory(a.type)}${a.closed ? ' closed' : ''}`}>
@@ -20,13 +23,14 @@ export default function Alerts() {
   return (
     <div className="view alerts">
       <h1 className="view-h">{t.alertsH}</h1>
-      <Pills<Crossing> label={t.alertsH} value={c} onChange={setC} options={[{ v: 'causeway', label: t.placeWdl }, { v: 'second_link', label: t.placeTuas }]} />
+      <Pills<Crossing> label={t.alertsH} value={c} onChange={(v) => { setC(v); setAll(false); }} options={[{ v: 'causeway', label: t.placeWdl }, { v: 'second_link', label: t.placeTuas }]} />
       <h2 className="set-h">{t.alertsOpen}</h2>
       {open.length ? <ul className="alert-list">{open.map(item)}</ul> : <p className="muted">{stale ? t.alertsStale : t.alertsNone}</p>}
       {earlier.length ? (
         <>
           <h2 className="set-h">{t.alertsEarlier}</h2>
-          <ul className="alert-list">{earlier.map(item)}</ul>
+          <ul className="alert-list">{(all ? earlier : earlier.slice(0, SHOWN)).map(item)}</ul>
+          {!all && earlier.length > SHOWN ? <button type="button" className="btn alerts-more" onClick={() => setAll(true)}>{t.moreNotices(earlier.length - SHOWN)}</button> : null}
         </>
       ) : null}
       <p className="muted small">{t.alertsNote}</p>

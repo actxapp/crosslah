@@ -10,6 +10,7 @@ import { tripLookList } from '../lib/story/trip-skin';
 import { loadTrips, type LiveTrip } from '../tracker/trip';
 import { useAnswer } from './Home';
 import { SHARE_WORDS } from '../lib/i18n-share';
+import { useClosing } from '../ui';
 import { saveFile, useStoryInput } from './useStoryInput';
 import { sheetModes, sheetStatus, type SharePick, type SheetMode } from './sheet';
 
@@ -93,14 +94,13 @@ export default function ShareSheet({ pick, live, tripsVersion = 0, onClose }: { 
     list.forEach((l, i) => { const cv = chips.current[i]; if (cv) lib.thumb(cv, (c) => paint.draw(c, l)); });
   }, [lib, paint, look, list.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // a dialog: focus moves in, Escape closes, focus goes back to the button that opened it (Home keeps it)
-  const title = useRef<HTMLHeadingElement>(null);
+  // a real modal dialog: the page behind can be neither scrolled, tapped nor tabbed to. Escape and a tap outside close it
+  const title = useRef<HTMLHeadingElement>(null), box = useRef<HTMLDialogElement>(null);
+  const [closing, close] = useClosing(() => box.current?.close()); // the dialog hands focus back to the button that opened it, then onClose
   useEffect(() => {
+    if (box.current && !box.current.open) box.current.showModal();
     title.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, []);
 
   const [busy, setBusy] = useState(false);
   const share = async (how: 'share' | 'save') => {
@@ -116,11 +116,11 @@ export default function ShareSheet({ pick, live, tripsVersion = 0, onClose }: { 
   const dpr = Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
 
   return (
-    <div className="share-back" onClick={onClose}>
-      <div className="share-sheet" role="dialog" aria-modal="true" aria-labelledby="h-share-sheet" onClick={(e) => e.stopPropagation()}>
+    <dialog ref={box} className={`share-back${closing ? ' closing' : ''}`} aria-labelledby="h-share-sheet" onClick={close} onCancel={(e) => { e.preventDefault(); close(); }} onClose={onClose}>
+      <div className="share-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2 id="h-share-sheet" ref={title} tabIndex={-1}>{sw.sheetTitle}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label={t.installClose}>
+          <button type="button" className="icon-btn" onClick={close} aria-label={t.installClose}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </div>
@@ -153,6 +153,6 @@ export default function ShareSheet({ pick, live, tripsVersion = 0, onClose }: { 
           <button type="button" className="link-btn share-save" onClick={() => share('save')} disabled={!ready || busy}>{sw.saveToPhone}</button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

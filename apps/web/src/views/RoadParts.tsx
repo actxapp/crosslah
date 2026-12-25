@@ -80,7 +80,7 @@ export function BoardRoad({ c, mode }: { c: Crossing; mode: Mode }) {
   // the board's name column is narrow: "to KSAB", not "on the road to KSAB"
   const [first, second] = checkpoints(c, direction);
   const where = w.part === 3 ? t.bridgeWhere : t.roadToShort(t.ckShort[w.part === 1 ? first : second]);
-  return <span className="board-road" style={w.level >= 2 ? { color: levelInk(w.level) } : undefined}>{t.boardRoad(t.roadLvlIn[w.level]!, where)}</span>;
+  return <span className="board-road" style={w.level >= 2 ? { color: `var(--b${w.level + 2})` } : undefined}>{t.boardRoad(t.roadLvlIn[w.level]!, where)}</span>;
 }
 
 /** The five pieces of a read as one thin line (equal widths), with a sentence for screen readers; bus: the bridge alone. */

@@ -1,7 +1,7 @@
 // Hour-by-hour "usual" minutes for a day, and the answers built on them: when it eases, and the best hour to go.
 import { estimateDrive } from './drive';
 import { WALK_MIN } from './bus';
-import type { Crossing, Direction } from './types';
+import type { Crossing, Direction, HistoryDoc, Mode } from './types';
 
 type Cell = [number, number, number, number?];
 export type Series = (number | null)[]; // index = hour of the day (SG time)
@@ -80,4 +80,14 @@ export function walkHourly(ciqTypical: Record<string, Cell[]> | undefined, dow: 
     }
     return sum + between;
   });
+}
+
+/** One usual day, checkpoint to checkpoint, for any way of travelling: what Plan's chart and Trends draw. `bus`: the
+ *  bus minutes outside the queues now (Answer.bus), needed for the bus only. */
+export function modeHourly(mode: Mode, h: Pick<HistoryDoc, 'typical' | 'ciq_typical'> | null | undefined, dow: number, crossing: Crossing, direction: Direction,
+  bus: { between: number; outside: number } | null | undefined, adj?: (hr: number) => { holiday?: number; rainMm?: number }): Series {
+  const none: Series = Array(24).fill(null);
+  if (mode === 'bus') return bus ? busCkptHourly(h?.ciq_typical, h?.typical, dow, bus.between, bus.outside) : none;
+  if (mode === 'walk') return crossing === 'causeway' ? walkHourly(h?.ciq_typical, dow) : none;
+  return driveHourly(h?.ciq_typical, dow, crossing, direction, mode, adj);
 }

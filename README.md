@@ -108,6 +108,8 @@ Since v1.6.7 the app can also show those readings part by part: the road level u
 
 Since v1.6.8 "Share picture" opens a share sheet with a preview and a choice of looks: Classic, Night board, Strait map, Big number, Departures, Kopi board and Passport, plus a Festive look in the days around Chinese New Year, Hari Raya, Deepavali, Christmas, New Year and both national days (`apps/web/src/data/festivals.json`, to be extended each year). The sheet switches between today's times and your own crossing (one still under way, or a finished one from the last 48 hours), and the bus card shows the road on the bridge only. Pictures are made on the phone from LTA-only numbers (`apps/web/src/lib/story/`, loaded on demand); nothing new is collected or sent.
 
+Since v1.6.9 the app is easier to read and use, with no new data collected: Trends covers car, motorbike and walk (checkpoint to checkpoint) as well as bus; Other way follows the chosen mode; Plan shows shorter bus cards; "Before you go" shows a sign when LTA or PUB posted a notice in the last 3 hours; one finger scrolls past the map and two fingers move it; Back returns to where you were on a page (`apps/web/src/lib/scrollkeep.ts`). The five level colours are checked for colour-blind sight by `apps/web/src/lib/levelcolors.test.ts`.
+
 ## Brand assets
 
 The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
@@ -120,7 +122,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.6.8**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.6.9**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

@@ -12,7 +12,7 @@ import { RouteList } from './Routes';
 
 const STYLE_LIGHT = (import.meta.env.VITE_MAP_STYLE_LIGHT as string) || 'https://tiles.openfreemap.org/styles/liberty';
 const STYLE_DARK = (import.meta.env.VITE_MAP_STYLE_DARK as string) || 'https://tiles.openfreemap.org/styles/fiord';
-const LEVEL_COLORS = { light: ['#8d99a8', '#1f8a5b', '#5f8f25', '#a87d00', '#c25a0c', '#c42b2b'], dark: ['#6b7787', '#3fc489', '#9bd25a', '#f2c94c', '#ff9a4a', '#ff6b6b'] };
+const LEVEL_COLORS = { light: ['#8d99a8', '#1f8a5b', '#4d8326', '#b88400', '#b84a0a', '#a11717'], dark: ['#6b7787', '#3fc489', '#9bd25a', '#f2c94c', '#ff9a4a', '#ff6b6b'] };
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 export default function MapView() {
@@ -41,6 +41,9 @@ export default function MapView() {
       // only (added below, always open): the built-in one showed the same credits a second time.
       attributionControl: false,
       dragRotate: false,
+      // one finger scrolls the page to the route list under the map; two move the map (v1.6.9)
+      cooperativeGestures: true,
+      locale: { 'CooperativeGesturesHandler.MobileHelpText': t.mapTouch, 'CooperativeGesturesHandler.WindowsHelpText': t.mapWheel('Ctrl'), 'CooperativeGesturesHandler.MacHelpText': t.mapWheel('⌘') },
     });
     m.addControl(new maplibregl.AttributionControl({ compact: false }), 'top-right'); // stays visible
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');

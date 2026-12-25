@@ -10,7 +10,7 @@ import distance from '@turf/distance';
 import { lsGet, lsSet, useApp } from '../lib/store';
 import { wxAt } from '../lib/weather';
 import { ModeSwitch, OptionCard, WxIcon, useAnswer, useHourAdj, useQuickest } from './Home';
-import { busCkptHourly, driveHourly, pullSeries, walkHourly } from '../lib/forecast';
+import { driveHourly, modeHourly, pullSeries } from '../lib/forecast';
 import { hourLabel } from '../lib/i18n';
 import { barLevel } from '../lib/levels';
 import { HourChart } from './HourChart';
@@ -19,7 +19,8 @@ import { pastWeeks } from '../lib/pastweeks';
 import { usualTotal } from '../lib/journey';
 import { useHistory } from '../lib/store';
 import type { Crossing } from '../lib/types';
-import { Pills, Updated } from '../ui';
+import { confText } from '../lib/live';
+import { PageSkeleton, Pills, StripLegend, Updated } from '../ui';
 
 /** The Plan tab: plan a trip, or look at the usual week (trends). Each has its own address so Back works. */
 export default function Plan({ sub }: { sub: 'trip' | 'trends' | 'cross' }) {
@@ -31,7 +32,7 @@ export default function Plan({ sub }: { sub: 'trip' | 'trends' | 'cross' }) {
         <Pills<'trip' | 'trends' | 'cross'> label={t.plan} value={sub} onChange={(v) => { location.hash = v === 'trip' ? '#/plan' : `#/plan/${v}`; }}
           options={[{ v: 'trip', label: t.planTrip }, { v: 'trends', label: t.trends }, { v: 'cross', label: t.planCross }]} />
       </div>
-      {sub === 'trip' ? <PlanTrip /> : sub === 'trends' ? <Suspense fallback={null}><Trends /></Suspense> : <Cross />}
+      {sub === 'trip' ? <PlanTrip /> : sub === 'trends' ? <Suspense fallback={<PageSkeleton />}><Trends /></Suspense> : <Cross />}
     </>
   );
 }
@@ -84,6 +85,10 @@ function PlanTrip() {
       .sort((a, b) => (a.total == null ? 1 : 0) - (b.total == null ? 1 : 0) || (a.total ?? a.usual ?? 1e9) - (b.total ?? b.usual ?? 1e9));
   }, [network, snapshot, direction, f, tt]);
 
+  // how sure the times are and what they come from: the same for most buses, so said once under the list
+  const confs = ranked.flatMap(({ o }) => { const j = snapshot?.journeys[o.id]; return j ? [confText(j, t)] : []; });
+  const shared = confs.find((x) => confs.filter((y) => y === x).length > 1) ?? null;
+
   return (
     <div className="view plan">
       <BestTime />
@@ -106,13 +111,15 @@ function PlanTrip() {
       <p className="muted small">{t.nearMeNote}</p>
       <Updated at={snapshot?.generated_at} />
       {ranked.length === 0 ? <p className="empty">{t.noOptions}</p> : null}
+      {ranked.length ? <StripLegend /> : null}
       <ol className="ranked">
         {ranked.map(({ o }) => (
           <li key={o.id}>
-            <OptionCard o={o} />
+            <OptionCard o={o} shared={shared} />
           </li>
         ))}
       </ol>
+      {shared ? <p className="conf">{shared}</p> : null}
     </div>
   );
 }
@@ -133,14 +140,14 @@ function BestTime() {
   const [offset, setOffset] = useState(0);
   // v1.6.7: the hour picked on the chart, for the road line; a new crossing, mode or day starts unpicked
   const [pickedHr, setPickedHr] = useState<number | null>(null);
-  useEffect(() => setPickedHr(null), [c, mode, offset]);
+  useEffect(() => setPickedHr(null), [c, mode, offset, direction]);
   const a = useAnswer(c, mode);
   const h = useHistory(`${c}_${direction}`);
   const sg = new Date(now + 8 * 3600_000);
   // the day's usual pattern: a public holiday like a Sunday, the weekday before one like a Friday
   const dow = effectiveDow(now + offset * 86400_000), hour = sg.getUTCHours();
   const adj = useHourAdj(c, offset);
-  const base = mode === 'bus' ? (a.bus ? busCkptHourly(h?.ciq_typical, h?.typical, dow, a.bus.between, a.bus.outside) : Array(24).fill(null)) : mode === 'walk' ? (c === 'causeway' ? walkHourly(h?.ciq_typical, dow) : Array(24).fill(null)) : driveHourly(h?.ciq_typical, dow, c, direction, mode, adj);
+  const base = modeHourly(mode, h, dow, c, direction, a.bus, adj);
   // forecast rain per hour (NEA for the next 2 hours, then MET Malaysia for JB), shown above the bars
   const day0 = Date.parse(`${new Date(now + 8 * 3600_000 + offset * 86400_000).toISOString().slice(0, 10)}T00:00:00+08:00`);
   const wxHr = (hr: number) => { const k = wxAt(advisories?.weather, c, day0 + hr * 3600_000 + 1800_000)?.kind; return k === 'rain' || k === 'thunder' ? k : null; };
@@ -166,7 +173,7 @@ function BestTime() {
       <div className="chips days" role="group" aria-label={t.pickDay}>
         {days.map((d, o) => <button key={o} type="button" aria-pressed={o === offset} onClick={() => setOffset(o)}>{d}</button>)}
       </div>
-      <HourChart key={`${c}:${mode}:${offset}`} now={offset === 0 ? hour : null} onPick={setPickedHr}
+      <HourChart what={`${c}:${mode}:${offset}:${direction}`} now={offset === 0 ? hour : null} onPick={setPickedHr}
         label={vals.length ? `${t.usualH}, ${days[offset]}` : t.noData}
         bars={bars.map((b) => ({ h: b.hr, m: b.m, level: barLevel(mode, b.m, quiet, offset === 0 && b.hr === hour ? a.level : null), past: offset === 0 && b.hr < hour }))}
         past={past} pastDay={pastDay}

@@ -1,6 +1,6 @@
 // The one hour-by-hour chart (Plan's usual day, Trends' day and checkpoint queues): same bars, colours, axis and reading.
 // The whole plot is one tap target: a tap or drag picks the nearest hour, arrow keys step through them.
-import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { hourLabel } from '../lib/i18n';
 import type { Level } from '../lib/levels';
 import { useApp } from '../lib/store';
@@ -8,7 +8,7 @@ import { pastRange } from '../lib/pastweeks';
 
 export type HourBar = { h: number; m: number | null; level: Level; est?: boolean; past?: boolean };
 
-export function HourChart({ bars, now, label, above, onPick, past, pastDay }: {
+export function HourChart({ bars, now, label, above, onPick, past, pastDay, what }: {
   bars: HourBar[];
   /** the current hour, marked "Now"; null on another day */
   now: number | null;
@@ -21,9 +21,13 @@ export function HourChart({ bars, now, label, above, onPick, past, pastDay }: {
   past?: (number | null)[][];
   /** that weekday's name, for "Last 3 Thursdays: 35–42 min" */
   pastDay?: string;
+  /** what is charted: when it changes the picked hour is let go, and the bars glide to the new day (never a `key`,
+   *  which would draw them afresh) */
+  what: string;
 }) {
   const { t, lang } = useApp();
   const [sel, setSel] = useState<number | null>(null);
+  useEffect(() => setSel(null), [what]);
   const vals = bars.flatMap((b) => (b.m == null ? [] : [b.m]));
   const marks = bars.map((b) => (past?.[b.h] ?? []).filter((x): x is number => x != null));
   const top = Math.max(10, Math.ceil(Math.max(...vals, ...marks.flat(), 0) / 10) * 10);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fmtTime } from '../lib/i18n';
 import { useApp } from '../lib/store';
-import { Pills, Updated } from '../ui';
+import { Pills, Updated, useClosing } from '../ui';
 import { camerasFor, facing, savedFrame } from '../lib/cameras';
 import { LiveFrame } from './LiveFrame';
 
@@ -32,6 +32,7 @@ export function CamViewer({ id, onClose }: { id: string; onClose: () => void }) 
   const [playing, setPlaying] = useState(false);
   const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
   const ref = useRef<HTMLDialogElement>(null);
+  const [closing, close] = useClosing(() => ref.current?.close()); // closing the dialog tells the page (onClose)
   const touch = useRef<number | null>(null);
 
   useEffect(() => {
@@ -58,7 +59,7 @@ export function CamViewer({ id, onClose }: { id: string; onClose: () => void }) 
   const f = frames[Math.max(0, Math.min(i, last))];
   const zoomStyle = zoom ? { transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined;
   return (
-    <dialog ref={ref} className="cam-viewer" onClose={onClose} aria-labelledby="cv-h"
+    <dialog ref={ref} className={`cam-viewer${closing ? ' closing' : ''}`} onClose={onClose} onCancel={(e) => { e.preventDefault(); close(); }} aria-labelledby="cv-h"
       onKeyDown={(e) => {
         if (e.target instanceof HTMLInputElement) return; // the slider uses the arrow keys itself
         if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
@@ -66,7 +67,7 @@ export function CamViewer({ id, onClose }: { id: string; onClose: () => void }) 
       }}>
       <header>
         <h2 id="cv-h">{cam ? `${t[cam.crossing]} · ${n(cam.name)}` : ''}</h2>
-        <button type="button" className="btn ghost" onClick={() => ref.current?.close()}>{t.closeCam}</button>
+        <button type="button" className="btn ghost" onClick={close}>{t.closeCam}</button>
       </header>
       <div className={`cv-stage${zoom ? ' zoomed' : ''}`}
         onTouchStart={(e) => { touch.current = e.touches.length === 1 ? e.touches[0].clientX : null; }}
