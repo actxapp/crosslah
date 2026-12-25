@@ -33,3 +33,15 @@ export function latestFrame(doc: CamerasDoc | null | undefined, id: string): Sho
   if (f?.image) return { image: f.image, at: f.captured_at };
   return savedFrame(doc, id);
 }
+
+/** The picture a card wants: the latest, or the saved one when the latest would not load. */
+export function bestShot(latest: Shot | null, fallback: Shot | null | undefined, failed: ReadonlySet<string>): Shot | null {
+  if (latest && !failed.has(latest.image)) return latest;
+  return fallback && !failed.has(fallback.image) ? fallback : null;
+}
+
+/** What to load over the picture on screen: nothing when it is the same one, or an older one. */
+export function nextShot(base: Shot | null, want: Shot | null): Shot | null {
+  if (!want || want.image === base?.image) return null;
+  return base?.at && want.at && Date.parse(want.at) < Date.parse(base.at) ? null : want;
+}

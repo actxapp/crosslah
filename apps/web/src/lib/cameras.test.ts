@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { camerasFor, facing, latestFrame, savedFrame } from './cameras';
+import { bestShot, camerasFor, facing, latestFrame, nextShot, savedFrame } from './cameras';
 import type { Camera } from './types';
 
 const cam = (id: string, crossing: Camera['crossing'], views: [Camera['views'][number]['direction'], number][]): Camera =>
@@ -61,5 +61,27 @@ describe('latestFrame', () => {
   it('the saved fallback skips the feed image itself and takes the one before', () => {
     const d = doc([{ id: '2701', image: 'x', captured_at: 't2' }], { '2701': [['w', 't1'], ['x', 't2']] });
     expect(savedFrame(d, '2701')).toEqual({ image: 'w', at: 't1' });
+  });
+});
+
+describe('which picture a camera card shows', () => {
+  const A = { image: 'a', at: '2026-12-25T14:00:00Z' }, B = { image: 'b', at: '2026-12-25T14:05:00Z' }, C = { image: 'c', at: '2026-12-25T14:06:00Z' };
+  it('the latest, or the saved one when the latest would not load', () => {
+    expect(bestShot(C, A, new Set())).toBe(C);
+    expect(bestShot(C, A, new Set(['c']))).toBe(A);
+    expect(bestShot(null, A, new Set())).toBe(A);
+    expect(bestShot(C, A, new Set(['a', 'c']))).toBeNull();
+  });
+  it('a newer picture takes over; the same one does not load again', () => {
+    expect(nextShot(null, B)).toBe(B);
+    expect(nextShot(B, C)).toBe(C);
+    expect(nextShot(B, { ...B })).toBeNull();
+    expect(nextShot(B, null)).toBeNull();
+  });
+  it('an older one never replaces it (the latest failed, and the card was scrolled away and back)', () => {
+    expect(nextShot(B, bestShot(C, A, new Set(['c'])))).toBeNull();
+    // the same moment written with another time zone is not older
+    expect(nextShot(B, { image: 'b2', at: '2026-12-25T22:05:00+08:00' })).not.toBeNull();
+    expect(nextShot(B, { image: 'x', at: null })).not.toBeNull();
   });
 });

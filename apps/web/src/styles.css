@@ -290,9 +290,9 @@ select { min-height: 44px; padding: 9px 10px; border-radius: 10px; border: 1px s
 /* cameras */
 .cams { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .cam { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.cam img, .cam-ph { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--surface-2); }
+.cam img, .cam-ph { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: var(--surface-2); }
 .cam-ph { display: grid; place-items: center; color: var(--ink-2); }
-.cam figcaption { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
+.cam figcaption, .cam-cap { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
 
 /* consent */
 .scrim { animation: fade-in var(--t-state) var(--ease) both; position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.45); display: grid; place-items: end center; }
@@ -320,10 +320,13 @@ select { min-height: 44px; padding: 9px 10px; border-radius: 10px; border: 1px s
 /* the one orchestrated moment on load: the board and its card take over from placeholders of the same shape (never a
    blank between), their numbers turn over, and what is under them settles in */
 .view.home > :is(.live-strip, .before-go, .comm, .usual-link, .disclaimer) { animation: rise 0.4s var(--ease) both; }
-.board.sk-board { display: flex; flex-direction: column; justify-content: space-between; min-height: 316px; padding: 30px 14px 20px; }
+.board.sk-board { display: flex; flex-direction: column; justify-content: space-between; min-height: 340px; padding: 30px 14px 20px; }
 .sk-line-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sk-board .sk { background: linear-gradient(90deg, #16283c 0%, #21384f 50%, #16283c 100%) 0 0 / 200% 100%; }
 .sk-card { min-height: 190px; }
+.sk-now { min-height: 566px; justify-content: space-between; }
+.sk-now.bus { min-height: 424px; }
+@media (min-width: 700px) { .sk-now { min-height: 460px; } .sk-now.bus { min-height: 396px; } }
 .page-sk { display: grid; gap: 14px; animation: fade-in 0.2s var(--ease) 0.18s both; }
 .page-sk .sk-tab { border-radius: 14px; }
 
@@ -421,7 +424,7 @@ select { min-height: 44px; padding: 9px 10px; border-radius: 10px; border: 1px s
 .cam-viewer header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .cam-viewer h2 { margin: 0; font-size: 1.05rem; }
 .cv-stage { overflow: hidden; border-radius: 10px; background: #000; touch-action: pinch-zoom; cursor: zoom-in; }
-.cv-stage img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; transition: transform 0.25s var(--ease); }
+.cv-stage img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; transition: transform 0.25s var(--ease); }
 .cv-stage.zoomed { cursor: zoom-out; }
 .cv-stage.zoomed img { transform: scale(2.2); }
 .cv-bar { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
@@ -483,7 +486,7 @@ select { min-height: 44px; padding: 9px 10px; border-radius: 10px; border: 1px s
 
 /* live camera frames: new still fades in over the old one; a pulsing tag says how fresh it is */
 .live-frame { position: relative; overflow: hidden; background: var(--surface-2); }
-.live-frame img, .live-frame .cam-ph { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.live-frame img, .live-frame .cam-ph { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
 .cv-stage .live-frame img { object-fit: contain; background: #000; transition: transform 0.25s var(--ease); }
 .cv-stage.zoomed .live-frame img { transform: scale(2.2); }
 .live-frame .lf-next { position: absolute; inset: 0; height: 100%; opacity: 0; transition: opacity 0.4s var(--ease); }

@@ -156,8 +156,20 @@ export function BoardSkeleton() {
         <div className="sk-line-row"><Sk w="70%" h={14} /></div>
         <div className="sk-line-row"><Sk w="56%" h={30} /><Sk w="20%" h={36} /></div>
       </div>
-      <CardSkeleton />
+      <NowCardSkeleton />
     </>
+  );
+}
+/** The card under the board, as tall as the real one (a bus card is shorter): what is under it starts where it will stay. */
+function NowCardSkeleton() {
+  const { mode } = useApp();
+  return (
+    <div className={`hero sk-card sk-now${mode === 'bus' ? ' bus' : ''}`} aria-hidden="true">
+      <div className="sk-line-row"><Sk w="46%" h={22} /><Sk w="24%" h={26} /></div>
+      <Sk w="58%" h={20} /><Sk w="100%" h={14} />
+      <div className="sk-line-row">{[0, 1, 2].map((k) => <Sk key={k} w="28%" h={44} />)}</div>
+      <Sk w="44%" h={22} /><Sk w="76%" h={16} /><Sk w="100%" h={34} />
+    </div>
   );
 }
 function CardSkeleton() {

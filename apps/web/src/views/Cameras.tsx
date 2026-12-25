@@ -3,6 +3,7 @@ import { fmtTime } from '../lib/i18n';
 import { useApp } from '../lib/store';
 import { Pills, Updated, useClosing } from '../ui';
 import { camerasFor, facing, savedFrame } from '../lib/cameras';
+import { FRAME_SIZE } from '../lib/near';
 import { LiveFrame } from './LiveFrame';
 
 export { camerasFor };
@@ -81,8 +82,8 @@ export function CamViewer({ id, onClose }: { id: string; onClose: () => void }) 
           setZoom(zoom ? null : { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 });
         }}>
         {mode === 'live'
-          ? <LiveFrame key={cur} src={latest?.image} at={latest?.captured_at} fallback={savedFrame(cameras, cur)} alt={n(cam?.name)} style={zoomStyle} />
-          : f ? <img src={f.image} alt={n(cam?.name)} referrerPolicy="no-referrer" style={zoomStyle} /> : <div className="cam-ph">{t.noData}</div>}
+          ? <LiveFrame key={cur} eager src={latest?.image} at={latest?.captured_at} fallback={savedFrame(cameras, cur)} alt={n(cam?.name)} style={zoomStyle} />
+          : f ? <img {...FRAME_SIZE} src={f.image} alt={n(cam?.name)} referrerPolicy="no-referrer" style={zoomStyle} /> : <div className="cam-ph">{t.noData}</div>}
         {ids.length > 1 ? (
           <>
             <button type="button" className="cv-nav prev" onClick={() => go(-1)} aria-label={t.camPrev}>‹</button>
@@ -113,7 +114,7 @@ export function CamViewer({ id, onClose }: { id: string; onClose: () => void }) 
 }
 
 export default function Cameras() {
-  const { cameras, network, t, n, direction } = useApp();
+  const { cameras, network, dataDown, t, n, direction } = useApp();
   const [open, setOpen] = useState<string | null>(null);
   const { list, first } = camerasFor(network?.cameras, direction);
   const frame = new Map(cameras?.frames.map((f) => [f.id, f]) ?? []);
@@ -124,11 +125,18 @@ export default function Cameras() {
       <Updated at={cameras?.generated_at} />
       {(['causeway', 'second_link'] as const).map((x) => {
         const group = list.filter((c) => c.crossing === x);
-        if (!group.length) return null;
+        const waiting = !network && !dataDown; // the cards' room is kept until the list comes, so nothing jumps
+        if (!group.length && !waiting) return null;
         return (
           <section key={x} className="cam-group" aria-labelledby={`cg-${x}`}>
             <h2 id={`cg-${x}`} className="section-h">{t[x]}</h2>
             <div className="cams">
+              {waiting ? [0, 1, 2].map((k) => (
+                <div key={k} className="cam" aria-hidden="true">
+                  <div className="cam-ph" />
+                  <div className="cam-cap"><strong>&nbsp;</strong><span className="cam-facing">&nbsp;</span></div>
+                </div>
+              )) : null}
               {group.map((c) => {
                 const f = frame.get(c.id);
                 const way = facing(c);

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useRef, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { quickestCrossing, savesMin, savesShown, shownCrossing } from '../lib/nav';
 import { useApp, useHistory } from '../lib/store';
 import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode, RoadLevel } from '../lib/types';
@@ -685,16 +685,25 @@ function FreshLine({ srcs }: { srcs: Answer['srcs'] }) {
 
 /** Live view: the cameras to check first, swipeable; the full set is one tap away. */
 function LiveStrip({ first }: { first: Crossing }) {
-  const { t, n, network, cameras, direction } = useApp();
+  const { t, n, network, cameras, direction, dataDown } = useApp();
   const [open, setOpen] = useState<string | null>(null);
+  const waiting = !network && !dataDown; // its room is kept until the list comes, so what is under it stays put
   const { list, first: firsts } = camerasFor(network?.cameras, direction);
   const ordered = [...list.filter((c) => c.crossing === first), ...list.filter((c) => c.crossing !== first)]
     .filter((c) => c.views.some((v) => v.direction === direction)).slice(0, 4);
-  if (!ordered.length) return null;
+  // when the quicker crossing changes the order (as the times load), the browser keeps the old first card in view and the
+  // row slides away from its start: put it back, unless someone has already moved the row themselves
+  const row = useRef<HTMLDivElement>(null);
+  const touched = useRef(false);
+  const mark = () => { touched.current = true; };
+  const order = ordered.map((c) => c.id).join();
+  useLayoutEffect(() => { if (row.current && !touched.current) row.current.scrollLeft = 0; }, [order]);
+  if (!ordered.length && !waiting) return null;
   return (
     <section className="live-strip" aria-labelledby="lv-h">
       <header><h2 id="lv-h">{t.liveView}</h2><a href="#/cameras">{t.allCameras}</a></header>
-      <div className="strip-scroll">
+      <div ref={row} className="strip-scroll" onPointerDown={mark} onWheel={mark} onFocus={mark}>
+        {waiting ? [0, 1].map((k) => <div key={k} className="strip-cam" aria-hidden="true"><div className="cam-ph" /></div>) : null}
         {ordered.map((c) => {
           const f = cameras?.frames.find((x) => x.id === c.id);
           return (
@@ -807,9 +816,9 @@ export default function Home({ sharing = false, onShare = () => {}, tripsVersion
           <RushLine />
           <Board answers={shown} sel={{ c: selC, m: mode }} saves={saves} onPick={(c, m) => { pickCrossing(c); setMode(m); }}><OtherWay /></Board>
           <Selected a={selA} mode={mode} />
-          <p className="usual-link"><a className="link-btn" href="#/plan">{t.usualH} →</a></p>
         </>
       )}
+      <p className="usual-link"><a className="link-btn" href="#/plan">{t.usualH} →</a></p>
       <LiveStrip first={selC} />
       <BeforeGo />
       {mode === 'bus' && (favOptions.length > 0 || favRoutes.length > 0) ? (
