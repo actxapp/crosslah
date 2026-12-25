@@ -94,6 +94,15 @@ async function copy(env: Env, fn: string, key: string, maxAge: number, args: unk
   await publish(env, key, body, maxAge);
 }
 
+/** Every history file from one database call (build_histories), each then saved on its own: one failed save does not
+ *  hold back the rest. */
+async function publishHistories(env: Env) {
+  const rows = (await (await rpc(env, 'build_histories', { p_journeys: [...HEADLINES, 'typical'] })).json()) as { journey: string; doc: string }[];
+  const saved = await Promise.allSettled(rows.map((r) => publish(env, `history/${r.journey}.json`, r.doc, 600)));
+  for (const r of saved) if (r.status === 'rejected') console.error(String(r.reason));
+  if (rows.length !== HEADLINES.length + 1) console.error(`build_histories: ${rows.length} files`);
+}
+
 // ---------- cameras ----------
 // LTA refreshes these cameras every 5 minutes. data.gov.sg (official, keyless, Singapore Open Data Licence) serves
 // each frame at a permanent link, so the last hour can be replayed by keeping only the links: no images are stored.
@@ -638,8 +647,7 @@ async function runCron(env: Env, when: Date, force = false) {
   if (m === 37) jobs.push(logAnswers(env).catch((e) => console.error(String(e)))); // past weeks (answers.ts)
   if (force || m % 10 === 3) jobs.push(pollMrt(env, force || (when.getUTCHours() === 16 && m === 23))); // forecast daily ~00:23 SGT
   if (force || m === 5) {
-    for (const j of HEADLINES) jobs.push(copy(env, 'build_history', `history/${j}.json`, 600, { p_journey: j }));
-    jobs.push(copy(env, 'build_history', 'history/typical.json', 600, { p_journey: 'typical' }));
+    jobs.push(publishHistories(env));
   }
   if (force || m % 15 === 7) {
     // network.json / routes.json only when the seed version changed
