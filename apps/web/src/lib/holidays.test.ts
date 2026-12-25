@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayHoliday, holidayFactor, holidayRush } from './holidays';
+import { dayHoliday, effectiveDow, holidayFactor, holidayRush } from './holidays';
 
 // Singapore time → epoch ms
 const sg = (iso: string) => Date.parse(`${iso}+08:00`);
@@ -56,5 +56,30 @@ describe('holidayRush', () => {
   });
   it('the last afternoon, coming back', () => {
     expect(holidayRush(sg('2026-05-03T15:00'), 'jb_to_sg')).toBe('return');
+  });
+});
+
+describe("effectiveDow (the weekday whose usual pattern a day follows; as the server's effective_dow)", () => {
+  it('an ordinary day is its own weekday', () => {
+    expect(effectiveDow(sg('2027-04-14T10:00'))).toBe(3); // Wednesday
+    expect(effectiveDow(sg('2026-12-26T10:00'))).toBe(6); // Saturday
+  });
+  it('a public holiday on a weekday is a Sunday (Christmas 2026, a Friday)', () => {
+    expect(effectiveDow(sg('2026-12-25T00:00'))).toBe(0);
+    expect(effectiveDow(sg('2026-12-25T23:59'))).toBe(0);
+  });
+  it('a Johor-only holiday counts too (Thaipusam, Fri 22 Jan 2027)', () => {
+    expect(effectiveDow(sg('2027-01-22T08:00'))).toBe(0);
+  });
+  it('Monday to Thursday before a holiday is a Friday', () => {
+    expect(effectiveDow(sg('2026-12-24T08:00'))).toBe(5); // Thursday before Christmas
+    expect(effectiveDow(sg('2027-01-21T08:00'))).toBe(5); // Thursday before Thaipusam
+  });
+  it('a Friday or weekend day before a holiday keeps its own weekday', () => {
+    expect(effectiveDow(sg('2027-02-05T08:00'))).toBe(5); // Friday before Chinese New Year
+    expect(effectiveDow(sg('2027-05-16T08:00'))).toBe(0); // Sunday before Hari Raya Haji (Mon 17 May)
+  });
+  it('uses the Singapore date, not the device time zone', () => {
+    expect(effectiveDow(Date.parse('2026-12-24T16:30:00Z'))).toBe(0); // 00:30 on the 25th in Singapore
   });
 });

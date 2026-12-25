@@ -24,6 +24,17 @@ const BLOCKS: Block[] = [...phBlocks(data.sg_ph), ...phBlocks(data.my_ph)];
 const SCHOOL = [...data.sg_school, ...data.my_school] as Block[];
 const inside = (d: string, [a, b]: Block) => d >= a && d <= b;
 
+const PH = new Set([...data.sg_ph, ...data.my_ph]);
+/** The weekday whose usual pattern the Singapore day at `t` follows (0 = Sunday), the server's effective_dow(): a
+ *  public holiday in Singapore or Johor runs like a Sunday, and Monday to Thursday before one like a Friday. On
+ *  Christmas 2026 (a Friday) the plain weekday read the Friday-morning rush into Singapore. */
+export function effectiveDow(t: number): number {
+  const d = sgDay(t), dow = new Date(`${d}T00:00:00Z`).getUTCDay();
+  if (PH.has(d)) return 0;
+  if (PH.has(shift(d, 1)) && dow >= 1 && dow <= 4) return 5;
+  return dow;
+}
+
 /** Holiday factor for a trip starting at epoch ms `t` (1 = ordinary day). */
 export function holidayFactor(t: number, direction: Direction): number {
   const d = sgDay(t), hr = new Date(t + 8 * 3600_000).getUTCHours();

@@ -1,7 +1,7 @@
 import { shownCrossing } from '../lib/nav';
 import Cross from './Cross';
 import { worstWindow } from '../lib/peak';
-import { nextLongWeekend } from '../lib/holidays';
+import { effectiveDow, nextLongWeekend } from '../lib/holidays';
 import { Suspense, useMemo, useState } from 'react';
 import { lazyPage } from './PageBoundary';
 // Trends loads on demand (v1.3.0: keeps the first file under its budget); warmed with the other pages
@@ -133,7 +133,8 @@ function BestTime() {
   const a = useAnswer(c, mode);
   const h = useHistory(`${c}_${direction}`);
   const sg = new Date(now + 8 * 3600_000);
-  const dow = (sg.getUTCDay() + offset) % 7, hour = sg.getUTCHours();
+  // the day's usual pattern: a public holiday like a Sunday, the weekday before one like a Friday
+  const dow = effectiveDow(now + offset * 86400_000), hour = sg.getUTCHours();
   const adj = useHourAdj(c, offset);
   const base = mode === 'bus' ? (a.bus ? busCkptHourly(h?.ciq_typical, h?.typical, dow, a.bus.between, a.bus.outside) : Array(24).fill(null)) : mode === 'walk' ? (c === 'causeway' ? walkHourly(h?.ciq_typical, dow) : Array(24).fill(null)) : driveHourly(h?.ciq_typical, dow, c, direction, mode, adj);
   // forecast rain per hour (NEA for the next 2 hours, then MET Malaysia for JB), shown above the bars

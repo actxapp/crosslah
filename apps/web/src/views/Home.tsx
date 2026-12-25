@@ -16,7 +16,7 @@ import { busCrossing, WALK_MIN } from '../lib/bus';
 import { BRIDGE, busCore, driveInputs, ROAD, walkCore, type LtaDocs } from '../lib/ltaanswer';
 import { usualTotal } from '../lib/journey';
 import { wxAt, wxNow, wxRainMm } from '../lib/weather';
-import { dayHoliday, holidayRush } from '../lib/holidays';
+import { dayHoliday, effectiveDow, holidayRush } from '../lib/holidays';
 import { busCkptHourly, driveHourly, pullSeries, walkHourly, type Series } from '../lib/forecast';
 import { fmtTime, hourLabel } from '../lib/i18n';
 import { TT_FRESH_MS, useTomTom, type TomTom } from '../lib/tomtom';
@@ -110,7 +110,8 @@ function StopLine({ o }: { o: JourneyOption }) {
   const load = live.length ? undefined : o.routes.map((r) => [r, stops?.load?.[o.board]?.[r]] as const).find(([, v]) => v);
   const vol = stops?.volume?.[o.board];
   const sg = new Date(now + 8 * 3600_000);
-  const day = sg.getUTCDay() === 0 || sg.getUTCDay() === 6 ? vol?.weekend : vol?.weekday;
+  const edow = effectiveDow(now); // a public holiday counts as a weekend day
+  const day = edow === 0 || edow === 6 ? vol?.weekend : vol?.weekday;
   const busy = day?.filter((x) => x > 0).sort((a, b) => a - b);
   const pct = day && busy?.length ? Math.round((day[sg.getUTCHours()] / busy[busy.length >> 1]) * 100) : null;
   const mrt = NEAR_MRT[o.board];
@@ -268,7 +269,7 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
   const drive = useDriveEstimate(c, mode, direction, mode === 'car' || mode === 'moto' ? fresh : null, false, mine);
   const adj = useHourAdj(c, 0, direction);
   const sg = new Date(now + 8 * 3600_000);
-  const dow = sg.getUTCDay(), hour = sg.getUTCHours();
+  const dow = effectiveDow(now), hour = sg.getUTCHours();
   if (mode === 'car' || mode === 'moto') {
     const m = Math.max(1, Math.round(drive.road + drive.checkpoints)); // to the minute, so live changes show
     const series = pullSeries(driveHourly(h?.ciq_typical, dow, c, direction, mode, adj), hour, drive.road + drive.checkpoints);

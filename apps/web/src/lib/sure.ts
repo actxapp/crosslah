@@ -1,6 +1,7 @@
 // How sure a crossing time is (v1.6.0): one number when the queue part is live and spread out, a range otherwise.
 // The shared checkpoint times still need at least 5 people (the server sends no spread below that); above it, the
 // range is the spread of their times, wider when they mostly left within the same few minutes (one bus).
+import { effectiveDow } from './holidays';
 import { rangeOf } from './drive';
 import type { Leg, ZoneLive } from './types';
 
@@ -75,7 +76,8 @@ export function bayWait(legs: Leg[], mins: number[], now: number): { expected: n
   const i = legs.findIndex((l, k) => k > first && l.t === 'wait');
   const w = legs[i];
   if (i < 0 || !w || w.t !== 'wait') return null;
-  const sg = new Date(now + 8 * 3600_000), dow = sg.getUTCDay();
+  // a public holiday runs the Sunday timetable
+  const sg = new Date(now + 8 * 3600_000), dow = effectiveDow(now);
   const peak = dow >= 1 && dow <= 5 && PEAK_HOURS.has(sg.getUTCHours());
   return { expected: mins[i] ?? 0, gap: peak ? w.hw.peak : w.hw.off };
 }

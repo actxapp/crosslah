@@ -86,6 +86,9 @@ describe('bayWait', () => {
     expect(bayWait(legs, [3, 10, 4, 6, 9], off)).toEqual({ expected: 4, gap: 15 });
     expect(bayWait(legs, [3, 10, 4, 6, 9], Date.parse('2026-12-26T18:00:00+08:00'))).toEqual({ expected: 4, gap: 15 });
   });
+  it('a public holiday on a weekday runs like a Sunday: the off-peak gap (Christmas 2026 is a Friday)', () => {
+    expect(bayWait(legs, [3, 10, 4, 6, 9], Date.parse('2026-12-25T18:00:00+08:00'))).toEqual({ expected: 4, gap: 15 });
+  });
   it('gives nothing when there is no bay wait after a checkpoint', () => {
     expect(bayWait([wait(5, 10), ciq, ride], [3, 10, 6], peak)).toBeNull();
   });

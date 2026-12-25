@@ -3,7 +3,7 @@
 import type { AdvisoriesDoc, CamerasDoc, Crossing, Direction, HistoryDoc, Mode, Network, Snapshot, StopsDoc } from './types';
 import { bikesFew, bridgeCrawlNow, camsAge, checkpointJams, crowdNow, estimateDrive, floorsOf, jamSigns, slowLocalKm, type DriveInputs } from './drive';
 import { adjustBus, busCrossing, walkParts } from './bus';
-import { holidayFactor } from './holidays';
+import { effectiveDow, holidayFactor } from './holidays';
 
 export type LtaDocs = {
   snapshot: Snapshot | null; advisories: AdvisoriesDoc | null; cameras: CamerasDoc | null;
@@ -19,10 +19,12 @@ export const BRIDGE: Record<Direction, string> = { sg_to_jb: 'cw_bus_sg_jb', jb_
 export function driveInputs(d: LtaDocs, c: Crossing, direction: Direction, mode: 'car' | 'moto', now: number): DriveInputs {
   const { snapshot, advisories, cameras, history: h } = d;
   const sg = new Date(now + 8 * 3600_000);
+  // the usual week as this day runs it: a public holiday like a Sunday, the weekday before one like a Friday
+  const dow = effectiveDow(now);
   // F: usual queue now ÷ quietest hour of the week, summed over this trip's checkpoint zones
   let usualNow = 0, quietest = 0, usualSg = 0;
   for (const [z, cells] of Object.entries(h?.ciq_typical ?? {})) {
-    const cell = cells.find((x) => x[0] === sg.getUTCDay() && x[1] === sg.getUTCHours());
+    const cell = cells.find((x) => x[0] === dow && x[1] === sg.getUTCHours());
     const min = cells.reduce((m, x) => Math.min(m, x[2]), Infinity);
     if (cell && Number.isFinite(min)) { usualNow += cell[2]; quietest += min; if (z.startsWith('sg_')) usualSg += cell[2]; }
   }
@@ -31,7 +33,7 @@ export function driveInputs(d: LtaDocs, c: Crossing, direction: Direction, mode:
   // minutes since each reading was taken, so an older one counts less
   const minsSince = (ms: number | null | undefined) => (ms != null && Number.isFinite(ms) ? (now - ms) / 60_000 : null);
   const roadAge = (k: string) => minsSince(road?.[k] ? road[k][2] * 1000 : null);
-  const crowd = crowdNow(snapshot?.zones, h?.ciq_typical, sg.getUTCDay(), sg.getUTCHours());
+  const crowd = crowdNow(snapshot?.zones, h?.ciq_typical, dow, sg.getUTCHours());
   const q = cameras?.queues?.[`${c}_${direction}`];
   const slowKm = direction === 'sg_to_jb' ? slowLocalKm(advisories, c, now) : null;
   const crawl = bridgeCrawlNow(advisories, c, direction, now);
@@ -39,6 +41,7 @@ export function driveInputs(d: LtaDocs, c: Crossing, direction: Direction, mode:
     crossing: c, direction, mode,
     F: quietest > 0 ? usualNow / quietest : null,
     roadNow: direction === 'sg_to_jb' ? road?.[ROAD[c][0]]?.[0] ?? null : null,
+    roadUsualLta: direction === 'sg_to_jb' ? road?.[ROAD[c][0]]?.[1] ?? null : null,
     slowKmLocal: slowKm,
     jbKmh: direction === 'jb_to_sg' && c === 'causeway' ? pair('jb_ciq_bus_kmh') : null,
     bridge: c === 'causeway' ? pair(BRIDGE[direction]) : null,

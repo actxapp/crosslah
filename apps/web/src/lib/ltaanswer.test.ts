@@ -17,13 +17,33 @@ describe('driveInputs', () => {
     const i = driveInputs(docs, 'causeway', 'sg_to_jb', 'car', now);
     expect(i.F).toBe(1);
     expect(i.roadNow).toBe(9);
+    expect(i.roadUsualLta).toBe(8); // LTA's own usual for this hour, for whether the expressway disagrees
     expect(i.bridge).toEqual([30, 35]);
     expect(i.ages?.road).toBeCloseTo(2);
     expect(i.ttDelay).toBeNull();
     expect(i.ttParts).toBeNull();
   });
+  it('a public holiday reads the usual Sunday, not its own weekday (Christmas 2026 is a Friday)', () => {
+    // Friday 8 am is the morning rush into Singapore (8× the quietest hour); Sunday 8 am is 2×
+    const week = Array.from({ length: 168 }, (_, i) => {
+      const d = Math.floor(i / 24), hr = i % 24;
+      return [d, hr, d === 5 && hr === 8 ? 8 : d === 0 && hr === 8 ? 2 : 1, 0] as [number, number, number, number];
+    });
+    const h: HistoryDoc = { ...history, ciq_typical: { sg_woodlands: week, my_bsi: week } };
+    const xmas = Date.parse('2026-12-25T08:30:00+08:00'), friday = Date.parse('2027-01-08T08:30:00+08:00');
+    expect(driveInputs({ ...docs, history: h }, 'causeway', 'jb_to_sg', 'car', xmas).F).toBe(2);
+    expect(driveInputs({ ...docs, history: h }, 'causeway', 'jb_to_sg', 'car', friday).F).toBe(8);
+  });
+  it('people sharing on a holiday are read against the usual Sunday too', () => {
+    const week = Array.from({ length: 168 }, (_, i) => [Math.floor(i / 24), i % 24, Math.floor(i / 24) === 0 ? 10 : 40, 0] as [number, number, number, number]);
+    const h: HistoryDoc = { ...history, ciq_typical: { sg_woodlands: week } };
+    const xmas = Date.parse('2026-12-25T08:30:00+08:00');
+    const snap: Snapshot = { ...snapshot, zones: { sg_woodlands: [6, 0, 20, 0, 0] } as unknown as Snapshot['zones'] };
+    expect(driveInputs({ ...docs, snapshot: snap, history: h }, 'causeway', 'jb_to_sg', 'car', xmas).crowd).toBe(2);
+  });
   it('coming back there is no SG expressway reading', () => {
     expect(driveInputs(docs, 'causeway', 'jb_to_sg', 'car', now).roadNow).toBeNull();
+    expect(driveInputs(docs, 'causeway', 'jb_to_sg', 'car', now).roadUsualLta).toBeNull();
   });
 });
 

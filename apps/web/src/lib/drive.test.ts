@@ -59,9 +59,93 @@ describe('estimateDrive', () => {
     expect(e.slowest).toBe('jb');
     expect(e.live).toContain('jb');
   });
-  it('JB-side buses faster than usual shorten the road a little, never the checkpoint', () => {
+  it('JB-side buses faster than usual shorten the road a little, and the JB checkpoint down to 0.6× usual (v1.6.4)', () => {
+    const calm = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null });
     const e = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null, jbKmh: [40, 25] });
     expect(e.road).toBeCloseTo((10 + 2 * 8) / 3, 5);
+    expect(e.stages.jb).toBeCloseTo((calm.stages.jb + 2 * calm.stages.jb * (25 / 40)) / 3, 5);
+    const empty = estimateDrive({ ...base, direction: 'jb_to_sg', roadNow: null, jbKmh: [100, 25] });
+    expect(empty.stages.jb).toBeCloseTo((calm.stages.jb + 2 * calm.stages.jb * 0.6) / 3, 5);
+  });
+});
+
+describe('live readings that clearly disagree with the usual (v1.6.4)', () => {
+  it("the expressway votes against LTA's own measured usual, not the modelled one", () => {
+    const peak: DriveInputs = { ...base, F: 4, roadNow: 9, roadUsualLta: 9, bridge: [2, 7] };
+    const p0 = estimateDrive({ ...base, F: 4, roadNow: null });
+    const L = (2 / 7) ** 0.6;
+    // BKE at its usual time: no vote, so the quiet bridge alone keeps the usual at full weight
+    expect(estimateDrive(peak).stages.jb).toBeCloseTo((p0.stages.jb + 2 * p0.stages.jb * L) / 3, 5);
+    // BKE at half its usual: a second quieter reading, so the usual counts half
+    expect(estimateDrive({ ...peak, roadUsualLta: 18 }).stages.jb).toBeCloseTo((0.5 * p0.stages.jb + 2 * p0.stages.jb * L) / 2.5, 5);
+    // no measured usual: the expressway does not vote
+    expect(estimateDrive({ ...peak, roadUsualLta: null }).stages.jb).toBeCloseTo((p0.stages.jb + 2 * p0.stages.jb * L) / 3, 5);
+  });
+  it('a bus reading with a zero in it never votes', () => {
+    const e = estimateDrive({ ...back, bridge: [2, 0], jbKmh: [40, 25], crowd: 0.5, crowdN: 15 });
+    const one = estimateDrive({ ...back, jbKmh: [40, 25], crowd: 0.5, crowdN: 15 });
+    expect(e.stages.jb).toBeCloseTo(one.stages.jb, 5); // the bad bridge pair adds nothing, and the buses still vote
+  });
+  it('the cameras are one vote: their stages averaged', () => {
+    const cams = estimateDrive({ ...back, cams: { sg: 0.3, bridge: 0.3 }, ages: { cams: 1 }, crowd: 0.5, crowdN: 15 });
+    const usual = estimateDrive({ ...back, crowd: 0.5, crowdN: 15 });
+    expect(cams.stages.bridge).toBeCloseTo((0.5 * calm.stages.bridge + 1 * calm.stages.bridge * 0.6) / 1.5, 5);
+    expect(cams.stages.sg).toBeLessThan(usual.stages.sg);
+  });
+  it('a free-flowing LTA expressway can bring the road under its usual (incident minutes still add on top)', () => {
+    const peak: DriveInputs = { ...base, F: 4, roadNow: 9 }; // usual road 10 × √4 = 20; LTA says free flow (10)
+    expect(estimateDrive(peak).road).toBeCloseTo((20 + 4 * 10) / 5, 5);
+  });
+  const back: DriveInputs = { ...base, direction: 'jb_to_sg', roadNow: null };
+  const calm = estimateDrive(back);
+  it('a quiet bridge can pull its stages down to 0.4× usual, not just 0.7×', () => {
+    const e = estimateDrive({ ...back, bridge: [1, 10] }); // 0.1× usual; 0.1^0.6 = 0.25 → floor 0.4
+    expect(e.stages.bridge).toBeCloseTo((calm.stages.bridge + 2 * calm.stages.bridge * 0.4) / 3, 5);
+    expect(e.stages.sg).toBeCloseTo((calm.stages.sg + 2 * calm.stages.sg * 0.4) / 3, 5);
+  });
+  it('bus readings are one source: Causeway bridge buses and JB buses both quiet keep the usual at full weight', () => {
+    // buses queue in their own lanes while passengers clear immigration, so two bus readings are one kind of evidence
+    const L = (2 / 7) ** 0.6;
+    const e = estimateDrive({ ...back, bridge: [2, 7], jbKmh: [40, 25] }); // 25 Dec 2026 08:13: 2 min vs 7; 20 vs 14 km/h
+    expect(e.stages.sg).toBeCloseTo((calm.stages.sg + 2 * calm.stages.sg * L) / 3, 5);
+    expect(e.stages.jb).toBeCloseTo((calm.stages.jb + 2 * calm.stages.jb * (25 / 40)) / 3, 5);
+  });
+  it('a bus reading and people sharing, both clearly quieter: the usual counts half', () => {
+    const L = (2 / 7) ** 0.6;
+    const e = estimateDrive({ ...back, bridge: [2, 7], crowd: 0.5, crowdN: 15 });
+    expect(e.stages.sg).toBeCloseTo((0.5 * calm.stages.sg + 2 * calm.stages.sg * L + 3 * calm.stages.sg * 0.6) / 5.5, 5);
+    expect(e.stages.bridge).toBeCloseTo((0.5 * calm.stages.bridge + 2 * calm.stages.bridge * L) / 2.5, 5);
+  });
+  it('a bus reading and people sharing, both clearly busier: the usual counts half', () => {
+    const e = estimateDrive({ ...back, jbKmh: [10, 25], crowd: 2, crowdN: 15 });
+    expect(e.stages.sg).toBeCloseTo((0.5 * calm.stages.sg + 3 * calm.stages.sg * 2) / 3.5, 5);
+  });
+  it('the LTA expressway and the bridge, both clearly quieter (SG → JB): the usual counts half', () => {
+    const peak: DriveInputs = { ...base, F: 4, roadNow: null };
+    const p0 = estimateDrive(peak);
+    const L = (2 / 7) ** 0.6;
+    const e = estimateDrive({ ...peak, roadNow: 9, roadUsualLta: 18, bridge: [2, 7] }); // BKE at half LTA's usual
+    expect(e.stages.jb).toBeCloseTo((0.5 * p0.stages.jb + 2 * p0.stages.jb * L) / 2.5, 5);
+  });
+  it('readings that disagree with each other keep the usual at full weight', () => {
+    const L = (2 / 7) ** 0.6;
+    const e = estimateDrive({ ...back, bridge: [2, 7], crowd: 2, crowdN: 15 }); // bridge quiet, people slow
+    expect(e.stages.sg).toBeCloseTo((calm.stages.sg + 2 * calm.stages.sg * L + 3 * calm.stages.sg * 2) / 6, 5);
+  });
+  it('one reading alone, however clear, keeps the usual at full weight', () => {
+    const L = (2 / 7) ** 0.6;
+    const e = estimateDrive({ ...back, bridge: [2, 7] });
+    expect(e.stages.sg).toBeCloseTo((calm.stages.sg + 2 * calm.stages.sg * L) / 3, 5);
+  });
+  it('readings within 25% of the usual are not counted as disagreeing', () => {
+    const L = (2 / 7) ** 0.6;
+    const e = estimateDrive({ ...back, bridge: [2, 7], crowd: 0.8, crowdN: 15 });
+    expect(e.stages.sg).toBeCloseTo((calm.stages.sg + 2 * calm.stages.sg * L + 3 * calm.stages.sg * 0.8) / 6, 5);
+  });
+  it('agreeing readings make the estimate surer (a narrower range)', () => {
+    const one = estimateDrive({ ...back, bridge: [2, 7], crowd: 0.8, crowdN: 15 });
+    const two = estimateDrive({ ...back, bridge: [2, 7], crowd: 0.5, crowdN: 15 });
+    expect(two.conf).toBeGreaterThan(one.conf);
   });
 });
 
