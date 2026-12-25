@@ -77,6 +77,11 @@ come from `tools/simulator/src/demand.ts` and `data/network/holidays.json`.
 Network data: edit `data/network/*.csv|json`, then run `npm run network:build` (regenerates `supabase/seed.sql`, including
 route patterns, time-rule variants and journey options) and `npm run db:reset`.
 
+These lists (places, stops, routes, options, cameras, and the `rts` and `k_anonymity` settings) are cached at the edge and on
+phones. Any edit in the database gives them a new version (triggers in `20261229090000_list_versions.sql`); the Worker
+publishes them again within a minute and open pages fetch them. A migration that changes `build_network` or `build_routes`
+themselves must also set a new version: `update stops set id = id;`.
+
 ## Deploy
 
 1. Supabase: create 2 free projects (staging, production). Enable pg_cron (Database → Extensions). The migrations create the Storage bucket `data` and make it private (v1.6.2); only the service key reads it.

@@ -1,7 +1,9 @@
+import { keptList, listPath, listStale } from './lists';
 import { shared } from './once';
 import { withPlainName } from './places';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DICTS, type Lang, type Named, type T } from './i18n';
+import { BUILD_ID } from './update';
 import type { AdvisoriesDoc, CamerasDoc, CommunityDoc, Crossing, Direction, FxDoc, HistoryDoc, Mode, Network, RoutesDoc, Snapshot, StopsDoc, ZoneProps } from './types';
 
 export const DATA_BASE = (import.meta.env.VITE_DATA_BASE as string | undefined) ?? '/data';
@@ -19,6 +21,10 @@ export function lsSet(k: string, v: unknown) {
   try {
     localStorage.setItem(k, JSON.stringify(v));
   } catch { /* private mode / quota */ }
+}
+
+function lsDrop(k: string) {
+  try { localStorage.removeItem(k); } catch { /* private mode */ }
 }
 
 // ---------- theme ----------
@@ -58,7 +64,6 @@ function usePolled<V>(path: string, everyMs: number): [V | null, boolean, number
     let stopped = false;
     let busy = false;
     const tick = async () => {
-      let ok = true;
       if (document.visibilityState === 'visible') {
         busy = true;
         try {
@@ -66,19 +71,18 @@ function usePolled<V>(path: string, everyMs: number): [V | null, boolean, number
           if (!stopped) {
             setV(j);
             setFailed(false);
-            if (path !== 'network.json') lsSet(`bp.cache.${path}`, j);
+            lsSet(`bp.cache.${path}`, j);
           }
         } catch {
-          ok = false; // keep last value; staleness is shown
+          // keep last value; staleness is shown
           if (!stopped) setFailed(true);
         } finally {
           busy = false;
         }
       }
-      if (!stopped) setPolledAt(Date.now());
-      // one-off files still retry until they load once
-      const next = everyMs > 0 ? everyMs : ok ? 0 : 30_000;
-      if (!stopped && next > 0) timer = setTimeout(tick, next);
+      if (stopped) return;
+      setPolledAt(Date.now());
+      timer = setTimeout(tick, everyMs);
     };
     const onVis = () => {
       // a fetch still in flight will schedule the next one itself; starting another would double the polling
@@ -96,6 +100,35 @@ function usePolled<V>(path: string, everyMs: number): [V | null, boolean, number
     };
   }, [path, everyMs]);
   return [v, failed, polledAt];
+}
+
+/** A list that rarely changes (lists.ts): kept on the phone, downloaded again only when `net`, the published version the
+ *  live data names, is not the kept one. `polledAt`: when the live data last answered (0: not yet). */
+function useList<V extends { v: string }>(path: string, net: string | undefined, polledAt: number): [V | null, boolean] {
+  const key = `bp.list.${path}`;
+  const [doc, setDoc] = useState<V | null>(() => keptList<V>(lsGet<unknown>(key, null), BUILD_ID));
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const asked = useRef<{ net: string | undefined; tries: number }>({ net: undefined, tries: 0 });
+  const busy = useRef(false);
+  const v = doc?.v;
+  useEffect(() => {
+    if (asked.current.net !== net) asked.current = { net, tries: 0 };
+    if (busy.current || !listStale({ doc, net, answered: polledAt > 0, tries: asked.current.tries })) return;
+    if (doc && document.visibilityState !== 'visible') return; // the next poll in view asks
+    busy.current = true;
+    asked.current.tries++;
+    getJson<V>(listPath(path, net)).then(
+      (j) => { busy.current = false; setDoc(j); setFailed(false); lsSet(key, { b: BUILD_ID, d: j }); lsDrop(`bp.cache.${path}`); },
+      () => {
+        busy.current = false;
+        if (asked.current.net === net) asked.current.tries--; // only an answer with another version counts as a try
+        setFailed(true);
+        setTimeout(() => setRetry((x) => x + 1), 30_000);
+      },
+    );
+  }, [path, net, polledAt, retry, v]); // eslint-disable-line react-hooks/exhaustive-deps -- v stands for doc: the same version again waits for the next poll
+  return [doc, failed];
 }
 
 export function useHistory(journey: string) {
@@ -190,14 +223,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.documentElement.dataset.lang = lang;
   }, [lang]);
 
-  const [network, netFailed] = usePolled<Network>('network.json', 0);
-  const [routes] = usePolled<RoutesDoc>('routes.json', 0);
   // the four per-minute files arrive as one request (/data/live.json); a part the server could not read keeps its last copy
   const [live, snapFailed, snapAt] = usePolled<LiveDoc>('live.json', 60_000);
   const last = useRef<LiveDoc>({ snapshot: null, stops: null, cameras: null, advisories: null, community: null });
   if (live) for (const k of ['snapshot', 'stops', 'cameras', 'advisories', 'community'] as const) if (live[k]) (last.current as Record<string, unknown>)[k] = live[k];
   const { snapshot, stops, cameras, advisories } = last.current;
   const community = last.current.community ?? null;
+  const net = snapshot?.net ?? undefined;
+  const answeredAt = live && !snapFailed ? snapAt : 0;
+  const [network, netFailed] = useList<Network>('network.json', net, answeredAt);
+  const [routes] = useList<RoutesDoc>('routes.json', net, answeredAt);
   const [fx] = usePolled<FxDoc>('fx.json', 3600_000);
   // nothing to show: the core files failed and there's no saved copy
   const dataDown = (!network && netFailed) || (!snapshot && snapFailed);

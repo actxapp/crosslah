@@ -8,6 +8,7 @@
 // GPS writes go browser -> Supabase RPC directly.
 
 import { LIVE_PARTS, liveBundle } from './live';
+import { docVersion, listVersions, reread, versioned } from './lists';
 import { handleFeedback, handleHello } from './usage';
 import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
 import { answerRows, trialRows } from './answers';
@@ -52,7 +53,7 @@ const HEADLINES = ['causeway_sg_to_jb', 'causeway_jb_to_sg', 'second_link_sg_to_
 /** data.gov.sg request, with our API key when one is set (higher rate limit); see dgs.ts. */
 const dgs = (env: Env, url: string) => dgsFetch(url, env.DATA_GOV_SG_KEY);
 
-async function rpc(env: Env, fn: string, args: unknown = {}): Promise<Response> {
+async function rpc(env: Env, fn: string, args: unknown = {}, signal?: AbortSignal): Promise<Response> {
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: 'POST',
     headers: {
@@ -61,12 +62,13 @@ async function rpc(env: Env, fn: string, args: unknown = {}): Promise<Response> 
       'content-type': 'application/json',
     },
     body: JSON.stringify(args),
+    signal,
   });
   if (!res.ok) throw new Error(`rpc ${fn} ${res.status}: ${await res.text()}`);
   return res;
 }
 
-async function publish(env: Env, key: string, body: string, maxAge: number) {
+async function publish(env: Env, key: string, body: string, maxAge: number, signal?: AbortSignal) {
   const res = await fetch(`${env.SUPABASE_URL}/storage/v1/object/data/${key}`, {
     method: 'POST',
     headers: {
@@ -77,6 +79,7 @@ async function publish(env: Env, key: string, body: string, maxAge: number) {
       'x-upsert': 'true',
     },
     body,
+    signal,
   });
   if (!res.ok) throw new Error(`storage ${key} ${res.status}: ${await res.text()}`);
 }
@@ -92,6 +95,19 @@ function readData(env: Env, key: string): Promise<Response> {
 async function copy(env: Env, fn: string, key: string, maxAge: number, args: unknown = {}) {
   const body = await (await rpc(env, fn, args)).text();
   await publish(env, key, body, maxAge);
+  return body;
+}
+
+/** The lists that rarely change (lists.ts): published again only after an edit, both files before the version is marked
+ *  as published, so a page never hears of a version it cannot get. */
+async function publishLists(env: Env, version: string | null) {
+  // done or given up before the next minute's run, so a slow upload cannot land on top of a newer one
+  const signal = AbortSignal.timeout(45_000);
+  const [net, routes] = await Promise.all(['build_network', 'build_routes'].map(async (fn) => (await rpc(env, fn, {}, signal)).text()));
+  // 30 s in storage's own cache, like the live files: after an edit the Worker must get the new file, not a kept one
+  await publish(env, 'routes.json', routes, 30, signal);
+  await publish(env, 'network.json', net, 30, signal);
+  if (version) await rpc(env, 'mark_network_published', { p_version: version }, signal);
 }
 
 /** Every history file from one database call (build_histories), each then saved on its own: one failed save does not
@@ -326,11 +342,15 @@ async function pollRoads(env: Env) {
 const MRT: Record<string, string[]> = { NSL: ['NS7', 'NS8', 'NS9'], TEL: ['TE1', 'TE2'], EWL: ['EW33'] };
 const JB_CIQ: [number, number] = [1.4647, 103.7662];
 
-async function pollBusLoad(env: Env) {
+/** Every stop our LTA-run routes (160, 170, 170X, 950) call at, both sides of the border; codes without services are
+ *  PV-only. Kept until the lists are edited (lists.ts). */
+let busTargets: ((version: string | null) => Promise<{ code: string; services: string[] }[]>) | undefined;
+
+async function pollBusLoad(env: Env, version: string | null) {
   if (!env.LTA_DATAMALL_KEY) return;
-  // every stop our LTA-run routes (160, 170, 170X, 950) call at, both sides of the border; codes without services are PV-only
-  const targets = ((await (await rpc(env, 'crowd_targets')).json()) as { code: string; services: string[] }[])
-    .filter((t) => t.services.length);
+  busTargets ??= versioned(async () => ((await (await rpc(env, 'crowd_targets')).json()) as { code: string; services: string[] }[])
+    .filter((t) => t.services.length));
+  const targets = await busTargets(version);
   type Next = { EstimatedArrival?: string; Load?: string; Monitored?: number; Latitude?: string; Longitude?: string; Feature?: string };
   type Svc = { ServiceNo: string; NextBus?: Next; NextBus2?: Next; NextBus3?: Next };
   const now = Date.now();
@@ -636,29 +656,21 @@ async function ltaDocs(env: Env) {
 // ---------- cron dispatch ----------
 async function runCron(env: Env, when: Date, force = false) {
   const m = when.getUTCMinutes();
-  const jobs: Promise<unknown>[] = [copy(env, 'build_snapshot', 'snapshot.json', 30), copy(env, 'build_community', 'community.json', 30)];
+  const snapshot = copy(env, 'build_snapshot', 'snapshot.json', 30);
+  const lists = snapshot.then(listVersions, () => ({ live: null, next: null })); // a failed snapshot is logged below
+  const jobs: Promise<unknown>[] = [snapshot, copy(env, 'build_community', 'community.json', 30)];
+  jobs.push(lists.then((l) => (l.next || force ? publishLists(env, l.next) : undefined)));
   if (force || m % 3 === 0) jobs.push(copy(env, 'build_stops', 'stops.json', 30));
   jobs.push(publishCameras(env));
   if (force || m === 11) jobs.push(publishFx(env)); // hourly; BNM publishes the noon rate once a day
   if (force || m % 5 === 0) jobs.push(pollRoads(env));
-  if (force || m % 2 === 0) jobs.push(pollBusLoad(env), pollJbBuses(env, !force));
+  if (force || m % 2 === 0) jobs.push(lists.then((l) => pollBusLoad(env, l.next ?? l.live)), pollJbBuses(env, !force));
   if (force || m % 2 === 1) jobs.push(publishAdvisories(env, m)); // notices + taxis every 2 min, road speeds in 8 batches
   if (m % 5 === 2) jobs.push(logJamChecks(env).catch((e) => console.error(String(e)))); // watch-only (jamcheck.ts)
   if (m === 37) jobs.push(logAnswers(env).catch((e) => console.error(String(e)))); // past weeks (answers.ts)
   if (force || m % 10 === 3) jobs.push(pollMrt(env, force || (when.getUTCHours() === 16 && m === 23))); // forecast daily ~00:23 SGT
   if (force || m === 5) {
     jobs.push(publishHistories(env));
-  }
-  if (force || m % 15 === 7) {
-    // network.json / routes.json only when the seed version changed
-    jobs.push((async () => {
-      const v = (await (await rpc(env, 'network_publish_needed')).json()) as string | null;
-      if (!v && !force) return;
-      const [net, routes] = await Promise.all([rpc(env, 'build_network'), rpc(env, 'build_routes')]);
-      await publish(env, 'routes.json', await routes.text(), 3600);
-      await publish(env, 'network.json', await net.text(), 3600);
-      if (v) await rpc(env, 'mark_network_published', { p_version: v });
-    })());
   }
   const results = await Promise.allSettled(jobs);
   for (const r of results) if (r.status === 'rejected') console.error(String(r.reason));
@@ -667,6 +679,8 @@ async function runCron(env: Env, when: Date, force = false) {
 // ---------- reads: edge-cached proxy to the private bucket ----------
 const TTL: [RegExp, number][] = [[/^(snapshot|stops|community)\.json$/, 60], [/^(cameras|advisories)\.json$/, 60], [/^fx\.json$/, 3600], [/^history\/[a-z0-9_]+\.json$/, 600], [/^(network|routes)\.json$/, 3600]];
 
+const LISTS = /^(network|routes)\.json$/;
+
 async function serveData(req: Request, url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
   const key = url.pathname.slice('/data/'.length);
   const ttl = TTL.find(([re]) => re.test(key))?.[1];
@@ -674,12 +688,26 @@ async function serveData(req: Request, url: URL, env: Env, ctx: ExecutionContext
   const cacheKey = new Request(`${url.origin}/data/v2/${key}`); // ignore query strings; v2: no open CORS header (v1.6.2)
   const cache = caches.default;
   const hit = await cache.match(cacheKey);
-  if (hit) return hit;
-  const origin = await readData(env, key);
-  if (!origin.ok) return new Response('not found', { status: origin.status === 400 ? 404 : origin.status });
-  const res = new Response(origin.body, {
-    headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${ttl}` },
-  });
+  const list = LISTS.test(key); // the page names the version it wants, so an edit does not wait for the TTL (lists.ts)
+  if (hit && !(list && reread(hit.headers, url.searchParams.get('v'), Date.now()))) return hit;
+  let origin: Response | null = null;
+  let body: string | ReadableStream | null = null;
+  try {
+    origin = await readData(env, key);
+    if (origin.ok) body = list ? await origin.text() : origin.body;
+  } catch (e) {
+    if (!hit) throw e;
+    origin = null;
+  }
+  // a list that cannot be read again now: the copy we have, for another minute
+  if (!origin?.ok && hit) body = await hit.text();
+  else if (!origin?.ok) return new Response('not found', { status: !origin || origin.status === 400 ? 404 : origin.status });
+  const headers = new Headers({ 'content-type': 'application/json', 'cache-control': `public, max-age=${ttl}` });
+  if (list) {
+    headers.set('x-list-version', docVersion(body as string) ?? '');
+    headers.set('x-read-at', String(Date.now()));
+  }
+  const res = new Response(body, { headers });
   ctx.waitUntil(cache.put(cacheKey, res.clone()));
   return res;
 }

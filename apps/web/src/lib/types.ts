@@ -87,6 +87,8 @@ export type RoadCell = [number, number, RoadLevel, number, 1 | 3 | 4 | null, Roa
 
 export interface Snapshot {
   generated_at: string;
+  /** the version of the published network.json and routes.json; the phone keeps those files until it changes (lists.ts) */
+  net?: string | null;
   computed_at: string | null;
   zones: Record<string, ZoneLive>;
   journeys: Record<string, JourneyLive>;
