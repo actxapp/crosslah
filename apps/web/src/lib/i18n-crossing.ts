@@ -18,6 +18,10 @@ const en = {
   tripTitleBridgeAbout: (n: string, m: number) => `I crossed the ${n} in about ${m} min`,
   about: (n: number, min: string) => `about ${n} ${min}`, aboutWord: 'about',
   estNote: (place: string) => `${place} is estimated: your phone was locked there. Open crosslah! there next time for the exact time.`,
+  liveTitle: 'My crossing, live', liveTrip: (c: string, d: 'sg_to_jb' | 'jb_to_sg') => `${c} into ${d === 'sg_to_jb' ? 'JB' : 'Singapore'}`,
+  liveSoFarRest: 'min so far', liveSince: (t: string) => `seen from ${t}`, liveSeen: (t: string) => `last seen ${t}`,
+  liveAhead: (n: number) => `About ${n} min more, by crosslah!'s estimate`,
+  liveFoot: 'Timed on my phone with crosslah! Live times for everyone at crosslah.app',
 };
 export type CrossingWords = typeof en;
 const ms: CrossingWords = {
@@ -36,6 +40,10 @@ const ms: CrossingWords = {
   tripTitleBridgeAbout: (n: string, m: number) => `Saya melintas ${n} dalam kira-kira ${m} min`,
   about: (n: number, min: string) => `kira-kira ${n} ${min}`, aboutWord: 'kira-kira',
   estNote: (place: string) => `${place} dianggarkan: telefon anda dikunci di sana. Buka crosslah! di sana lain kali untuk masa yang tepat.`,
+  liveTitle: 'Lintasan saya, langsung', liveTrip: (c, d) => `${c} ke ${d === 'sg_to_jb' ? 'JB' : 'Singapura'}`,
+  liveSoFarRest: 'min setakat ini', liveSince: (t) => `dilihat sejak ${t}`, liveSeen: (t) => `kali terakhir dilihat ${t}`,
+  liveAhead: (n) => `Kira-kira ${n} min lagi, anggaran crosslah!`,
+  liveFoot: 'Dikira masa di telefon saya dengan crosslah! Masa langsung untuk semua di crosslah.app',
 };
 const zh: CrossingWords = {
   shareNew: '新功能：分享时，你的手机也会保存你自己的过关记录 48 小时，方便你查看。不会发送任何新数据。',
@@ -53,6 +61,10 @@ const zh: CrossingWords = {
   tripTitleBridgeAbout: (n: string, m: number) => `我约 ${m} 分钟过${n}`,
   about: (n: number, min: string) => `约 ${n} ${min}`, aboutWord: '约',
   estNote: (place: string) => `${place}为估算：当时手机已锁屏。下次在那里打开 crosslah!，就能得到准确时间。`,
+  liveTitle: '我的过关实况', liveTrip: (c, d) => `经${c}${d === 'sg_to_jb' ? '去新山' : '去新加坡'}`,
+  liveSoFarRest: '分钟（至今）', liveSince: (t) => `${t} 起`, liveSeen: (t) => `最后一次 ${t}`,
+  liveAhead: (n) => `约再 ${n} 分钟（crosslah! 估计）`,
+  liveFoot: '用 crosslah! 在手机上计时。大家的实时过关时间在 crosslah.app',
 };
 const ta: CrossingWords = {
   shareNew: 'புதியது: நீங்கள் பகிரும்போது, உங்கள் சொந்தக் கடப்புகளை உங்களுக்குக் காட்ட உங்கள் தொலைபேசி 48 மணி நேரம் வைத்திருக்கும். புதிதாக எதுவும் அனுப்பப்படாது.',
@@ -70,5 +82,9 @@ const ta: CrossingWords = {
   tripTitleBridgeAbout: (n: string, m: number) => `${n}: சுமார் ${m} நிமிடத்தில் கடந்தேன்`,
   about: (n: number, min: string) => `சுமார் ${n} ${min}`, aboutWord: 'சுமார்',
   estNote: (place: string) => `${place} மதிப்பீடு: அங்கே உங்கள் தொலைபேசி பூட்டப்பட்டிருந்தது. அடுத்த முறை அங்கே crosslah!-ஐத் திறந்தால் சரியான நேரம் கிடைக்கும்.`,
+  liveTitle: 'என் கடப்பு, நேரலை', liveTrip: (c, d) => `${c} வழியாக ${d === 'sg_to_jb' ? 'JB-க்கு' : 'சிங்கப்பூருக்கு'}`,
+  liveSoFarRest: 'நிமி இதுவரை', liveSince: (t) => `${t} முதல்`, liveSeen: (t) => `கடைசியாக ${t}`,
+  liveAhead: (n) => `இன்னும் சுமார் ${n} நிமி, crosslah! மதிப்பீடு`,
+  liveFoot: 'crosslah! மூலம் என் தொலைபேசியில் நேரம் கணக்கிடப்பட்டது. அனைவருக்குமான நேரலை நேரங்கள் crosslah.app-இல்',
 };
 export const CROSSING_WORDS: Record<Lang, CrossingWords> = { en, ms, zh, ta };

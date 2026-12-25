@@ -1,11 +1,14 @@
 // The story card: the whole board as a 1080 × 1920 image to share (Instagram story and the rest of the phone's share
 // sheet). LTA data only, like the logo gauge: TomTom's results may not be shared. Made on the phone; nothing uploaded.
-// Design: docs/superpowers/specs/2026-12-20-story-card-design.md.
+// Design: docs/superpowers/specs/2026-12-20-story-card-design.md; the looks (v1.6.8): 2026-12-25-share-looks-design.md.
 import type { Dict, Lang } from './i18n';
 import type { Crossing, Direction } from './types';
 import { gaugeAngle } from './gauge';
-import { DIAL_ARCS, DIAL_COLORS, DIAL_NEEDLE } from './dial';
 import type { Level, Lv } from './levels';
+import type { FestId } from './festive';
+import type { LookId } from './story/looks';
+import { drawLook } from './story/looks-draw';
+import { toPng } from './story/paint';
 
 export type StoryMode = 'car' | 'moto' | 'bus';
 export type StoryCell = { m: number; lo: number | null; hi: number | null; level: Level } | null;
@@ -17,9 +20,17 @@ export type StoryInput = {
   cells: Record<Direction, Record<Crossing, Record<StoryMode, StoryCell>>>;
 };
 export type StoryRow = { name: string; level: Level; word: string; cells: StoryCell[] };
+export type StoryCar = { c: Crossing; d: Direction; name: string; m: number | null; level: Level; word: string };
 export type StoryModel = {
-  level: Lv; deg: number; day: string; clock: string; head: string; line: string; ask: string;
+  level: Lv; deg: number; day: string; dayShort: string; clock: string; clock24: string; head: string; line: string; ask: string;
   dirs: { name: string; rows: StoryRow[] }[];
+  /** the four car trips, Causeway first, into JB first */
+  cars: StoryCar[];
+  /** the quickest car trip each way */
+  fast: Record<Direction, { crossing: string; m: number; level: Level; word: string } | null>;
+  /** lowest to highest minutes over the four trips */
+  ranges: Record<'moto' | 'bus', [number, number] | null>;
+  words: StoryWords;
   file: string;
 };
 
@@ -30,11 +41,15 @@ const LOCALE: Record<Lang, string> = { en: 'en-SG', ms: 'ms-MY', zh: 'zh-SG', ta
 const SG = 'Asia/Singapore';
 
 /** The card's own words: they are needed only once the card is drawn, so they live here, out of the first download. */
-type StoryWords = {
+export type StoryWords = {
   storyNow: string[]; storyAsk: string;
   storyTrip: (crossing: string, dir: string, mode: string) => string;
   storySlowest: (trip: string, m: number) => string;
   storyWorst: (trip: string, m: number, hi: number) => string;
+  /** v1.6.8, the looks */
+  tag: string; tagShort: string; motoShort: string; flapHead: string; fastJb: string; fastSg: string; intoJb: string; intoSg: string;
+  jbShore: string; sgShore: string; rangesLine: (moto: string | null, bus: string | null) => string; motoAny: string; busAny: string;
+  stampHead: string; stampNote: string; greet: Record<FestId, string>;
 };
 export const STORY_WORDS: Record<Lang, StoryWords> = {
   en: {
@@ -42,24 +57,52 @@ export const STORY_WORDS: Record<Lang, StoryWords> = {
     storyTrip: (crossing, dir, mode) => `${crossing} into ${dir === 'sg_to_jb' ? 'JB' : 'Singapore'} by ${mode === 'car' ? 'car' : mode === 'moto' ? 'motorbike' : 'bus'}`,
     storySlowest: (trip, m) => `Slowest: ${trip}, about ${m} min`,
     storyWorst: (trip, m, hi) => `${trip}: about ${m} min, could be up to ${hi} if it gets worse`,
+    tag: 'Jam or not? Check first lah!', tagShort: 'Check first lah!', motoShort: 'Moto', flapHead: 'Crossing now',
+    fastJb: 'Fastest by car into JB now', fastSg: 'Fastest by car into Singapore', intoJb: 'Into JB', intoSg: 'Into Singapore',
+    jbShore: 'Johor Bahru', sgShore: 'Singapore',
+    rangesLine: (moto, bus) => ['Car times.', moto ? `Motorbike ${moto} min` : '', bus ? `bus ${bus} min` : ''].filter(Boolean).join(' ').replace(/min bus/, 'min, bus') + (moto || bus ? '.' : ''),
+    motoAny: 'Motorbike, either way', busAny: 'Bus, checkpoint to checkpoint',
+    stampHead: 'Crossing record', stampNote: 'Stamped by crosslah!, not an official record',
+    greet: { christmas: 'Merry Christmas!', newyear: 'Happy New Year!', cny: 'Happy Chinese New Year!', raya: 'Selamat Hari Raya!', deepavali: 'Happy Deepavali!', sg_national: 'Happy National Day, Singapore!', merdeka: 'Selamat Hari Merdeka!' },
   },
   ms: {
     storyNow: ['', 'Lengang sekarang', 'Biasa sekarang', 'Sibuk sekarang', 'Sesak sekarang', 'Sangat sesak sekarang'], storyAsk: 'Sesak atau tidak? Semak dahulu lah!',
     storyTrip: (crossing, dir, mode) => `${crossing} ke ${dir === 'sg_to_jb' ? 'JB' : 'Singapura'} dengan ${mode === 'car' ? 'kereta' : mode === 'moto' ? 'motosikal' : 'bas'}`,
     storySlowest: (trip, m) => `Paling perlahan: ${trip}, kira-kira ${m} min`,
     storyWorst: (trip, m, hi) => `${trip}: kira-kira ${m} min, boleh mencecah ${hi} jika bertambah teruk`,
+    tag: 'Sesak atau tidak? Semak dahulu lah!', tagShort: 'Semak dahulu lah!', motoShort: 'Motor', flapHead: 'Melintas sekarang',
+    fastJb: 'Paling pantas dengan kereta ke JB', fastSg: 'Paling pantas dengan kereta ke Singapura', intoJb: 'Ke JB', intoSg: 'Ke Singapura',
+    jbShore: 'Johor Bahru', sgShore: 'Singapura',
+    rangesLine: (moto, bus) => ['Masa kereta.', moto ? `Motosikal ${moto} min` : '', bus ? `bas ${bus} min` : ''].filter(Boolean).join(' ').replace(/min bas/, 'min, bas') + (moto || bus ? '.' : ''),
+    motoAny: 'Motosikal, kedua-dua arah', busAny: 'Bas, antara pusat pemeriksaan',
+    stampHead: 'Rekod lintasan', stampNote: 'Dicop oleh crosslah!, bukan rekod rasmi',
+    greet: { christmas: 'Selamat Hari Krismas!', newyear: 'Selamat Tahun Baharu!', cny: 'Selamat Tahun Baharu Cina!', raya: 'Selamat Hari Raya!', deepavali: 'Selamat Hari Deepavali!', sg_national: 'Selamat Hari Kebangsaan, Singapura!', merdeka: 'Selamat Hari Merdeka!' },
   },
   zh: {
     storyNow: ['', '现在畅通', '现在正常', '现在繁忙', '现在拥堵', '现在严重拥堵'], storyAsk: '塞不塞？先查一查！',
     storyTrip: (crossing, dir, mode) => `${mode === 'car' ? '开车' : mode === 'moto' ? '骑摩托车' : '搭巴士'}经${crossing}${dir === 'sg_to_jb' ? '去新山' : '去新加坡'}`,
     storySlowest: (trip, m) => `最慢：${trip}，约 ${m} 分钟`,
     storyWorst: (trip, m, hi) => `${trip}：约 ${m} 分钟，若更塞可能长达 ${hi} 分钟`,
+    tag: '塞不塞？先查一查！', tagShort: '先查一查！', motoShort: '摩托', flapHead: '过关现况',
+    fastJb: '现在开车去新山最快', fastSg: '开车去新加坡最快', intoJb: '去新山', intoSg: '去新加坡',
+    jbShore: '新山', sgShore: '新加坡',
+    rangesLine: (moto, bus) => '以上为汽车时间。' + [moto ? `摩托车 ${moto} 分钟` : '', bus ? `巴士 ${bus} 分钟` : ''].filter(Boolean).join('，') + (moto || bus ? '。' : ''),
+    motoAny: '摩托车，双向', busAny: '巴士，关卡到关卡',
+    stampHead: '过关记录', stampNote: 'crosslah! 盖章，非官方记录',
+    greet: { christmas: '圣诞快乐！', newyear: '新年快乐！', cny: '新春快乐！', raya: 'Selamat Hari Raya！', deepavali: '屠妖节快乐！', sg_national: '新加坡国庆日快乐！', merdeka: '马来西亚独立日快乐！' },
   },
   ta: {
     storyNow: ['', 'இப்போது அமைதி', 'இப்போது இயல்பு', 'இப்போது பரபரப்பு', 'இப்போது நெரிசல்', 'இப்போது கடும் நெரிசல்'], storyAsk: 'நெரிசலா இல்லையா? முதலில் பாருங்கள்!',
     storyTrip: (crossing, dir, mode) => `${mode === 'car' ? 'காரில்' : mode === 'moto' ? 'மோட்டார் சைக்கிளில்' : 'பேருந்தில்'} ${crossing} வழியாக ${dir === 'sg_to_jb' ? 'JB-க்கு' : 'சிங்கப்பூருக்கு'}`,
     storySlowest: (trip, m) => `மிக மெதுவானது: ${trip}, சுமார் ${m} நிமிடம்`,
     storyWorst: (trip, m, hi) => `${trip}: சுமார் ${m} நிமிடம், மோசமானால் ${hi} வரை ஆகலாம்`,
+    tag: 'நெரிசலா இல்லையா? முதலில் பாருங்கள்!', tagShort: 'முதலில் பாருங்கள்!', motoShort: 'மோட்டார்', flapHead: 'இப்போதைய கடப்பு',
+    fastJb: 'JB-க்கு காரில் இப்போது மிக விரைவு', fastSg: 'சிங்கப்பூருக்கு காரில் மிக விரைவு', intoJb: 'JB-க்கு', intoSg: 'சிங்கப்பூருக்கு',
+    jbShore: 'ஜொகூர் பாரு', sgShore: 'சிங்கப்பூர்',
+    rangesLine: (moto, bus) => ['கார் நேரங்கள்.', moto ? `மோட்டார் சைக்கிள் ${moto} நிமி` : '', bus ? `பேருந்து ${bus} நிமி` : ''].filter(Boolean).join(' ').replace(/நிமி பேருந்து/, 'நிமி, பேருந்து') + (moto || bus ? '.' : ''),
+    motoAny: 'மோட்டார் சைக்கிள், இரு திசையிலும்', busAny: 'பேருந்து, சாவடியிலிருந்து சாவடி',
+    stampHead: 'கடப்பு பதிவு', stampNote: 'crosslah! முத்திரை, அதிகாரப்பூர்வ பதிவு அல்ல',
+    greet: { christmas: 'கிறிஸ்துமஸ் வாழ்த்துகள்!', newyear: 'புத்தாண்டு வாழ்த்துகள்!', cny: 'சீனப் புத்தாண்டு வாழ்த்துகள்!', raya: 'ஹரி ராயா வாழ்த்துகள்!', deepavali: 'தீபாவளி வாழ்த்துகள்!', sg_national: 'சிங்கப்பூர் தேசிய தின வாழ்த்துகள்!', merdeka: 'மெர்டேக்கா தின வாழ்த்துகள்!' },
   },
 };
 
@@ -94,8 +137,25 @@ export function storyModel(i: StoryInput, t: Dict): StoryModel | null {
   const line = level >= 4 && cell.hi != null && cell.hi > cell.m ? w.storyWorst(trip, cell.m, cell.hi) : w.storySlowest(trip, cell.m);
   const at = new Date(i.now);
   const locale = LOCALE[i.lang] ?? 'en-SG';
+  const cars: StoryCar[] = [];
+  for (const c of CROSSINGS) for (const d of DIRS) {
+    const x = i.cells[d][c].car, ok = x && Number.isFinite(x.m);
+    const lvl: Level = ok ? x!.level : 0;
+    cars.push({ c, d, name: t[c], m: ok ? Math.round(x!.m) : null, level: lvl, word: ok ? t.level[lvl] ?? '' : '' });
+  }
+  const fastOf = (d: Direction) => {
+    const best = cars.filter((x) => x.d === d && x.m != null).sort((a, b) => a.m! - b.m!)[0];
+    return best ? { crossing: best.name, m: best.m!, level: best.level, word: best.word } : null;
+  };
+  const rangeOf = (m: 'moto' | 'bus'): [number, number] | null => {
+    const v = DIRS.flatMap((d) => CROSSINGS.map((c) => i.cells[d][c][m]?.m)).filter((x): x is number => x != null && Number.isFinite(x)).map(Math.round);
+    return v.length ? [Math.min(...v), Math.max(...v)] : null;
+  };
   return {
     level,
+    dayShort: new Intl.DateTimeFormat(locale, { timeZone: SG, weekday: 'short', day: 'numeric', month: 'short' }).format(at).replace(',', ''),
+    clock24: new Intl.DateTimeFormat('en-GB', { timeZone: SG, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at),
+    cars, fast: { sg_to_jb: fastOf('sg_to_jb'), jb_to_sg: fastOf('jb_to_sg') }, ranges: { moto: rangeOf('moto'), bus: rangeOf('bus') }, words: w,
     deg: gaugeAngle(i.gauge.ratio),
     day: new Intl.DateTimeFormat(locale, { timeZone: SG, weekday: 'long', day: 'numeric', month: 'short' }).format(at),
     clock: new Intl.DateTimeFormat(locale, { timeZone: SG, hour: 'numeric', minute: '2-digit' }).format(at),
@@ -107,191 +167,10 @@ export function storyModel(i: StoryInput, t: Dict): StoryModel | null {
   };
 }
 
-// ---------- painting: the canvas design (540 × 960) at 2× ----------
-export type StoryTheme = 'dark' | 'light';
-const W = 1080, H = 1920, PAD = 64;
-const PAL = {
-  dark: { bg: '#0e1620', card: '#16212d', line: '#2a3846', ink: '#e8eef3', ink2: '#a3b2c1', off: '#5d6c7c', hub: '#0e1620', L: ['#a3b2c1', '#3fc489', '#9bd25a', '#f2c94c', '#ff9a4a', '#ff6b6b'] },
-  light: { bg: '#f4f7fa', card: '#ffffff', line: '#dce3e9', ink: '#0e1b2b', ink2: '#4a5a6b', off: '#8a97a5', hub: '#f4f7fa', L: ['#4a5a6b', '#1f6e49', '#466b16', '#7a5300', '#9a4508', '#a8231b'] },
-};
-const BLUE = '#1f5fbf';
-const ARCS = DIAL_ARCS.map((d, i) => [d, DIAL_COLORS[i]] as const);
-const NEEDLE = DIAL_NEEDLE;
-const ICONS: Record<StoryMode, string[]> = {
-  car: ['M4 16v-4l2.2-5h11.6L20 12v4z', 'M4 12h16', 'M6.4 16.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0', 'M14.4 16.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0'],
-  moto: ['M2.5 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0', 'M15.5 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0', 'M5.5 16l4-6h4.5l4.5 6', 'M14 10l1.5-3h2.5', 'M8 10h3'],
-  bus: ['M7.5 3h9a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1 -2.5 2.5h-9a2.5 2.5 0 0 1 -2.5 -2.5v-10a2.5 2.5 0 0 1 2.5 -2.5z', 'M5 11h14', 'M8 21v-3M16 21v-3'],
-};
-const LINK = ['M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1', 'M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1'];
-const FACE = { body: 'Archivo, system-ui, sans-serif', mark: '"Plus Jakarta Sans", Archivo, sans-serif' };
-const font = (weight: number, px: number, face = FACE.body) => `${weight} ${px}px ${face}`;
-
-/** the five faces the card uses, all bundled (main.tsx) */
-export const STORY_FONTS = [font(400, 20), font(500, 20), font(600, 20), font(800, 20), font(800, 20, FACE.mark)];
-
-function shape(ctx: CanvasRenderingContext2D, d: string, o: { fill?: string; stroke?: string; width?: number }) {
-  const p = new Path2D(d);
-  if (o.fill) { ctx.fillStyle = o.fill; ctx.fill(p); }
-  if (o.stroke) { ctx.strokeStyle = o.stroke; ctx.lineWidth = o.width ?? 1; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(p); }
-}
-/** draw in a box given in another coordinate space (an SVG viewBox) */
-function inBox(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, ox: number, oy: number, f: () => void) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale); ctx.translate(-ox, -oy); f(); ctx.restore();
-}
-function needle(ctx: CanvasRenderingContext2D, deg: number, ink: string, hub: string | null, r = 4.6) {
-  ctx.save(); ctx.translate(32, 40); ctx.rotate((deg * Math.PI) / 180); ctx.translate(-32, -40);
-  shape(ctx, NEEDLE, { fill: ink, stroke: ink, width: 1.4 });
-  shape(ctx, `M${32 - r} 40a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`, { fill: ink });
-  if (hub) shape(ctx, 'M30.3 40a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0', { fill: hub });
-  ctx.restore();
-}
-const dot = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
-
-/** Text at one size if it fits, smaller down to 70% if not, then cut with "…"; returns the size used. */
-function fit(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, weight: number, px: number, face = FACE.body): number {
-  let size = px;
-  ctx.font = font(weight, size, face);
-  while (ctx.measureText(text).width > max && size > px * 0.7) { size -= 1; ctx.font = font(weight, size, face); }
-  let s = text;
-  while (s.length > 1 && ctx.measureText(s).width > max) s = s.slice(0, -2) + '…';
-  ctx.fillText(s, x, y);
-  return size;
-}
-/** Up to two lines, broken at spaces (or anywhere for text without them), the second cut with "…". */
-function wrap(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, lineH: number, weight: number, px: number): number {
-  ctx.font = font(weight, px);
-  if (ctx.measureText(text).width <= max) { ctx.fillText(text, x, y); return 1; }
-  const words = text.includes(' ') ? text.split(' ') : [...text];
-  const sep = text.includes(' ') ? ' ' : '';
-  let first = '';
-  for (const w of words) {
-    const next = first ? first + sep + w : w;
-    if (ctx.measureText(next).width > max) break;
-    first = next;
-  }
-  if (!first) first = words[0];
-  ctx.fillText(first, x, y);
-  fit(ctx, text.slice(first.length).trim(), x, y + lineH, max, weight, px);
-  return 2;
-}
-
-// shared with the trip card (lib/tripcard.ts)
-export const STORY_W = W, STORY_H = H, STORY_PAD = PAD;
-export const storyPalette = (theme: StoryTheme) => PAL[theme];
-export { fit as storyFit, wrap as storyWrap, font as storyFont };
-
-/** the logo tile and wordmark ("cr" + the gauge dial as the "o" + "sslah!") at the top of a card */
-export function drawBrand(ctx: CanvasRenderingContext2D, theme: StoryTheme, deg: number): void {
-  const p = PAL[theme];
-  const y = 112;
-  inBox(ctx, PAD, y + 4, 80 / 64, 0, 0, () => {
-    shape(ctx, 'M15 0h34a15 15 0 0 1 15 15v34a15 15 0 0 1 -15 15h-34a15 15 0 0 1 -15 -15v-34a15 15 0 0 1 15 -15z', { fill: BLUE });
-    ctx.globalAlpha = 0.55; shape(ctx, 'M8 52h48', { stroke: '#fff', width: 3 }); ctx.globalAlpha = 1;
-    shape(ctx, dot(15, 52, 3.6), { fill: '#f2b705' }); shape(ctx, dot(49, 52, 3.6), { fill: '#f2b705' });
-    shape(ctx, dot(15.09, 46.16, 3.25), { fill: DIAL_COLORS[0] }); shape(ctx, dot(48.91, 46.16, 3.25), { fill: DIAL_COLORS[4] });
-    for (const [d, c] of ARCS) { ctx.lineCap = 'butt'; const q = new Path2D(d); ctx.strokeStyle = c; ctx.lineWidth = 6.5; ctx.stroke(q); }
-    needle(ctx, deg, '#fff', BLUE);
-  });
-  const mx = PAD + 80 + 20, my = y + 62;
-  ctx.fillStyle = p.ink; ctx.font = font(800, 52, FACE.mark);
-  ctx.fillText('cr', mx, my);
-  const crW = ctx.measureText('cr').width;
-  inBox(ctx, mx + crW + 2, my - 26, 34 / 42, 11, 17, () => {
-    shape(ctx, dot(15.09, 46.16, 4), { fill: DIAL_COLORS[0] }); shape(ctx, dot(48.91, 46.16, 4), { fill: DIAL_COLORS[4] });
-    for (const [d, c] of ARCS) { ctx.lineCap = 'butt'; const q = new Path2D(d); ctx.strokeStyle = c; ctx.lineWidth = 8; ctx.stroke(q); }
-    needle(ctx, deg, p.ink, null);
-  });
-  ctx.fillStyle = p.ink; ctx.font = font(800, 52, FACE.mark);
-  ctx.fillText('sslah!', mx + crW + 2 + 34 + 2, my);
-}
-
-/** the ask and the address at the foot of a card, clear of Instagram's bottom bar */
-export function drawAddress(ctx: CanvasRenderingContext2D, theme: StoryTheme, ask: string): void {
-  const p = PAL[theme];
-  ctx.textAlign = 'center';
-  const pillH = 108, pillY = H - 252 - pillH;
-  ctx.fillStyle = p.ink; fit(ctx, ask, W / 2, pillY - 28, W - 2 * PAD, 600, 38);
-  ctx.font = font(800, 50);
-  const label = 'crosslah.app', lw = ctx.measureText(label).width, pw = 56 + 44 + 20 + lw + 56;
-  ctx.fillStyle = BLUE; ctx.beginPath(); ctx.roundRect(W / 2 - pw / 2, pillY, pw, pillH, pillH / 2); ctx.fill();
-  inBox(ctx, W / 2 - pw / 2 + 56, pillY + (pillH - 44) / 2, 44 / 24, 0, 0, () => { for (const q of LINK) shape(ctx, q, { stroke: '#fff', width: 2.4 }); });
-  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.font = font(800, 50);
-  ctx.fillText(label, W / 2 - pw / 2 + 56 + 44 + 20, pillY + pillH / 2 + 18);
-  ctx.textAlign = 'left';
-}
-
-/** Paints the card at 1080 × 1920. */
-export function drawStory(ctx: CanvasRenderingContext2D, s: StoryModel, theme: StoryTheme, t: Dict): void {
-  const p = PAL[theme];
-  ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
-  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-  drawBrand(ctx, theme, s.deg);
-
-  // day, time and the gauge
-  let y = 112 + 88 + 52;
-  ctx.fillStyle = p.ink2; fit(ctx, s.day, PAD, y + 40, W - 2 * PAD - 320, 600, 40);
-  ctx.fillStyle = p.ink; fit(ctx, s.clock, PAD, y + 40 + 100, W - 2 * PAD - 320, 800, 104);
-  inBox(ctx, W - PAD - 300, y + 4, 300 / 46, 9, 19, () => {
-    ARCS.forEach(([d, c], k) => { ctx.globalAlpha = k + 1 === s.level ? 1 : 0.35; shape(ctx, d, { stroke: c, width: 5 }); });
-    ctx.globalAlpha = 1;
-    needle(ctx, s.deg, p.ink, p.hub, 3.6);
-  });
-
-  // headline and the slowest trip
-  y += 176 + 32;
-  ctx.fillStyle = p.L[s.level]; fit(ctx, s.head, PAD, y + 64, W - 2 * PAD, 800, 76);
-  ctx.fillStyle = p.ink2;
-  const lines = wrap(ctx, s.line, PAD, y + 64 + 12 + 34, W - 2 * PAD, 44, 400, 32);
-  y += 64 + 12 + 34 + (lines - 1) * 44;
-
-  // the board: a table per direction
-  const cardX = PAD, cardW = W - 2 * PAD, inX = cardX + 32, inW = cardW - 64, nameW = 256, colW = (inW - nameW) / 3;
-  const top = y + 40;
-  const rowsH = s.dirs.length * (92 + 2 * 116) + (s.dirs.length - 1) * 28;
-  ctx.fillStyle = p.card;
-  ctx.beginPath(); ctx.roundRect(cardX, top, cardW, 28 + rowsH + 12, 40); ctx.fill();
-  let ty = top + 28;
-  const colX = (k: number) => inX + nameW + colW * k + colW / 2;
-  s.dirs.forEach((d, di) => {
-    ctx.textAlign = 'left'; ctx.fillStyle = p.ink;
-    fit(ctx, d.name, inX, ty + 34, nameW - 8, 800, 30);
-    ctx.fillStyle = p.ink2; ctx.font = font(500, 22); ctx.fillText(t.min, inX, ty + 66);
-    STORY_MODES.forEach((m, k) => {
-      inBox(ctx, colX(k) - 22, ty + 4, 44 / 24, 0, 0, () => { for (const q of ICONS[m]) shape(ctx, q, { stroke: p.ink2, width: 1.9 }); });
-      ctx.textAlign = 'center'; ctx.fillStyle = p.ink2;
-      fit(ctx, m === 'car' ? t.modeCar : m === 'moto' ? t.modeMoto : t.modeBus, colX(k), ty + 76, colW - 8, 500, 22);
-    });
-    ty += 92;
-    for (const r of d.rows) {
-      ctx.fillStyle = p.line; ctx.fillRect(inX, ty, inW, 2);
-      ctx.textAlign = 'left'; ctx.fillStyle = p.ink; fit(ctx, r.name, inX, ty + 52, nameW - 8, 800, 32);
-      ctx.fillStyle = p.L[r.level]; fit(ctx, r.word, inX, ty + 84, nameW - 8, 800, 24);
-      r.cells.forEach((cell, k) => {
-        ctx.textAlign = 'center';
-        if (!cell) { ctx.fillStyle = p.off; ctx.font = font(600, 44); ctx.fillText('–', colX(k), ty + 70); return; }
-        ctx.fillStyle = p.L[cell.level]; fit(ctx, String(cell.m), colX(k), ty + 62, colW - 8, 800, 52);
-        if (cell.lo != null && cell.hi != null) { ctx.fillStyle = p.ink2; fit(ctx, `${cell.lo}–${cell.hi}`, colX(k), ty + 94, colW - 8, 500, 22); }
-      });
-      ty += 116;
-    }
-    if (di < s.dirs.length - 1) ty += 28;
-  });
-
-  drawAddress(ctx, theme, s.ask);
-}
-
-/** The card as a PNG, once its fonts are in. */
-export async function storyPng(s: StoryModel, theme: StoryTheme, t: Dict): Promise<Blob> {
-  if (typeof document !== 'undefined' && document.fonts) await Promise.all(STORY_FONTS.map((f) => document.fonts.load(f).catch(() => [])));
-  if (typeof OffscreenCanvas !== 'undefined') {
-    const c = new OffscreenCanvas(W, H);
-    drawStory(c.getContext('2d') as unknown as CanvasRenderingContext2D, s, theme, t);
-    return c.convertToBlob({ type: 'image/png' });
-  }
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  drawStory(c.getContext('2d')!, s, theme, t);
-  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('toBlob'))), 'image/png'));
+// ---------- painting: lib/story/ (one draw function per look) ----------
+/** The picture as a PNG in a look, once its fonts are in. */
+export async function storyPng(s: StoryModel, look: LookId, t: Dict, fest: FestId | null): Promise<Blob> {
+  return toPng((ctx) => drawLook(ctx, s, look, t, fest));
 }
 
 /** Share the card where the phone can share files; save it otherwise. Closing the share sheet does nothing.
@@ -313,10 +192,4 @@ export async function shareOrSave(
   }
   save(file);
   return 'saved';
-}
-
-/** A card made ahead is used only in the language and theme it was made in (right after a switch, the old one waits). */
-export type MadeCard = { file: File; lang: Lang; theme: StoryTheme };
-export function cardFits(card: MadeCard | null, lang: Lang, theme: StoryTheme): boolean {
-  return !!card && card.lang === lang && card.theme === theme;
 }

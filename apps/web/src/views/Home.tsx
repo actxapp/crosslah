@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState, type ComponentType } from 'react';
 import { quickestCrossing, savesMin, savesShown, shownCrossing } from '../lib/nav';
 import { useApp, useHistory } from '../lib/store';
 import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode, RoadLevel } from '../lib/types';
@@ -7,6 +7,7 @@ import { alertsFor } from '../lib/alerts';
 import { cardDue } from '../lib/autodir';
 import { TripStrip } from './TripStrip';
 import type { LiveTrip } from '../tracker/trip';
+import type { SharePick } from './sheet';
 import { bridgeKmNow, queueLine, slowLocalKm, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
 import { driveKeys, smoothEstimate } from '../lib/smooth';
 import { isLive, shownLive } from '../lib/live';
@@ -32,9 +33,10 @@ import { CausewayBuses, Notices, QueueLine, TaxiLine, busesOnBridge } from './Ad
 
 // who uses crosslah, the share links and the image card: below the board, so it loads after the first screen;
 // offline it is left out (its counts and links need the internet anyway)
-const Community = lazy((): Promise<{ default: ComponentType<{ sharing: boolean; onShare: () => void; tripsVersion: number }> }> => import('./Community').catch(() => ({ default: () => null })));
+const Community = lazy((): Promise<{ default: ComponentType<{ sharing: boolean; onShare: () => void; tripsVersion: number; onSharePic: (p: SharePick) => void }> }> => import('./Community').catch(() => ({ default: () => null })));
 // your own crossing: only loaded when the phone has kept one
 const CrossingCard = lazy(() => import('./MyCrossing').then((m) => ({ default: m.CrossingCard })).catch(() => ({ default: () => null })));
+const ShareSheet = lazy((): Promise<{ default: ComponentType<{ pick: SharePick; live: LiveTrip | null; tripsVersion: number; onClose: () => void }> }> => import('./ShareSheet').catch(() => ({ default: () => null })));
 const hasTrips = () => { try { return cardDue(localStorage.getItem('bp.trips.v1'), localStorage.getItem('bp.tripSeen'), Date.now()); } catch { return false; } };
 
 const CROSSINGS: Crossing[] = ['causeway', 'second_link'];
@@ -408,7 +410,7 @@ export function ModeSwitch() {
 function StageLine({ a, mode }: { a: Answer; mode: Mode }) {
   const bus = mode === 'bus', walk = mode === 'walk';
   const { t, direction, stops, now } = useApp();
-  // v1.6.7: the road readings, merged into the bar (car and motorbike only; null when none is fresh)
+  // v1.6.7: the road readings, merged into the bar (null when none is fresh); v1.6.8: a bus gets the bridge only
   const road = useRoadNow(a.c);
   const p = a.parts;
   if (!p) return null;
@@ -428,11 +430,11 @@ function StageLine({ a, mode }: { a: Answer; mode: Mode }) {
   // the road line under each piece, by the piece's key (never by position): to = part 1, first = its booths (2),
   // bridge = 3, second = the road into it (4) and its booths (5) as two fixed halves; onward has no map part
   const rd = road?.read;
-  const line = (k: string): Record<string, string> | null => !rd ? null
+  const line = (k: string): Record<string, string> | null => !rd || (bus && k !== 'bridge') ? null
     : k === 'to' ? { '--rl-a': levelBg(rd[1]) } : k === 'first' ? { '--rl-a': boothBg(rd[2]) } : k === 'bridge' ? { '--rl-a': levelBg(rd[3]) }
     : k === 'second' ? { '--rl-a': levelBg(rd[4]), '--rl-b': boothBg(rd[5]) } : null;
   const word = (l: RoadLevel | null | undefined) => l == null ? null : <dd className="rlvl" style={{ color: levelInk(l) }}>{t.roadLvl[l]}</dd>;
-  const words = (k: string) => !rd || !road ? null
+  const words = (k: string) => !rd || !road || (bus && k !== 'bridge') ? null
     : k === 'to' || k === 'bridge' ? word(rd[k === 'to' ? 1 : 3])
     : k === 'first' ? <BoothWords t={t} l={rd[2]} note={road.booth[0]} />
     : k === 'second' ? <>{rd[4] != null ? <dd className="rlvl" style={{ color: levelInk(rd[4]) }}>{t.roadIn(t.roadLvl[rd[4]]!)}</dd> : null}<BoothWords t={t} l={rd[5]} note={road.booth[1]} /></>
@@ -565,6 +567,7 @@ function BusDetails({ a }: { a: Answer }) {
         })}
       </div>
       <ReasonLine reason={live?.[5]} />
+      <BothCrossings />
       <RoadLine c={c} />
       {c === 'causeway' ? <CausewayBuses /> : null}
       <TaxiLine c={c} />
@@ -592,7 +595,7 @@ function Board({ answers, sel, onPick, saves, children }: { answers: Answers; se
         const word = none ? '–' : lvl ? t.level[lvl] : '…';
         return (
           <div key={c} className="board-row">
-            <span className="board-name"><strong>{t[c]}</strong><span key={`${sel.m}${lvl}`} className={`board-status s${lvl}`}>{label[sel.m]} · {word}</span>{sel.m === 'car' || sel.m === 'moto' ? <BoardRoad c={c} /> : null}{saves?.c === c ? <span className="board-saves">{t.savesMin(saves.min)}</span> : null}</span>
+            <span className="board-name"><strong>{t[c]}</strong><span key={`${sel.m}${lvl}`} className={`board-status s${lvl}`}>{label[sel.m]} · {word}</span>{sel.m !== 'walk' ? <BoardRoad c={c} mode={sel.m} /> : null}{saves?.c === c ? <span className="board-saves">{t.savesMin(saves.min)}</span> : null}</span>
             {MODES.map((m) => {
               const v = answers[c][m].m;
               const on = sel.c === c && sel.m === m;
@@ -751,12 +754,17 @@ export default function Home({ sharing = false, onShare = () => {}, tripsVersion
   const shown = answers;
   const favOptions = favs.filter((f) => f.kind === 'option').map((f) => network?.options.find((o) => o.id === f.id)).filter(Boolean) as JourneyOption[];
   const favRoutes = favs.filter((f) => f.kind === 'route').map((f) => routes?.routes.find((r) => r.id === f.id)).filter(Boolean);
+  // v1.6.8: one share sheet for the whole screen; focus goes back to the button that opened it
+  const [sheet, setSheet] = useState<SharePick | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const openSheet = useCallback((p: SharePick) => { opener.current = document.activeElement as HTMLElement | null; setSheet(p); }, []);
+  const closeSheet = useCallback(() => { setSheet(null); setTimeout(() => opener.current?.focus(), 0); }, []);
   return (
     <div className="view home" aria-busy={loading}>
       <Updated at={snapshot?.generated_at} loading={loading} countdown />
       {dataDown ? <p className="banner" role="status">{t.dataDown}</p> : null}
-      <TripStrip live={live} />
-      {trips ? <Suspense fallback={null}><CrossingCard version={tripsVersion} /></Suspense> : null}
+      <TripStrip live={live} onShare={() => openSheet({ mode: 'trip' })} />
+      {trips ? <Suspense fallback={null}><CrossingCard version={tripsVersion} onSharePic={openSheet} /></Suspense> : null}
       {loading ? <><Skeleton /><Skeleton /></> : (
         <>
           <RushLine />
@@ -785,7 +793,8 @@ export default function Home({ sharing = false, onShare = () => {}, tripsVersion
           ))}
         </section>
       ) : null}
-      <Suspense fallback={null}><Community sharing={sharing} onShare={onShare} tripsVersion={tripsVersion} /></Suspense>
+      <Suspense fallback={null}><Community sharing={sharing} onShare={onShare} tripsVersion={tripsVersion} onSharePic={openSheet} /></Suspense>
+      {sheet ? <Suspense fallback={null}><ShareSheet pick={sheet} live={live} tripsVersion={tripsVersion} onClose={closeSheet} /></Suspense> : null}
       <footer className="disclaimer">
         <p className="muted small">{t.notAffiliated} <a href="#/how">{t.howLink}</a></p>
       </footer>

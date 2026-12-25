@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { confText, isLive, liveAge } from './live';
 import { DICTS } from './i18n';
+import { HOW } from './i18n-how';
 
 const NOW = Date.parse('2026-12-16T08:00:00Z');
 const ago = (s: number) => new Date(NOW - s * 1000).toISOString();
@@ -56,7 +57,7 @@ describe('shownLive (v1.6.6): the road readings shape the time but are never lis
     for (const [lang, t] of Object.entries(DICTS)) for (const k of shownLive(e.live)) expect(t.liveSig[k], `${lang} ${k}`).toBeTruthy();
   });
   it('the How text no longer says shared numbers stay on LTA data alone', () => {
-    for (const t of Object.values(DICTS)) expect(t.how.sections[1]!.p.join(' ')).toContain('TomTom');
-    expect(DICTS.en.how.sections[1]!.p.join(' ')).toContain('the logo gauge and anything you share never use TomTom');
+    for (const h of Object.values(HOW)) expect(h.sections[1]!.p.join(' ')).toContain('TomTom');
+    expect(HOW.en.sections[1]!.p.join(' ')).toContain('the logo gauge and anything you share never use TomTom');
   });
 });

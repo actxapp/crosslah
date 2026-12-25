@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DICTS } from '../src/lib/i18n';
+import { HOW } from '../src/lib/i18n-how';
 import { HOW_PATH, howPage, llmsTxt, metaDescription, robotsTxt, sitemapXml, webAppJsonLd } from './seo';
 
 const SITE = 'https://crosslah.app';
-const en = DICTS.en;
+const en = { ...DICTS.en, how: HOW.en };
 
 describe('howPage', () => {
   const html = howPage(en, SITE, '<b>WORDMARK</b>');

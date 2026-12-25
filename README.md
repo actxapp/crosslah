@@ -106,6 +106,8 @@ Since v1.6.6 the car and motorbike time can also use the admin dashboard's 5-min
 
 Since v1.6.7 the app can also show those readings part by part: the road level under each piece of the trip card's stage bar, one road line per crossing on the board, both crossings in the card's details, and "usually …" on Plan. `build_snapshot` adds the last 30 minutes of levels as `roads` (`road_parts()`) and each trip's history file adds usual levels per weekday and hour as `roads` (`road_parts_usual()`), only while `app_config` key `road_parts` is `"on"`. It is separate from `road_flow`, starts off, and adds no request or table.
 
+Since v1.6.8 "Share picture" opens a share sheet with a preview and a choice of looks: Classic, Night board, Strait map, Big number, Departures, Kopi board and Passport, plus a Festive look in the days around Chinese New Year, Hari Raya, Deepavali, Christmas, New Year and both national days (`apps/web/src/data/festivals.json`, to be extended each year). The sheet switches between today's times and your own crossing (one still under way, or a finished one from the last 48 hours), and the bus card shows the road on the bridge only. Pictures are made on the phone from LTA-only numbers (`apps/web/src/lib/story/`, loaded on demand); nothing new is collected or sent.
+
 ## Brand assets
 
 The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
@@ -118,7 +120,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.6.7**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.6.8**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

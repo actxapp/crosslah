@@ -2,7 +2,7 @@ import { GAPS } from './gauge';
 import { describe, expect, it } from 'vitest';
 import { DICTS } from './i18n';
 import type { Level } from './levels';
-import { cardFits, drawStory, shareOrSave, STORY_WORDS, storyFileName, storyModel, storyPalette, type StoryCell, type StoryInput } from './storycard';
+import { shareOrSave, STORY_WORDS, storyFileName, storyModel, type StoryCell, type StoryInput } from './storycard';
 
 const en = DICTS.en;
 const c = (m: number, level: Level, lo: number | null = null, hi: number | null = null): StoryCell => ({ m, lo, hi, level });
@@ -54,7 +54,6 @@ describe('storyModel', () => {
     cells.sg_to_jb.second_link = { car: c(30, 2), moto: c(40, 4), bus: null };
     const row = storyModel({ ...busy, cells }, en)!.dirs[0].rows[1];
     expect([row.level, row.word]).toEqual([4, 'Jammed']);
-    for (const th of ['light', 'dark'] as const) expect(storyPalette(th).L).toHaveLength(6);
   });
   it('quiet board says the slowest, with no worst case', () => {
     const s = storyModel({ ...busy, gauge: { ratio: 1.1, level: 1 }, cells: all((x) => x && { ...x, level: 1 }) }, en)!;
@@ -81,46 +80,6 @@ describe('storyFileName', () => {
   it('is the Singapore date and time', () => {
     expect(storyFileName(Date.parse('2026-12-19T10:40:00Z'))).toBe('crosslah-2026-12-19-1840.png');
     expect(storyFileName(Date.parse('2026-12-19T16:05:00Z'))).toBe('crosslah-2026-12-20-0005.png');
-  });
-});
-
-// a canvas stand-in that records what is painted; text is half its font size wide per character
-type Call = [string, unknown[], { font: string; align: string }];
-function fakeCtx() {
-  const calls: Call[] = [];
-  const state: Record<string, unknown> = { font: '10px x', textAlign: 'left' };
-  const px = (f: string) => Number(/(\d+(?:\.\d+)?)px/.exec(f)?.[1] ?? 10);
-  const ctx = new Proxy(state, {
-    get(tg, p: string) {
-      if (p in tg) return tg[p];
-      if (p === 'measureText') return (s: string) => ({ width: s.length * px(String(tg.font)) * 0.5 });
-      return (...a: unknown[]) => { calls.push([p, a, { font: String(tg.font), align: String(tg.textAlign) }]); };
-    },
-    set(tg, p: string, v) { tg[p] = v; return true; },
-  });
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
-}
-(globalThis as { Path2D?: unknown }).Path2D ??= class { constructor(public d?: string) {} };
-
-describe('drawStory', () => {
-  const s = storyModel(busy, en)!;
-  const texts = (calls: Call[]) => calls.filter((c) => c[0] === 'fillText');
-  it('paints the time, the headline, the wordmark and every minute value', () => {
-    const { ctx, calls } = fakeCtx();
-    drawStory(ctx, s, 'dark', en);
-    const painted = texts(calls).map((c) => c[1][0]);
-    for (const w of [s.clock, s.day, s.head, 'cr', 'sslah!', '95', '85–120', '30', 'crosslah.app', STORY_WORDS.en.storyAsk]) expect(painted).toContain(w);
-  });
-  it('keeps every line inside the card, however long', () => {
-    const { ctx, calls } = fakeCtx();
-    drawStory(ctx, { ...s, line: 'Causeway into JB by motorbike '.repeat(10), head: 'Sesak sekarang '.repeat(6) }, 'light', en);
-    const px = (f: string) => Number(/(\d+(?:\.\d+)?)px/.exec(f)?.[1] ?? 10);
-    for (const [, [text, x], st] of texts(calls)) {
-      const w = String(text).length * px(st.font) * 0.5;
-      const left = st.align === 'center' ? Number(x) - w / 2 : st.align === 'right' ? Number(x) - w : Number(x);
-      expect(left, String(text)).toBeGreaterThanOrEqual(64 - 0.5);
-      expect(left + w, String(text)).toBeLessThanOrEqual(1080 - 64 + 0.5);
-    }
   });
 });
 
@@ -161,15 +120,5 @@ describe('shareOrSave', () => {
     const nav = { canShare: () => true, share: async () => { throw new DOMException('', 'NotAllowedError'); } };
     expect(await shareOrSave(file, { nav, save: s.save })).toBe('saved');
     expect(s.got).toHaveLength(1);
-  });
-});
-
-describe('cardFits', () => {
-  it('uses a made card only in the language and theme it was made in', () => {
-    const card = { file: {} as File, lang: 'ms' as const, theme: 'dark' as const };
-    expect(cardFits(card, 'ms', 'dark')).toBe(true);
-    expect(cardFits(card, 'en', 'dark')).toBe(false);
-    expect(cardFits(card, 'ms', 'light')).toBe(false);
-    expect(cardFits(null, 'ms', 'dark')).toBe(false);
   });
 });

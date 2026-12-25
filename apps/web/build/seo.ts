@@ -1,4 +1,8 @@
 import type { Dict } from '../src/lib/i18n';
+import type { HowDoc } from '../src/lib/i18n-how';
+
+/** the dictionary with the How text beside it (v1.6.8: How lives in its own on-demand file) */
+export type SeoDict = Dict & { how: HowDoc };
 import { HOW_PATH } from '../src/lib/pages';
 
 /**
@@ -15,7 +19,7 @@ const esc = (s: string) =>
 const site0 = (site: string) => site.replace(/\/$/, '');
 
 /** The How tab as a plain page: same headings and paragraphs, the wordmark, and a link back to the app. */
-export function howPage(d: Dict, site: string, wordmark: string): string {
+export function howPage(d: SeoDict, site: string, wordmark: string): string {
   const url = `${site0(site)}${HOW_PATH}`;
   const desc = 'Where the SG–JB crossing times on crosslah! come from: LTA traffic data, checkpoint cameras, bus positions, queue times people share anonymously, weather and holidays, and what it cannot see.';
   const body = d.how.sections
@@ -103,7 +107,7 @@ ${url(HOW_PATH)}
 }
 
 /** llms.txt (llmstxt.org): a short Markdown summary that AI assistants can read in one go. */
-export function llmsTxt(d: Dict, site: string): string {
+export function llmsTxt(d: SeoDict, site: string): string {
   const s = site0(site);
   return `# crosslah!
 

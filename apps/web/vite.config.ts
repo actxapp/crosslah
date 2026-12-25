@@ -6,6 +6,7 @@ import { pickCommit } from './src/lib/commit';
 import { versionImage } from './build/og';
 import { HOW_PATH, howPage, llmsTxt, metaDescription, robotsTxt, sitemapXml, webAppJsonLd } from './build/seo';
 import { DICTS } from './src/lib/i18n';
+import { HOW } from './src/lib/i18n-how';
 import { wordmark } from '../../tools/brand/logo.mjs';
 import react from '@vitejs/plugin-react';
 
@@ -55,10 +56,10 @@ const seoFiles = (url: string): Plugin => ({
   closeBundle() {
     const out = (f: string) => fileURLToPath(new URL(`./dist/${f}`, import.meta.url));
     mkdirSync(out(HOW_PATH.slice(1)), { recursive: true });
-    writeFileSync(out(`${HOW_PATH.slice(1)}index.html`), howPage(DICTS.en, url, wordmark()));
+    writeFileSync(out(`${HOW_PATH.slice(1)}index.html`), howPage({ ...DICTS.en, how: HOW.en }, url, wordmark()));
     writeFileSync(out('robots.txt'), robotsTxt(url));
     writeFileSync(out('sitemap.xml'), sitemapXml(url));
-    writeFileSync(out('llms.txt'), llmsTxt(DICTS.en, url));
+    writeFileSync(out('llms.txt'), llmsTxt({ ...DICTS.en, how: HOW.en }, url));
   },
 });
 

@@ -1,13 +1,27 @@
 // "Your crossing": the Home card after a shared crossing, and the recent list on Now. Read from the phone only
 // (tracker/trip.ts); loaded on demand, and only when the phone has kept a crossing.
-import { lazy, Suspense, useMemo, useState, type ReactElement } from 'react';
+import { useMemo, useState } from 'react';
 import { lsGet, lsSet, useApp } from '../lib/store';
 import { crossingRows, tripWhen } from '../lib/crossing';
 import { CROSSING_WORDS } from '../lib/i18n-crossing';
 import { loadTrips, milestone, tripCount, type Trip } from '../tracker/trip';
+import type { SharePick } from './sheet';
+import { SHARE_WORDS } from '../lib/i18n-share';
 
 const SHOW_MS = 6 * 3600_000;
-const TripShare = lazy((): Promise<{ default: (p: { trip: Trip }) => ReactElement | null }> => import('./TripShare').catch(() => ({ default: () => null })));
+
+/** "Share picture" for a crossing: opens the share sheet on it */
+function ShareTrip({ trip, onSharePic }: { trip: Trip; onSharePic?: (p: SharePick) => void }) {
+  const { lang } = useApp();
+  const sw = SHARE_WORDS[lang];
+  if (!onSharePic) return null;
+  return (
+    <button type="button" className="btn comm-btn xing-share" onClick={() => onSharePic({ mode: 'trip', trip })}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2.5" /><path d="M8.5 7h7M8.5 11h7M8.5 15h4" /></svg>
+      {sw.sharePicture}
+    </button>
+  );
+}
 
 function Stages({ trip }: { trip: Trip }) {
   const { t, lang } = useApp();
@@ -27,7 +41,7 @@ function Stages({ trip }: { trip: Trip }) {
 }
 
 /** the latest crossing, at the top of Home, until closed or 6 hours after it ended */
-export function CrossingCard({ version }: { version: number }) {
+export function CrossingCard({ version, onSharePic }: { version: number; onSharePic?: (p: SharePick) => void }) {
   const { t, lang } = useApp();
   const cw = CROSSING_WORDS[lang];
   const [closed, setClosed] = useState(() => lsGet<string | null>('bp.tripSeen', null));
@@ -53,13 +67,13 @@ export function CrossingCard({ version }: { version: number }) {
       {trip.estimated ? <p className="muted small">{cw.estNote(crossingRows(trip, t, cw).at(-1)!.label)}</p> : null}
       {ms ? <p className="xing-ms">{ms === 1 ? cw.ms1 : cw.msN(ms)}</p> : null}
       <p className="muted small">{trip.counted ? cw.countedYes : cw.countedNo}</p>
-      <Suspense fallback={null}><TripShare trip={trip} /></Suspense>
+      <ShareTrip trip={trip} onSharePic={onSharePic} />
     </section>
   );
 }
 
 /** Now: the crossings this phone kept (48 hours) and how many it has shared */
-export function CrossingList({ version }: { version: number }) {
+export function CrossingList({ version, onSharePic }: { version: number; onSharePic?: (p: SharePick) => void }) {
   const { t, lang } = useApp();
   const cw = CROSSING_WORDS[lang];
   const { trips, count } = useMemo(() => ({ trips: loadTrips(localStorage, Date.now()).reverse(), count: tripCount(localStorage) }), [version]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -77,6 +91,7 @@ export function CrossingList({ version }: { version: number }) {
                 <details>
                   <summary><span>{t[tr.dir]} · {tr.from === 'bridge' ? cw.fromBridge(t[tr.crossing]) : t[tr.crossing]}<small>{w.day}, {w.from}</small></span><b>{tr.estimated ? cw.about(tr.total, t.min) : `${tr.total} ${t.min}`}</b></summary>
                   <Stages trip={tr} />
+                  <ShareTrip trip={tr} onSharePic={onSharePic} />
                 </details>
               </li>
             );

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DICTS } from './i18n';
+import { DICTS, type Lang } from './i18n';
+import { HOW } from './i18n-how';
+import { SHARE_WORDS } from './i18n-share';
 import { CKPT_NAMES, withPlainName } from './places';
 import { CROSSING_WORDS } from './i18n-crossing';
 import { REASON_KEYS } from './drive';
@@ -20,7 +22,7 @@ describe('How page TomTom wording (v1.1.4 places the delay on road, checkpoints 
   const old = ['never a checkpoint queue already counted', 'hanya boleh memanjangkan bahagian jalan', '其延误只会延长道路部分', 'சாலைப் பகுதியை மட்டுமே நீட்டிக்கும்'];
   for (const [lang, t] of Object.entries(DICTS)) {
     it(`${lang}: no longer says TomTom only lengthens the road`, () => {
-      const all = JSON.stringify(t.how);
+      const all = JSON.stringify(HOW[lang as Lang]);
       for (const o of old) expect(all).not.toContain(o);
       expect(all).toContain('TomTom');
     });
@@ -57,9 +59,9 @@ describe('the road readings are named as a source (v1.6.6)', async () => {
   const LINE = 'crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is';
   const flat = (d: { sections: { p: string[] }[] }) => d.sections.flatMap((s) => s.p).join(' ');
   it('in every language, in "How we estimate" under driving times', () => {
-    expect(DICTS.en.how.sections[1]!.p.some((p) => p.includes(LINE))).toBe(true);
+    expect(HOW.en.sections[1]!.p.some((p) => p.includes(LINE))).toBe(true);
     for (const [lang, t] of Object.entries(DICTS)) {
-      expect(t.how.sections[1]!.p.some((p) => p.includes('crosslah!') && /5/.test(p) && p.length < 220), lang).toBe(true);
+      expect(HOW[lang as Lang].sections[1]!.p.some((p) => p.includes('crosslah!') && /5/.test(p) && p.length < 220), lang).toBe(true);
     }
   });
   it('in the Terms (English and Malay) and the credits', () => {
@@ -106,10 +108,62 @@ describe('the road part by part (v1.6.7)', async () => {
     expect(t.boothsLvl('jammed')).toBe('Booths jammed');
   });
   it('How says the trip card shows the road part by part', () => {
-    expect(DICTS.en.how.sections[1]!.p).toContain('crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is, and shows the road part by part in the trip card.');
+    expect(HOW.en.sections[1]!.p).toContain('crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is, and shows the road part by part in the trip card.');
   });
   it('Credits no longer says the maps are not shown, and says only crosslah!\'s own words are', () => {
     expect(flat(credits())).toContain("crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is. The maps themselves are never shown: the app shows crosslah!'s own word for each part of a trip (clear, slowing, slow or jammed), and the driving times use how much slower or quicker than usual each part is.");
     expect(flat(credits())).not.toContain('The maps are not shown in the app');
+  });
+});
+
+describe('v1.6.8 share sheet words', () => {
+  const LOOK_IDS = ['classic', 'night', 'strait', 'big', 'flap', 'kopi', 'stamp', 'festive'] as const;
+  for (const lang of ['en', 'ms', 'zh', 'ta'] as const) {
+    it(`${lang}: every sheet word, the brand in lower case, chip names short`, () => {
+      const t = SHARE_WORDS[lang];
+      for (const w of [t.sendLink, t.sharePicture, t.sheetTitle, t.sheetTimes, t.sheetTrip, t.lookLabel, t.making, t.saveToPhone, t.tripNotice, t.noPicture]) {
+        expect(w.length, lang).toBeGreaterThan(0);
+        expect(w).not.toContain('Crosslah');
+      }
+      expect(t.tripNotice).toContain('crosslah!');
+      for (const k of LOOK_IDS) {
+        expect(t.lookNames[k].length, `${lang} ${k}`).toBeGreaterThan(0);
+        expect(t.lookShort[k].length, `${lang} ${k}`).toBeLessThanOrEqual(9);
+      }
+    });
+  }
+  it('en wording', () => {
+    expect([SHARE_WORDS.en.sendLink, SHARE_WORDS.en.sharePicture, SHARE_WORDS.en.sheetTitle, SHARE_WORDS.en.lookNames.flap, SHARE_WORDS.en.lookShort.stamp]).toEqual(['Send link', 'Share picture', 'Share a picture', 'Departures', 'Stamps']);
+  });
+});
+
+describe('v1.6.8 bus bridge words', () => {
+  for (const lang of ['en', 'ms', 'zh', 'ta'] as const) {
+    it(`${lang}: has every bridge word, the board one short`, () => {
+      const t = DICTS[lang];
+      for (const w of [t.boardBridgeClear, t.bothBridgeH, t.bothBridgeClearer('Causeway'), t.bothBridgeSame, t.planBridge('7 am', 'Fri', 'slow')]) expect(w.length, lang).toBeGreaterThan(0);
+      expect(t.boardBridgeClear.length).toBeLessThanOrEqual(28);
+      expect(t.bothBridgeClearer('Causeway')).toContain('Causeway');
+    });
+  }
+  it('en wording', () => {
+    const t = DICTS.en;
+    expect([t.boardBridgeClear, t.bothBridgeClearer('Causeway'), t.planBridge('7 am', 'Friday', 'slow')]).toEqual(['Bridge: clear', 'The Causeway bridge is clearer right now', 'Bridge at 7 am on Fridays: usually slow']);
+  });
+});
+
+describe('Privacy Notice on share pictures (v1.6.8)', () => {
+  it('en and ms mention a crossing still under way and that the picture is made on the phone', async () => {
+    const { privacy } = await import('../legal/privacy');
+    const flat = (lang: 'en' | 'ms') => privacy(lang).sections.flatMap((s) => s.p).join(' ');
+    expect(flat('en')).toContain("Sharing a crossing as an image, including one still under way (where crosslah! last saw you and when), is your choice, through your phone's share sheet; the picture is made on your phone.");
+    expect(flat('ms')).toContain('termasuk yang masih berlangsung (tempat crosslah! terakhir melihat anda dan bila)');
+    expect(flat('ms')).toContain('gambar itu dibuat dalam telefon anda');
+    expect(flat('en')).toContain('Last updated 25 December 2026.');
+    expect(flat('ms')).toContain('Kemas kini terakhir 25 December 2026.');
+  });
+  it('the terms keep their own date', async () => {
+    const { terms } = await import('../legal/terms');
+    expect(terms('en').sections.flatMap((s) => s.p).join(' ')).toContain('Last updated 24 December 2026.');
   });
 });

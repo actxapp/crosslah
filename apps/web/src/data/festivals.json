@@ -1,0 +1,15 @@
+{
+  "_about": "Festive share pictures (v1.6.8): the main day of each festival, Singapore time. The look shows from some days before to some days after (lib/festive.ts). Update each year with holidays.json; nothing shows once the list runs out.",
+  "list": [
+    { "id": "christmas", "date": "2026-12-25" },
+    { "id": "newyear", "date": "2027-01-01" },
+    { "id": "cny", "date": "2027-02-06" },
+    { "id": "raya", "date": "2027-03-10" },
+    { "id": "raya", "date": "2027-05-17", "short": true },
+    { "id": "sg_national", "date": "2027-08-09" },
+    { "id": "merdeka", "date": "2027-08-31" },
+    { "id": "deepavali", "date": "2027-10-28" },
+    { "id": "christmas", "date": "2027-12-25" },
+    { "id": "newyear", "date": "2028-01-01" }
+  ]
+}

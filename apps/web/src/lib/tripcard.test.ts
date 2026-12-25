@@ -10,22 +10,9 @@ const DEC20: Trip = {
   stages: [{ kind: 'dep', zone: 'my_bsi_dep', min: 24 }, { kind: 'between', zone: null, min: 12 }, { kind: 'bridge', zone: 'causeway_jb_sg', min: 7 }, { kind: 'arr', zone: 'sg_woodlands_arr', min: 14 }],
 };
 
-type Call = [string, unknown[], { font: string; align: string }];
-function fakeCtx() {
-  const calls: Call[] = [];
-  const state: Record<string, unknown> = { font: '10px x', textAlign: 'left' };
-  const px = (f: string) => Number(/(\d+(?:\.\d+)?)px/.exec(f)?.[1] ?? 10);
-  const ctx = new Proxy(state, {
-    get(tg, p: string) {
-      if (p in tg) return tg[p];
-      if (p === 'measureText') return (s: string) => ({ width: s.length * px(String(tg.font)) * 0.5 });
-      return (...a: unknown[]) => { calls.push([p, a, { font: String(tg.font), align: String(tg.textAlign) }]); };
-    },
-    set(tg, p: string, v) { tg[p] = v; return true; },
-  });
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
-}
-(globalThis as { Path2D?: unknown }).Path2D ??= class { constructor(public d?: string) {} };
+import { fakeCtx, texts as boxes, type Call } from './story/fake-ctx';
+import { MIN_PX, SAFE_BOTTOM, SAFE_TOP } from './story/paint';
+import { tripLookList } from './story/trip-skin';
 const texts = (calls: Call[]) => calls.filter((c) => c[0] === 'fillText');
 
 describe('tripModel', () => {
@@ -40,7 +27,7 @@ describe('tripModel', () => {
     const m = tripModel(est, 'en', en);
     expect(m.title).toBe('I crossed JB → Singapore in about 55 min');
     const { ctx, calls } = fakeCtx();
-    drawTrip(ctx, m, 'light');
+    drawTrip(ctx, m, 'classic', null);
     const said = texts(calls).map((c) => String(c[1][0]));
     expect(said).toContain('about 11 min');
     expect(said).toContain('24 min');
@@ -56,23 +43,32 @@ describe('tripModel', () => {
 });
 
 describe('drawTrip', () => {
-  it('paints the wordmark, the title, each stage and the address', () => {
+  it('paints the title, each stage and the address', () => {
     const { ctx, calls } = fakeCtx();
-    drawTrip(ctx, tripModel(DEC20, 'en', en), 'dark');
+    drawTrip(ctx, tripModel(DEC20, 'en', en), 'night', null);
     const painted = texts(calls).map((c) => c[1][0]);
-    for (const w of ['cr', 'sslah!', 'Sun 20 Dec, 2:41 pm', 'JB checkpoint (BSI)', 'Woodlands Checkpoint', '24 min', '14 min', 'crosslah.app']) expect(painted).toContain(w);
+    for (const w of ['Sun 20 Dec, 2:41 pm', 'JB checkpoint (BSI)', 'Woodlands Checkpoint', '24 min', '14 min', 'crosslah.app']) expect(painted).toContain(w);
     expect(painted.join(' ')).toContain('57 min');
   });
-  it('keeps every line inside the card, however long', () => {
+  it('the festive look says the greeting', () => {
     const { ctx, calls } = fakeCtx();
-    const m = tripModel(DEC20, 'ta', DICTS.ta);
-    drawTrip(ctx, { ...m, title: m.title.repeat(4) }, 'light');
-    const px = (f: string) => Number(/(\d+(?:\.\d+)?)px/.exec(f)?.[1] ?? 10);
-    for (const [, [text, x], st] of texts(calls)) {
-      const w = String(text).length * px(st.font) * 0.5;
-      const left = st.align === 'center' ? Number(x) - w / 2 : st.align === 'right' ? Number(x) - w : Number(x);
-      expect(left, String(text)).toBeGreaterThanOrEqual(64 - 0.5);
-      expect(left + w, String(text)).toBeLessThanOrEqual(1080 - 64 + 0.5);
-    }
+    drawTrip(ctx, tripModel(DEC20, 'en', en), 'festive', 'christmas');
+    expect(texts(calls).map((c) => c[1][0])).toContain('Merry Christmas!');
   });
+  for (const look of tripLookList('cny')) {
+    for (const lang of ['en', 'ms', 'zh', 'ta'] as const) {
+      it(`${look} (${lang}, long title): every word inside the safe area, none under 36 px`, () => {
+        const { ctx, calls } = fakeCtx();
+        const m = tripModel(DEC20, lang, DICTS[lang]);
+        drawTrip(ctx, { ...m, title: m.title.repeat(4), crossing: m.crossing.repeat(4), rows: m.rows.map((r) => ({ ...r, label: r.label.repeat(4) })) }, look, 'cny');
+        for (const p of boxes(calls)) {
+          expect(p.px, p.text).toBeGreaterThanOrEqual(MIN_PX);
+          expect(p.left, p.text).toBeGreaterThanOrEqual(64 - 0.5);
+          expect(p.right, p.text).toBeLessThanOrEqual(1080 - 64 + 0.5);
+          expect(p.top, p.text).toBeGreaterThanOrEqual(SAFE_TOP - 0.5);
+          expect(p.bottom, p.text).toBeLessThanOrEqual(SAFE_BOTTOM + 0.5);
+        }
+      });
+    }
+  }
 });

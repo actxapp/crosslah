@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boothNote, checkpoints, clearer, freshTrip, planCell, roadChange, usualCell, worstRoad } from './roads';
+import { boothNote, busPlanCell, checkpoints, clearer, freshTrip, planCell, roadChange, roadPartsFor, usualCell, worstRoad } from './roads';
 import type { RoadCell, RoadRead, Snapshot } from './types';
 
 const NOW = Date.parse('2026-12-25T10:00:00Z');
@@ -131,5 +131,33 @@ describe('checkpoints', () => {
     expect(checkpoints('causeway', 'jb_to_sg')).toEqual(['bsi', 'wdl']);
     expect(checkpoints('second_link', 'sg_to_jb')).toEqual(['tuas', 'ksab']);
     expect(checkpoints('second_link', 'jb_to_sg')).toEqual(['ksab', 'tuas']);
+  });
+});
+
+describe('v1.6.8: buses get the bridge only', () => {
+  it('the parts each mode is shown', () => {
+    expect(roadPartsFor('car')).toEqual([1, 3, 4]);
+    expect(roadPartsFor('moto')).toEqual([1, 3, 4]);
+    expect(roadPartsFor('bus')).toEqual([3]);
+    expect(roadPartsFor('walk')).toEqual([]);
+  });
+  it('the worst part, among the bridge only', () => {
+    expect(worstRoad([0, 3, 3, 1, 3, 3], [3])).toEqual({ part: 3, level: 1 });
+    expect(worstRoad([0, 3, 3, 0, 3, 3], [3])).toBe('clear');
+  });
+  it('a change before the checkpoint is not a bus change', () => {
+    const r: RoadRead[] = [[0, 3, 0, 1, 0, 0], [5, 3, 0, 1, 0, 0], [10, 0, 0, 1, 0, 0]];
+    expect(roadChange(r, [3])).toBeNull();
+    expect(roadChange(r)).toMatchObject({ part: 1 });
+  });
+  it('which bridge is clearer', () => {
+    expect(clearer([0, 3, 0, 0, 3, 0], [0, 0, 0, 2, 0, 0], [3])).toBe('a');
+    expect(clearer([0, 3, 0, 1, 3, 0], [0, 0, 0, 1, 0, 0], [3])).toBe('same');
+  });
+  it('Plan for bus: the bridge level only when the usual worst part is the bridge, or the road is all clear', () => {
+    expect(busPlanCell([1, 8, 2, 5, 4, 3, 3])).toBeNull();
+    expect(busPlanCell([1, 8, 2, 5, 3, 3, 3])).toEqual({ level: 2 });
+    expect(busPlanCell([1, 8, 0, 5, null, 3, 3])).toEqual({ level: 0 });
+    expect(busPlanCell(null)).toBeNull();
   });
 });
