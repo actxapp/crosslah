@@ -159,8 +159,8 @@ describe('Privacy Notice on share pictures (v1.6.8)', () => {
     expect(flat('en')).toContain("Sharing a crossing as an image, including one still under way (where crosslah! last saw you and when), is your choice, through your phone's share sheet; the picture is made on your phone.");
     expect(flat('ms')).toContain('termasuk yang masih berlangsung (tempat crosslah! terakhir melihat anda dan bila)');
     expect(flat('ms')).toContain('gambar itu dibuat dalam telefon anda');
-    expect(flat('en')).toContain('Last updated 25 December 2026.');
-    expect(flat('ms')).toContain('Kemas kini terakhir 25 December 2026.');
+    expect(flat('en')).toContain('Last updated 26 December 2026.');
+    expect(flat('ms')).toContain('Kemas kini terakhir 26 December 2026.');
   });
   it('the terms keep their own date', async () => {
     const { terms } = await import('../legal/terms');

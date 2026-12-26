@@ -119,6 +119,8 @@ Since v1.6.10 a camera picture is fetched only when its card is about one card f
 
 Since v1.6.11 feedback and the location sharing switch show the result at once and do the sending in the background (`apps/web/src/lib/outbox.ts`, `sharechoice.ts`). If it fails, the form comes back as it was, or the switch goes back to off, with a line saying why; the choice kept on the phone goes back too. The app does not reload itself for an update while feedback is unsent. "Get a new anonymous ID" still waits for the server, because it says that data was deleted.
 
+Since v1.6.12 "at least 5 people" is kept everywhere (`supabase/migrations/20261230090000_people_minimum.sql`): the live figures, the hourly totals, the usual times and the bus departures count different people, not visits, and an hour with fewer than 5 is not kept at all. A sharing session sends one anonymous ID only, so the app gets a new session when its ID changes (every 24 hours). `tools/tests/people-minimum.sql` checks each of these and is part of `npm run test:privacy`.
+
 ## Brand assets
 
 The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
@@ -131,7 +133,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.6.11**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.6.12**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

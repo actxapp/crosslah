@@ -13,14 +13,20 @@ const SEEN_EVERY_MS = 150_000; // 2.5 min
 const MIN_FLUSH_GAP_MS = 25_000; // keeps us well under 30 calls / 10 min
 const MAX_BATCH = 50;
 const MAX_QUEUE = 500;
+const MAX_AGE_MS = 6 * 3600_000; // the server refuses anything older
 
-export function anonId(store: KV, now: number, uuid: () => string): string {
+/** The anonymous ID while it is still in use (24 hours), else null. Never creates one. */
+export function liveAnon(store: KV, now: number): string | null {
   let rec: { id: string; at: number } | null = null;
   try { rec = JSON.parse(store.getItem(IDKEY) ?? 'null'); } catch { rec = null; }
-  if (!rec || now - rec.at >= 24 * 3600_000 || now < rec.at) {
-    rec = { id: uuid(), at: now };
-    store.setItem(IDKEY, JSON.stringify(rec));
-  }
+  return !rec || now - rec.at >= 24 * 3600_000 || now < rec.at ? null : rec.id;
+}
+
+export function anonId(store: KV, now: number, uuid: () => string): string {
+  const live = liveAnon(store, now);
+  if (live) return live;
+  const rec = { id: uuid(), at: now };
+  store.setItem(IDKEY, JSON.stringify(rec));
   return rec.id;
 }
 
@@ -64,12 +70,16 @@ export class VisitQueue {
   clear() { this.q = []; this.open = null; this.save(); this.store.removeItem(IDKEY); }
 
   async flush(now: number, force = false): Promise<void> {
-    if (this.flushing || this.q.length === 0) return;
+    if (this.flushing) return;
+    if (this.q.some((i) => now - i.at > MAX_AGE_MS)) { this.q = this.q.filter((i) => now - i.at <= MAX_AGE_MS); this.save(); }
+    if (this.q.length === 0) return;
     const urgent = this.q.some((i) => i.op !== 'seen');
     if (!force && now - this.lastFlush < (urgent ? MIN_FLUSH_GAP_MS : SEEN_EVERY_MS)) return;
     this.flushing = true;
     this.lastFlush = now;
-    const batch = this.q.slice(0, MAX_BATCH);
+    // one anonymous ID at a time: a session accepts one only, and two IDs in one request would link them
+    const other = this.q.findIndex((i) => i.anon !== this.q[0].anon);
+    const batch = this.q.slice(0, other < 0 ? MAX_BATCH : Math.min(other, MAX_BATCH));
     try {
       const r = await this.send(batch);
       if (r === 'ok' || r === 'drop') {
@@ -84,10 +94,10 @@ export class VisitQueue {
   private save() { try { this.store.setItem(QKEY, JSON.stringify(this.q)); } catch { /* quota */ } }
 }
 
-/** Default sender: POST /rest/v1/rpc/ingest_visits with the session token. */
-export function rpcSender(supabaseUrl: string, anonKey: string, getToken: () => Promise<string | null>, onReauth?: () => void, fetchImpl: typeof fetch = fetch): Send {
+/** Default sender: POST /rest/v1/rpc/ingest_visits with the session token of the batch's anonymous ID. */
+export function rpcSender(supabaseUrl: string, anonKey: string, getToken: (anon: string) => Promise<string | null>, onReauth?: (anon: string) => void, fetchImpl: typeof fetch = fetch): Send {
   return async (batch) => {
-    const token = await getToken();
+    const token = await getToken(batch[0].anon);
     if (!token) return 'retry';
     const res = await fetchImpl(`${supabaseUrl}/rest/v1/rpc/ingest_visits`, {
       method: 'POST',
@@ -101,7 +111,7 @@ export function rpcSender(supabaseUrl: string, anonKey: string, getToken: () => 
       return j.error === 'rate_limited' ? 'retry' : 'drop';
     }
     const text = await res.text();
-    if (text.includes('invalid session')) { onReauth?.(); return 'reauth'; }
+    if (text.includes('invalid session')) { onReauth?.(batch[0].anon); return 'reauth'; }
     return res.status >= 500 ? 'retry' : 'drop';
   };
 }

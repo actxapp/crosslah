@@ -344,7 +344,111 @@ describe('off and on again during the check', () => {
     answers[0](new Response('{}', { status: 403 }));
     await first;
     expect(s.status.state).toBe('on');
-    expect((s as unknown as { token: string | null }).token).toBe('new');
+    expect((s as unknown as { session: { token: string } | null }).session?.token).toBe('new');
+    s.pause();
+  });
+});
+
+describe('one session, one anonymous ID (v1.6.12)', () => {
+  const zone = { id: 'z', dir: 'sg_to_jb' as const, geom: { type: 'Polygon' as const, coordinates: [[[103.79, 1.29], [103.81, 1.29], [103.81, 1.31], [103.79, 1.31], [103.79, 1.29]]] } };
+  const T0 = Date.parse('2026-12-26T02:00:00Z');
+  const session = (x: object) => localStorage.setItem('bp.session.v1', JSON.stringify({ token: 'old', expires_at: new Date(T0 + 20 * 3600_000).toISOString(), ...x }));
+  /** Turnstile that passes (or not) at once, and a server that hands out new sessions */
+  function server(pass = true) {
+    const rpc: { token: string; anons: string[] }[] = [];
+    let checks = 0, made = 0;
+    vi.stubGlobal('window', { turnstile: { render: (_: unknown, o: Record<string, (t?: string) => void>) => { checks++; if (pass) o.callback('ok'); else o['error-callback'](); return 'w'; }, remove: () => {} } });
+    Object.assign(document, { createElement: () => ({ style: {}, remove: () => {} }), body: { appendChild: () => {} } });
+    vi.stubGlobal('fetch', async (url: string, init: { body: string }) => {
+      if (url === '/session') return Response.json({ token: `new${++made}`, expires_at: new Date(Date.now() + 86_400_000).toISOString() });
+      const b = JSON.parse(init.body);
+      if (b.batch) rpc.push({ token: b.session_token, anons: b.batch.map((i: { anon: string }) => i.anon) });
+      return Response.json({ ok: true });
+    });
+    return { rpc, get checks() { return checks; } };
+  }
+  const settle = () => vi.advanceTimersByTimeAsync(30_000);
+  async function visit(geo: Geo, i0 = 0) {
+    for (let i = i0; i < i0 + 4; i++) { vi.setSystemTime(Date.now() + 20_000); geo.ok!({ ...fix, timestamp: Date.now() }); }
+    await settle(); await settle();
+  }
+
+  it('a session with no ID yet is used, and remembered as this ID\'s', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(T0);
+    const geo = browser(); session({});
+    const srv = server();
+    const s = new Sharing([zone], 'sg_to_jb');
+    await s.start();
+    await visit(geo);
+    const id = JSON.parse(localStorage.getItem('bp.anon.v1')!).id;
+    expect(srv.rpc[0]).toMatchObject({ token: 'old' });
+    expect(srv.rpc[0].anons.every((a) => a === id)).toBe(true);
+    expect(JSON.parse(localStorage.getItem('bp.session.v1')!).anon).toBe(id);
+    expect(srv.checks).toBe(0);
+    s.pause();
+  });
+  it('starting with a session that belongs to an ID now over gets a new one, once', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(T0);
+    const geo = browser(); session({ anon: 'gone' });
+    const srv = server();
+    const s = new Sharing([zone], 'sg_to_jb');
+    await s.start();
+    expect(srv.checks).toBe(1);
+    await visit(geo);
+    expect(srv.rpc.length).toBeGreaterThan(0);
+    expect(srv.rpc.every((r) => r.token === 'new1')).toBe(true);
+    expect(srv.checks).toBe(1);
+    s.pause();
+  });
+  it('when the ID changes while sharing, the new ID is never sent with the old session', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(T0);
+    const geo = browser(); session({ anon: 'A' });
+    localStorage.setItem('bp.anon.v1', JSON.stringify({ id: 'A', at: T0 - 24 * 3600_000 + 60_000 })); // over in a minute
+    const srv = server();
+    const s = new Sharing([zone], 'sg_to_jb');
+    await s.start();
+    expect(srv.checks).toBe(0);
+    vi.setSystemTime(T0 + 120_000);
+    await visit(geo);
+    expect(srv.checks).toBe(1);
+    expect(srv.rpc.length).toBeGreaterThan(0);
+    expect(srv.rpc.some((r) => r.token === 'old')).toBe(false);
+    s.pause();
+  });
+  it('a check that fails is not asked again for 5 minutes, and the visits wait', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(T0);
+    const geo = browser(); session({ anon: 'A' });
+    localStorage.setItem('bp.anon.v1', JSON.stringify({ id: 'A', at: T0 - 24 * 3600_000 + 60_000 }));
+    const srv = server(false);
+    const s = new Sharing([zone], 'sg_to_jb');
+    await s.start();
+    vi.setSystemTime(T0 + 120_000);
+    await visit(geo);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(srv.checks).toBe(1);
+    expect(srv.rpc).toEqual([]);
+    expect(s.status.pending).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(srv.checks).toBe(2);
+    await vi.advanceTimersByTimeAsync(400_000); // each wait is twice the one before
+    expect(srv.checks).toBe(2);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(srv.checks).toBe(3);
+    s.pause();
+  });
+  it('a server that refuses every session does not start a check every half minute', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(T0);
+    const geo = browser(); session({});
+    const srv = server();
+    const made = fetch;
+    vi.stubGlobal('fetch', async (url: string, init: { body: string }) => (url === '/session' ? made(url, init as RequestInit) : new Response('invalid session', { status: 403 })));
+    const s = new Sharing([zone], 'sg_to_jb');
+    await s.start();
+    await visit(geo);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(srv.checks).toBeGreaterThan(0);
+    expect(srv.checks).toBeLessThanOrEqual(3);
+    expect(s.status.pending).toBeGreaterThan(0);
     s.pause();
   });
 });

@@ -4,7 +4,7 @@ import type { Direction, GeoZone, Geofence, ZoneEvent } from './geofence';
 import type { FixAt, LiveTrip, Trip, TripTracker } from './trip';
 import type { Side } from '../lib/side';
 import type { ZoneProps } from '../lib/types';
-import { VisitQueue, peekAnon, rpcSender } from './visits';
+import { VisitQueue, liveAnon, peekAnon, rpcSender } from './visits';
 import { withTimeout } from '../lib/once';
 
 export type ShareState = 'off' | 'verifying' | 'on' | 'paused' | 'denied' | 'unsupported' | 'error';
@@ -17,6 +17,7 @@ const SUPA_URL = import.meta.env.VITE_SUPABASE_URL as string;
 const SUPA_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
 const TURNSTILE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string) || '1x00000000000000000000AA';
 const SKEY = 'bp.session.v1';
+const RECHECK_MS = 5 * 60_000; // after a bot check that failed while sharing; doubles each time, up to an hour
 const TRIPS_KEY = 'bp.trips.v1';
 const GOOD_M = 75; // geofence.ts MAX_ACCURACY_M: fixes rougher than this say nothing about where you are
 const NEAR_ARR_M = 1000; // this close to the arrival checkpoint, you may still be on its approach road or in it
@@ -65,19 +66,22 @@ export async function turnstileToken(ask?: (needed: boolean) => void): Promise<s
   }
 }
 
-async function getSession(force = false): Promise<string | null> {
-  if (!force) {
-    try {
-      const s = JSON.parse(localStorage.getItem(SKEY) ?? 'null') as { token: string; expires_at: string } | null;
-      if (s && new Date(s.expires_at).getTime() - Date.now() > 5 * 60_000) return s.token;
-    } catch { /* ignore */ }
-  }
+/** anon: the one anonymous ID this session sends (the server accepts no other), unset until its first visit */
+interface Session { token: string; expires_at: string; anon?: string }
+const keepSession = (s: Session) => { try { localStorage.setItem(SKEY, JSON.stringify(s)); } catch { /* ignore */ } };
+
+/** `want`: the ID it will be used for (null: none yet). Left out, any session will do. */
+async function getSession(want?: string | null): Promise<Session | null> {
+  try {
+    const s = JSON.parse(localStorage.getItem(SKEY) ?? 'null') as Session | null;
+    if (s && new Date(s.expires_at).getTime() - Date.now() > 5 * 60_000 && (want === undefined || !s.anon || s.anon === want)) return s;
+  } catch { /* ignore */ }
   const turnstile = await turnstileToken();
   const res = await fetch('/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ turnstile }) });
   if (!res.ok) return null;
-  const s = (await res.json()) as { token: string; expires_at: string };
-  try { localStorage.setItem(SKEY, JSON.stringify(s)); } catch { /* ignore */ }
-  return s.token;
+  const s = (await res.json()) as Session;
+  keepSession(s);
+  return s;
 }
 
 export class Sharing {
@@ -100,7 +104,12 @@ export class Sharing {
   private watchId: number | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private wanted = false;
-  private token: string | null = null;
+  private session: Session | null = null;
+  /** a new session is being fetched while sharing; after a failed check, or a new session the server refused, not again before `recheck` */
+  private renewing = false;
+  private recheck = 0;
+  private wait = RECHECK_MS;
+  private unproven = false; // a session fetched while sharing that has not sent anything yet
   status: ShareStatus = { state: 'off', zone: null, pending: 0, trip: null };
   onChange: (s: ShareStatus) => void = () => {};
   /** the first location fix after start(): the phone has really let us share */
@@ -112,11 +121,17 @@ export class Sharing {
   constructor(zones: GeoZone[], dir: Direction) {
     this.zones = zones;
     this.dir = dir;
-    this.queue = new VisitQueue(localStorage, rpcSender(SUPA_URL, SUPA_KEY, async () => this.token, () => {
-      this.token = null;
+    const send = rpcSender(SUPA_URL, SUPA_KEY, async (anon) => this.tokenFor(anon), (anon) => {
+      this.session = null;
       try { localStorage.removeItem(SKEY); } catch { /* ignore */ }
-      void this.ensureSession();
-    }));
+      if (this.unproven) this.backOff();
+      void this.renewSession(anon);
+    });
+    this.queue = new VisitQueue(localStorage, async (batch) => {
+      const r = await send(batch);
+      if (r === 'ok') { this.unproven = false; this.wait = RECHECK_MS; }
+      return r;
+    });
     document.addEventListener('visibilitychange', this.onVis);
   }
   setZones(z: GeoZone[]) { this.zones = z; this.geo?.setZones(z); }
@@ -167,23 +182,49 @@ export class Sharing {
     }
   }
 
-  private async ensureSession() {
+  private async ensureSession(want: string | null) {
     try {
-      const got = await getSession();
-      if (got) this.token = got; // an older check refused late leaves a newer one's session alone
+      const got = await getSession(want);
+      if (got) this.session = got; // an older check refused late leaves a newer one's session alone
       return !!got;
     } catch {
       return false;
     }
   }
+  /** The session for this ID's visits. When the ID has changed (every 24 hours) the visits wait for a new one. */
+  private tokenFor(anon: string): string | null {
+    const s = this.session;
+    if (s && (!s.anon || s.anon === anon)) {
+      if (!s.anon) { s.anon = anon; keepSession(s); }
+      return s.token;
+    }
+    void this.renewSession(anon);
+    return null;
+  }
+  private async renewSession(anon: string) {
+    if (this.renewing || !this.wanted || document.visibilityState !== 'visible' || Date.now() < this.recheck) return;
+    this.renewing = true;
+    const ok = await this.ensureSession(anon);
+    this.renewing = false;
+    if (ok) this.unproven = true;
+    else this.backOff();
+  }
+  private backOff() {
+    this.unproven = false;
+    this.recheck = Date.now() + this.wait;
+    this.wait = Math.min(this.wait * 2, 3600_000);
+  }
 
   async start() {
     if (!('geolocation' in navigator)) return this.emit({ state: 'unsupported' });
     this.wanted = true;
+    this.recheck = 0; // you turned it on: check now
+    this.wait = RECHECK_MS;
+    this.unproven = false;
     this.fixed = false;
     const turn = ++this.turn;
     this.emit({ state: 'verifying' });
-    const ready = (await this.loadGeo()) && (await this.ensureSession());
+    const ready = (await this.loadGeo()) && (await this.ensureSession(liveAnon(localStorage, Date.now())));
     if (turn !== this.turn) return; // paused or started again meanwhile: the latest action decides
     if (!ready) { this.wanted = false; this.unwatch(); return this.emit({ state: 'error' }); }
     this.emit({ state: 'on' });
@@ -207,12 +248,12 @@ export class Sharing {
     const old = peekAnon(localStorage);
     const resume = this.wanted;
     if (old) {
-      const token = await getSession();
-      if (!token) return false;
+      const session = await getSession();
+      if (!session) return false;
       const res = await fetch(`${SUPA_URL}/rest/v1/rpc/retire_anon_id`, {
         method: 'POST',
         headers: { apikey: SUPA_KEY, authorization: `Bearer ${SUPA_KEY}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ session_token: token, p_anon: old }),
+        body: JSON.stringify({ session_token: session.token, p_anon: old }),
       });
       if (!res.ok) return false;
     }
@@ -221,9 +262,9 @@ export class Sharing {
     try { localStorage.removeItem(TRIPS_KEY); } catch { /* ignore */ } // your crossings go too; the count stays
     this.queue.clear(); // drops queued items under the old ID and the ID itself
     try { localStorage.removeItem(SKEY); } catch { /* ignore */ }
-    this.token = null;
+    this.session = null;
     if (resume) {
-      if (!(await this.ensureSession())) { this.wanted = false; this.unwatch(); this.emit({ state: 'error' }); return true; }
+      if (!(await this.ensureSession(null))) { this.wanted = false; this.unwatch(); this.emit({ state: 'error' }); return true; }
     }
     this.emit({});
     return true;

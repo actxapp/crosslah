@@ -1,6 +1,7 @@
-// The only two automated tests in Phase 1. Run against local Supabase: npm run test:privacy
+// What the Privacy Notice promises about the database. Run against local Supabase: npm run test:privacy
 import { execSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -33,13 +34,13 @@ describe('privacy', () => {
     // 2. behaviour: a batch carrying coordinates is rejected whole, nothing written
     const token = randomBytes(32).toString('base64url');
     await db.query(`select create_session($1, 1)`, [createHash('sha256').update(token).digest('hex')]);
-    const id = randomUUID();
-    const leak = await anonRpc('ingest_visits', { session_token: token, batch: [{ id, anon: randomUUID(), zone: 'st_kranji_mrt', op: 'enter', at: Date.now(), lat: 1.4251723, lng: 103.7619712 }] });
+    const id = randomUUID(), anon = randomUUID(); // a session sends one anonymous ID only
+    const leak = await anonRpc('ingest_visits', { session_token: token, batch: [{ id, anon, zone: 'st_kranji_mrt', op: 'enter', at: Date.now(), lat: 1.4251723, lng: 103.7619712 }] });
     expect((await leak.json()).error).toBe('unexpected_fields');
     expect((await db.query(`select 1 from visits where id = $1`, [id])).rowCount).toBe(0);
 
     // 3. a valid visit stores only zone + times + buckets
-    const ok = await anonRpc('ingest_visits', { session_token: token, batch: [{ id, anon: randomUUID(), zone: 'st_kranji_mrt', op: 'enter', at: Date.now(), acc: 1 }] });
+    const ok = await anonRpc('ingest_visits', { session_token: token, batch: [{ id, anon, zone: 'st_kranji_mrt', op: 'enter', at: Date.now(), acc: 1 }] });
     expect((await ok.json()).ok).toBe(true);
     const row = (await db.query(`select * from visits where id = $1`, [id])).rows[0];
     expect(Object.keys(row).sort()).toEqual(['accuracy_bucket', 'anon_id', 'entered_at', 'exit_speed_bucket', 'exited_at', 'id', 'last_seen_at', 'zone_id']);
@@ -52,7 +53,7 @@ describe('privacy', () => {
     await db.query(`delete from visits where id = $1`, [id]);
 
     // 5. a retired anonymous ID: its visits are deleted, it is never accepted again, and its session ends
-    const anon = randomUUID(), vid = randomUUID();
+    const vid = randomUUID();
     await anonRpc('ingest_visits', { session_token: token, batch: [{ id: vid, anon, zone: 'st_kranji_mrt', op: 'enter', at: Date.now() }] });
     expect((await (await anonRpc('retire_anon_id', { session_token: token, p_anon: anon })).json()).deleted).toBe(1);
     expect((await db.query(`select 1 from visits where anon_id = $1`, [anon])).rowCount).toBe(0);
@@ -63,6 +64,11 @@ describe('privacy', () => {
     expect(again.skipped).toBe(1);
     expect((await db.query(`select 1 from visits where anon_id = $1`, [anon])).rowCount).toBe(0);
     await db.query(`delete from retired_ids where anon_id = $1`, [anon]);
+  });
+
+  it('publishes nothing about fewer than 5 people, and one session is one person', async () => {
+    await db.query('begin');
+    try { await db.query(readFileSync(new URL('./people-minimum.sql', import.meta.url), 'utf8')); } finally { await db.query('rollback'); }
   });
 
   it('anon role cannot read any table', async () => {

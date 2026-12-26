@@ -3,7 +3,7 @@
 import type { Lang } from './i18n';
 
 const en = {
-  shareNew: 'New: while you share, your phone also keeps your own crossings for 48 hours to show you. Nothing new is sent.',
+  shareNew: 'New: about once a day while you share, a quick bot check runs again, so one phone counts as one person. Your location is used the same way as before.',
   autoDirSetting: 'Pick my direction from where I am',
   autoDirSettingNote: 'Uses your location only if you already allowed it. Worked out on your phone, never sent.',
   yourCrossing: 'Your crossing', yourCrossings: 'Your recent crossings', stageBetween: 'Bus, car and walking in between',
@@ -25,7 +25,7 @@ const en = {
 };
 export type CrossingWords = typeof en;
 const ms: CrossingWords = {
-  shareNew: 'Baharu: semasa anda berkongsi, telefon anda juga menyimpan lintasan anda sendiri selama 48 jam untuk dipaparkan kepada anda. Tiada apa-apa baharu dihantar.',
+  shareNew: 'Baharu: kira-kira sekali sehari semasa anda berkongsi, semakan bot ringkas dijalankan semula supaya satu telefon dikira sebagai seorang. Lokasi anda digunakan seperti biasa.',
   autoDirSetting: 'Pilih arah berdasarkan lokasi saya',
   autoDirSettingNote: 'Guna lokasi anda hanya jika anda sudah membenarkannya. Dikira dalam telefon anda, tidak dihantar.',
   yourCrossing: 'Lintasan anda', yourCrossings: 'Lintasan anda baru-baru ini', stageBetween: 'Bas, kereta dan berjalan kaki di antaranya',
@@ -46,7 +46,7 @@ const ms: CrossingWords = {
   liveFoot: 'Dikira masa di telefon saya dengan crosslah! Masa langsung untuk semua di crosslah.app',
 };
 const zh: CrossingWords = {
-  shareNew: '新功能：分享时，你的手机也会保存你自己的过关记录 48 小时，方便你查看。不会发送任何新数据。',
+  shareNew: '新：分享期间，大约每天会再做一次简短的真人验证，确保一部手机只算一个人。位置的使用方式与以前相同。',
   autoDirSetting: '按我所在的位置选择方向',
   autoDirSettingNote: '只在你已允许定位时使用。在手机上计算，不会发送。',
   yourCrossing: '你的过关', yourCrossings: '你最近的过关', stageBetween: '中间的巴士、车程和步行',
@@ -67,7 +67,7 @@ const zh: CrossingWords = {
   liveFoot: '用 crosslah! 在手机上计时。大家的实时过关时间在 crosslah.app',
 };
 const ta: CrossingWords = {
-  shareNew: 'புதியது: நீங்கள் பகிரும்போது, உங்கள் சொந்தக் கடப்புகளை உங்களுக்குக் காட்ட உங்கள் தொலைபேசி 48 மணி நேரம் வைத்திருக்கும். புதிதாக எதுவும் அனுப்பப்படாது.',
+  shareNew: 'புதியது: நீங்கள் பகிரும்போது, ஒரு தொலைபேசி ஒருவராகவே கணக்கிடப்பட, சுமார் நாளுக்கு ஒருமுறை சிறிய மனிதர் சரிபார்ப்பு மீண்டும் நடக்கும். உங்கள் இருப்பிடம் முன்பு போலவே பயன்படுத்தப்படுகிறது.',
   autoDirSetting: 'நான் இருக்கும் இடத்தைக் கொண்டு திசையைத் தேர்ந்தெடு',
   autoDirSettingNote: 'நீங்கள் ஏற்கனவே அனுமதித்திருந்தால் மட்டுமே இருப்பிடம் பயன்படும். உங்கள் தொலைபேசியிலேயே கணக்கிடப்படும், அனுப்பப்படாது.',
   yourCrossing: 'உங்கள் கடப்பு', yourCrossings: 'உங்கள் சமீபத்திய கடப்புகள்', stageBetween: 'இடையில் பேருந்து, கார், நடை',
