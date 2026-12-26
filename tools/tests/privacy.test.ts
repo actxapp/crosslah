@@ -71,6 +71,11 @@ describe('privacy', () => {
     try { await db.query(readFileSync(new URL('./people-minimum.sql', import.meta.url), 'utf8')); } finally { await db.query('rollback'); }
   });
 
+  it('the public key can call two functions only, and a new function starts private', async () => {
+    await db.query('begin');
+    try { await db.query(readFileSync(new URL('./functions-private.sql', import.meta.url), 'utf8')); } finally { await db.query('rollback'); }
+  });
+
   it('anon role cannot read any table', async () => {
     const rels = (await db.query(`select c.relname, c.relkind, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r','v','m')`)).rows;
     expect(rels.length).toBeGreaterThan(10);

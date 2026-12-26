@@ -41,8 +41,9 @@ function loadTurnstile(): Promise<void> {
   });
 }
 
-/** `ask`: true when Cloudflare shows a box to tick, false once that is done. */
-export async function turnstileToken(ask?: (needed: boolean) => void): Promise<string> {
+/** `action`: what the check is for; the Worker refuses it for anything else (workers/edge/src/turnstile.ts).
+ *  `ask`: true when Cloudflare shows a box to tick, false once that is done. */
+export async function turnstileToken(action: 'share' | 'feedback' | 'traffic', ask?: (needed: boolean) => void): Promise<string> {
   await loadTurnstile();
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:60';
@@ -52,6 +53,7 @@ export async function turnstileToken(ask?: (needed: boolean) => void): Promise<s
     return await withTimeout(new Promise<string>((res, rej) => {
       window.turnstile!.render(host, {
         sitekey: TURNSTILE_KEY,
+        action,
         callback: (t: string) => res(t),
         'error-callback': () => rej(new Error('turnstile')),
         'expired-callback': () => rej(new Error('turnstile expired')),
@@ -76,7 +78,7 @@ async function getSession(want?: string | null): Promise<Session | null> {
     const s = JSON.parse(localStorage.getItem(SKEY) ?? 'null') as Session | null;
     if (s && new Date(s.expires_at).getTime() - Date.now() > 5 * 60_000 && (want === undefined || !s.anon || s.anon === want)) return s;
   } catch { /* ignore */ }
-  const turnstile = await turnstileToken();
+  const turnstile = await turnstileToken('share');
   const res = await fetch('/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ turnstile }) });
   if (!res.ok) return null;
   const s = (await res.json()) as Session;

@@ -5,8 +5,8 @@ import { APP_COMMIT, APP_VERSION, holdUpdates } from './update';
 
 /** Turnstile checks a person is sending, then the Worker saves it. Closing the app during the check loses it; once the
  *  check is over, keepalive lets it arrive all the same. */
-const post: Post = async (d, signal, ask) => {
-  const turnstile = await turnstileToken(ask);
+export const post: Post = async (d, signal, ask) => {
+  const turnstile = await turnstileToken('feedback', ask);
   if (signal.aborted) return 0;
   const r = await fetch('/feedback', {
     method: 'POST',

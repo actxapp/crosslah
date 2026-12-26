@@ -3,10 +3,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { pickCommit } from './src/lib/commit';
+import { csp, withSecurityHeaders } from './build/headers';
 import { versionImage } from './build/og';
 import { HOW_PATH, howPage, llmsTxt, metaDescription, robotsTxt, sitemapXml, webAppJsonLd } from './build/seo';
 import { DICTS } from './src/lib/i18n';
 import { HOW } from './src/lib/i18n-how';
+import { MAP_STYLE } from './src/lib/mapstyle';
 import { wordmark } from '../../tools/brand/logo.mjs';
 import react from '@vitejs/plugin-react';
 
@@ -63,6 +65,17 @@ const seoFiles = (url: string): Plugin => ({
   },
 });
 
+/** The safety headers (build/headers.ts), from the built pages. Goes after seoFiles, which writes the How page. */
+const securityHeaders = (connect: (string | undefined)[]): Plugin => ({
+  name: 'security-headers',
+  apply: 'build',
+  closeBundle() {
+    const at = (f: string) => fileURLToPath(new URL(f, import.meta.url));
+    const pages = ['./dist/index.html', `./dist${HOW_PATH}index.html`].map((f) => readFileSync(at(f), 'utf8'));
+    writeFileSync(at('./dist/_headers'), withSecurityHeaders(readFileSync(at('./public/_headers'), 'utf8'), csp(pages, connect)));
+  },
+});
+
 /** The map chunk is MapLibre (~1.1 MB) and loads only on the Map tab, so Vite's one size warning is raised past it.
  *  Every other chunk, the first download above all, still warns past 500 kB. */
 const MAP_CHUNK = 'MapView';
@@ -78,12 +91,18 @@ const chunkBudget = (limit = 500_000): Plugin => ({
   },
 });
 
-const SITE = (mode: string) => (loadEnv(mode, process.cwd(), 'VITE_').VITE_SITE_URL || 'https://crosslah.app').replace(/\/$/, '');
+const ENV = (mode: string) => loadEnv(mode, process.cwd(), 'VITE_');
+const SITE = (mode: string) => (ENV(mode).VITE_SITE_URL || 'https://crosslah.app').replace(/\/$/, '');
+/** where the page fetches from, besides its own site */
+const CONNECT = (mode: string) => {
+  const e = ENV(mode);
+  return [e.VITE_SUPABASE_URL, e.VITE_DATA_BASE, e.VITE_MAP_STYLE_LIGHT || MAP_STYLE.light, e.VITE_MAP_STYLE_DARK || MAP_STYLE.dark];
+};
 
 // In dev, /session and /data/* are proxied to `wrangler dev` (port 8787).
 export default defineConfig(({ mode }) => ({
   define: { __APP_VERSION__: JSON.stringify(VERSION), __APP_COMMIT__: JSON.stringify(COMMIT) },
-  plugins: [react(), buildStamp(), chunkBudget(), siteUrl(SITE(mode)), seoHead(SITE(mode)), seoFiles(SITE(mode))],
+  plugins: [react(), buildStamp(), chunkBudget(), siteUrl(SITE(mode)), seoHead(SITE(mode)), seoFiles(SITE(mode)), securityHeaders(CONNECT(mode))],
   build: { chunkSizeWarningLimit: 1200 },
   server: {
     proxy: {

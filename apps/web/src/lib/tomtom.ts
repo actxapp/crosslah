@@ -8,9 +8,9 @@ export type TomTom = { minutes: number; delay: number; at: string; parts?: Parti
 
 // A 10-minute pass from our Worker, given after the (usually invisible) Turnstile check; kept in memory only.
 let pass: { p: Promise<string | null>; exp: number } | null = null;
-function getPass(renew = false): Promise<string | null> {
+export function getPass(renew = false): Promise<string | null> {
   if (!renew && pass && pass.exp - Date.now() > 30_000) return pass.p;
-  const p = turnstileToken()
+  const p = turnstileToken('traffic')
     .then((turnstile) => fetch('/traffic/pass', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ turnstile }) }))
     .then((r) => (r.ok ? (r.json() as Promise<{ pass: string; expires_at: number }>) : null))
     .then((j) => { if (j && pass) pass.exp = j.expires_at; return j?.pass ?? null; })

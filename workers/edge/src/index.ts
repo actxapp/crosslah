@@ -10,6 +10,7 @@
 import { LIVE_PARTS, liveBundle } from './live';
 import { docVersion, listVersions, reread, versioned } from './lists';
 import { handleFeedback, handleHello } from './usage';
+import { checkTurnstile, type Action } from './turnstile';
 import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
 import { answerRows, trialRows } from './answers';
 import { compareTrips } from './admintraffic';
@@ -737,24 +738,17 @@ async function sha256hex(s: string) {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Checks a Turnstile token with Cloudflare; a Response to send back when it fails, else null. */
-async function turnstileCheck(env: Env, turnstile: unknown): Promise<Response | null> {
-  if (typeof turnstile !== 'string' || !turnstile) return Response.json({ error: 'turnstile_required' }, { status: 400 });
-  const form = new FormData();
-  form.append('secret', env.TURNSTILE_SECRET);
-  form.append('response', turnstile);
-  // remoteip deliberately not sent: we never handle client IPs
-  const v = (await (await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form })).json()) as { success: boolean };
-  return v.success ? null : Response.json({ error: 'turnstile_failed' }, { status: 403 });
-}
+/** Checks a Turnstile token (turnstile.ts); a Response to send back when it fails, else null. */
+const turnstileCheck = (req: Request, env: Env, action: Action, token: unknown) =>
+  checkTurnstile(token, { secret: env.TURNSTILE_SECRET, host: new URL(req.url).hostname, action, now: Date.now(), fetch: (url, init) => fetch(url, init) });
 
 /** Checks the Turnstile token in the JSON body; a Response to send back when it fails, else null. */
-async function turnstileFails(req: Request, env: Env): Promise<Response | null> {
+async function turnstileFails(req: Request, env: Env, action: Action): Promise<Response | null> {
   let turnstile: unknown = '';
   try {
     turnstile = ((await req.json()) as { turnstile?: unknown }).turnstile;
   } catch { /* empty */ }
-  return turnstileCheck(env, turnstile);
+  return turnstileCheck(req, env, action, turnstile);
 }
 
 // ---------- usage counts and feedback (usage.ts checks every value) ----------
@@ -770,12 +764,12 @@ const feedback = (req: Request, env: Env) =>
   handleFeedback(req, {
     sameOrigin,
     limit: (r) => allowed(env.FEEDBACK_LIMIT, r),
-    verify: (token) => turnstileCheck(env, token),
+    verify: (token) => turnstileCheck(req, env, 'feedback', token),
     submit: async (row) => { await rpc(env, 'submit_feedback', row); },
   });
 
 async function createSession(req: Request, env: Env): Promise<Response> {
-  const fail = await turnstileFails(req, env);
+  const fail = await turnstileFails(req, env, 'share');
   if (fail) return fail;
 
   const token = b64url(crypto.getRandomValues(new Uint8Array(32)).buffer);
@@ -801,7 +795,7 @@ function tomtom(req: Request, env: Env): Promise<Response> {
 /** POST /traffic/pass {turnstile}: a 10-minute pass for /traffic/tomtom, signed with the Turnstile secret. */
 async function trafficPass(req: Request, env: Env): Promise<Response> {
   if (!env.TOM_TOM_KEY || !sameOrigin(req)) return new Response(null, { status: 404 });
-  const fail = await turnstileFails(req, env);
+  const fail = await turnstileFails(req, env, 'traffic');
   if (fail) return fail;
   const pass = await signPass(env.TURNSTILE_SECRET);
   return Response.json({ pass, expires_at: Number(pass.split('.')[0]) }, { headers: { 'cache-control': 'private, no-store' } });

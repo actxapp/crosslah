@@ -67,7 +67,7 @@ npm run sim:history              # 14 days of hourly history + baselines
 npm run sim -- --warm 90 --live 60          # travellers through the real client code and RPC (keep live ≤ 120 s)
 curl localhost:8787/__publish                # dev only: publish all JSON now (wrangler dev doesn't fire crons; or GET /__scheduled)
 npm run dev:web                  # http://localhost:5173 (proxies /session and /data to :8787)
-npm run test:privacy             # the 2 privacy tests
+npm run test:privacy             # the privacy tests
 ```
 
 Simulator options: `--incident bsi|woodlands|tuas|ksab` (slows that checkpoint), `--rate 2` (more demand),
@@ -121,6 +121,8 @@ Since v1.6.11 feedback and the location sharing switch show the result at once a
 
 Since v1.6.12 "at least 5 people" is kept everywhere (`supabase/migrations/20261230090000_people_minimum.sql`): the live figures, the hourly totals, the usual times and the bus departures count different people, not visits, and an hour with fewer than 5 is not kept at all. A sharing session sends one anonymous ID only, so the app gets a new session when its ID changes (every 24 hours). `tools/tests/people-minimum.sql` checks each of these and is part of `npm run test:privacy`.
 
+Since v1.6.13 every page and static file is sent with safety headers (`apps/web/build/headers.ts`, written into `dist/_headers` by the build): the browser runs only the app's own scripts and Turnstile, connects only to Supabase and the map tiles, and no other site can show the app in a frame. **Adding an outside script, frame or fetch means adding its address there**, or the browser blocks it. The Worker accepts a Turnstile check only if it was made on this site and for the same use (`workers/edge/src/turnstile.ts`). New database functions start private (`supabase/migrations/20261231090000_functions_private.sql`): one that the public key may call needs its own `grant execute ... to anon`, and one that the Worker calls needs `grant execute ... to service_role`.
+
 ## Brand assets
 
 The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
@@ -133,7 +135,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.6.12**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.6.13**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

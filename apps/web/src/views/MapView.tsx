@@ -3,6 +3,7 @@ import maplibregl, { type GeoJSONSource, type Map as MLMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useApp, useTypical } from '../lib/store';
 import { Level, Pills, Updated } from '../ui';
+import { MAP_STYLE } from '../lib/mapstyle';
 import type { Crossing } from '../lib/types';
 import shapesDoc from '../data/route-shapes.json';
 
@@ -10,8 +11,8 @@ const SHAPES: Record<string, number[][]> = shapesDoc.shapes;
 import { liveBusPoints } from './Advisories';
 import { RouteList } from './Routes';
 
-const STYLE_LIGHT = (import.meta.env.VITE_MAP_STYLE_LIGHT as string) || 'https://tiles.openfreemap.org/styles/liberty';
-const STYLE_DARK = (import.meta.env.VITE_MAP_STYLE_DARK as string) || 'https://tiles.openfreemap.org/styles/fiord';
+const STYLE_LIGHT = (import.meta.env.VITE_MAP_STYLE_LIGHT as string) || MAP_STYLE.light;
+const STYLE_DARK = (import.meta.env.VITE_MAP_STYLE_DARK as string) || MAP_STYLE.dark;
 const LEVEL_COLORS = { light: ['#8d99a8', '#1f8a5b', '#4d8326', '#b88400', '#b84a0a', '#a11717'], dark: ['#6b7787', '#3fc489', '#9bd25a', '#f2c94c', '#ff9a4a', '#ff6b6b'] };
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
