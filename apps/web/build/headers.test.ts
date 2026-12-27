@@ -20,9 +20,9 @@ describe('inlineScripts', () => {
 
 describe('csp', () => {
   const p = csp([index, '<script>how()</script>'], conn);
-  it('runs our own files, our own inline scripts by their hash, and Turnstile, and no other script', () => {
+  it('runs our own files, our own inline scripts by their hash, Turnstile and Cloudflare Web Analytics, and no other script', () => {
     const hash = (s: string) => `'sha256-${createHash('sha256').update(s).digest('base64')}'`;
-    expect(rule(p, 'script-src')).toEqual(["'self'", hash(inlineScripts(index)[0]), hash('how()'), 'https://challenges.cloudflare.com']);
+    expect(rule(p, 'script-src')).toEqual(["'self'", hash(inlineScripts(index)[0]), hash('how()'), 'https://challenges.cloudflare.com', 'https://static.cloudflareinsights.com']);
   });
   it('lets no site put the app in a frame', () => expect(rule(p, 'frame-ancestors')).toEqual(["'none'"]));
   it('frames only Turnstile and the ICA posts, which Facebook may serve from www or web', () =>

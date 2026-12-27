@@ -10,6 +10,9 @@ import { createHash } from 'node:crypto';
  * can allow it: the browser skips it and notes that in the console. Nothing here uses its result.
  */
 const TURNSTILE = 'https://challenges.cloudflare.com';
+// Cloudflare Web Analytics: Cloudflare adds this script to each page itself. The file's path changes, so the whole host is
+// allowed. It reports to /cdn-cgi/rum on this site. The Privacy Notice describes it.
+const ANALYTICS = 'https://static.cloudflareinsights.com';
 // the ICA posts, shown only when asked for (IcaPosts.tsx); Facebook sends www on to web.facebook.com in some places
 const FACEBOOK = 'https://*.facebook.com';
 const MAX_LINE = 2000; // Cloudflare's limit for a line of _headers
@@ -28,7 +31,7 @@ export function csp(pages: string[], connect: (string | undefined)[]): string {
   const uniq = (...v: string[]) => [...new Set(v)].join(' ');
   return [
     "default-src 'self'",
-    `script-src ${uniq("'self'", ...hashes, TURNSTILE)}`,
+    `script-src ${uniq("'self'", ...hashes, TURNSTILE, ANALYTICS)}`,
     "style-src 'self' 'unsafe-inline'",
     // any https picture: a camera frame's host is LTA's to choose (data.gov.sg, or DataMall's when that fails)
     "img-src 'self' data: blob: https:",

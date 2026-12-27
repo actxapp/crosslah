@@ -181,8 +181,17 @@ describe('Privacy Notice on share pictures (v1.6.8)', () => {
     expect(flat('en')).toContain("Sharing a crossing as an image, including one still under way (where crosslah! last saw you and when), is your choice, through your phone's share sheet; the picture is made on your phone.");
     expect(flat('ms')).toContain('termasuk yang masih berlangsung (tempat crosslah! terakhir melihat anda dan bila)');
     expect(flat('ms')).toContain('gambar itu dibuat dalam telefon anda');
-    expect(flat('en')).toContain('Last updated 26 December 2026.');
-    expect(flat('ms')).toContain('Kemas kini terakhir 26 December 2026.');
+    expect(flat('en')).toContain('Last updated 27 December 2026.');
+    expect(flat('ms')).toContain('Kemas kini terakhir 27 December 2026.');
+  });
+  it('en and ms say that Cloudflare counts visits, without cookies (v1.6.15; the script is allowed in build/headers.ts)', async () => {
+    const { privacy } = await import('../legal/privacy');
+    const flat = (lang: 'en' | 'ms') => privacy(lang).sections.flatMap((s) => s.p).join(' ');
+    expect(flat('en')).toMatch(/Cloudflare Web Analytics counts visits.*It uses no cookies and stores nothing on your phone\./);
+    expect(flat('ms')).toMatch(/Cloudflare Web Analytics mengira lawatan.*Ia tidak menggunakan kuki dan tidak menyimpan apa-apa dalam telefon anda\./);
+    // how long: not to be mixed up with the 48 hours of a visit to a checkpoint
+    expect(flat('en')).toMatch(/Individual visits to a checkpoint or bus stop area: 48 hours.*Visit counts: kept by Cloudflare, where we can look back six months\./);
+    expect(flat('ms')).toMatch(/Lawatan individu ke kawasan pusat pemeriksaan atau hentian bas: 48 jam.*Kiraan lawatan: disimpan oleh Cloudflare.*enam bulan/);
   });
   it('the terms keep their own date', async () => {
     const { terms } = await import('../legal/terms');

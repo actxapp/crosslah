@@ -35,16 +35,31 @@ begin
   q := road_queue();
   if q->'trips'->'second_link_jb_to_sg'->'bridge' is distinct from 'null'::jsonb then raise exception 'an old bridge reading counts: %', q; end if;
   if (q->'trips'->'second_link_jb_to_sg'->>'before')::numeric is distinct from 0 then raise exception 'the other stretch: %', q; end if;
-  -- the Second Link close-ups: averaged with the main map when both are fresh, alone where the main map has nothing
-  perform admin_save_close(now() - interval '4 minutes', '[{"trip":"second_link_jb_to_sg","place":"before","km":4},{"trip":"second_link_jb_to_sg","place":"bridge","km":2},{"trip":"second_link_sg_to_jb","place":"bridge","km":1}]');
-  perform admin_save_close(now() - interval '2 minutes', '[{"trip":"second_link_jb_to_sg","place":"before","km":1}]');
+  -- the Second Link close-ups: the main map decides; a close-up only raises it to a short queue, half a km at most
+  perform admin_save_close(now() - interval '4 minutes', '[{"trip":"second_link_jb_to_sg","place":"before","km":4},{"trip":"second_link_jb_to_sg","place":"bridge","km":2},{"trip":"second_link_sg_to_jb","place":"bridge","km":5}]');
+  if (road_queue()->'trips'->'second_link_jb_to_sg'->>'before')::numeric is distinct from 6 then raise exception 'a close-up gives more than half a km: %', road_queue(); end if;
+  c := road_queue()->'trips'->'causeway_jb_to_sg';
+  if (c->>'before')::numeric is distinct from 4.3 or (c->>'bridge')::numeric is distinct from 8.7 then raise exception 'a Second Link close-up changes the Causeway: %', c; end if;
+  update admin_road_close set at = now() + interval '4 minutes' where place = 'before';
+  if (road_queue()->'trips'->'second_link_jb_to_sg'->>'before')::numeric is distinct from 0 then raise exception 'a close-up from the future counts: %', road_queue(); end if;
+  update admin_road_close set at = now() - interval '4 minutes' where place = 'before';
+  perform admin_save_close(now() - interval '2 minutes', '[{"trip":"second_link_jb_to_sg","place":"before","km":0.3}]');
   if (select count(*) from admin_road_close) <> 3 then raise exception 'more than the newest reading is kept, or a place not read now is lost'; end if;
   q := road_queue();
-  if (q->'trips'->'second_link_jb_to_sg'->>'before')::numeric is distinct from 6 then raise exception 'not averaged: %', q; end if;
-  if (q->'trips'->'second_link_jb_to_sg'->>'bridge')::numeric is distinct from 24 then raise exception 'not used alone: %', q; end if;
-  if (q->'trips'->'second_link_jb_to_sg'->>'at')::timestamptz is distinct from date_trunc('second', now() - interval '2 minutes') then raise exception 'its time: %', q; end if;
-  -- the main map is 17 minutes old (weight 0.3), the close-up fresh: (8.8 x 0.3 + 12) / 1.3
-  if (q->'trips'->'second_link_sg_to_jb'->>'bridge')::numeric is distinct from 11.3 then raise exception 'not weighed by age: %', q; end if;
+  if (q->'trips'->'second_link_jb_to_sg'->>'before')::numeric is distinct from 3.6 then raise exception 'a short queue is missed: %', q; end if;
+  if q->'trips'->'second_link_jb_to_sg'->'bridge' is distinct from 'null'::jsonb then raise exception 'a close-up speaks where the main map was not read: %', q; end if;
+  if (q->'trips'->'second_link_jb_to_sg'->>'at')::timestamptz is distinct from date_trunc('second', now() - interval '7 minutes') then raise exception 'not the main map''s time: %', q; end if;
+  -- the main map's longer queue stays as it is, whatever the close-up says
+  if (q->'trips'->'second_link_sg_to_jb'->>'bridge')::numeric is distinct from 8.8 then raise exception 'raised by a close-up: %', q; end if;
+  update admin_road_close set km = 0 where trip = 'second_link_sg_to_jb';
+  if (road_queue()->'trips'->'second_link_sg_to_jb'->>'bridge')::numeric is distinct from 8.8 then raise exception 'lowered by a close-up: %', road_queue(); end if;
+  -- it fades from 10 minutes old (half at 15), and the limit follows the rate
+  update admin_road_close set km = 0.4, at = now() - interval '15 minutes' where place = 'before';
+  if (road_queue()->'trips'->'second_link_jb_to_sg'->>'before')::numeric is distinct from 2.4 then raise exception 'does not fade: %', road_queue(); end if;
+  update admin_road_close set km = 4, at = now() - interval '2 minutes' where place = 'before';
+  insert into app_config (key, value) values ('road_queue', '{"min_per_km": 20}');
+  if (road_queue()->'trips'->'second_link_jb_to_sg'->>'before')::numeric is distinct from 10 then raise exception 'the limit is not half a km: %', road_queue(); end if;
+  delete from app_config where key = 'road_queue';
   -- the hourly log asks without them, so nothing made from them is kept
   if (road_queue(false)->'trips'->'second_link_jb_to_sg'->>'before')::numeric is distinct from 0 or road_queue(false)->'trips'->'second_link_jb_to_sg'->'bridge' is distinct from 'null'::jsonb
     then raise exception 'the log sees the close-ups: %', road_queue(false); end if;
@@ -54,6 +69,11 @@ begin
   delete from app_config where key = 'road_queue';
   update admin_road_close set at = now() - interval '21 minutes';
   if (road_queue()->'trips'->'second_link_jb_to_sg'->>'before')::numeric is distinct from 0 then raise exception 'an old close-up counts'; end if;
+  -- a trip the main map has not read lately is left out, close-up or not
+  update admin_road_close set at = now() - interval '1 minute';
+  update admin_road_reads set at = at - interval '15 minutes' where trip = 'second_link_jb_to_sg';
+  if road_queue()->'trips' ? 'second_link_jb_to_sg' then raise exception 'a close-up speaks alone: %', road_queue(); end if;
+  update admin_road_reads set at = at + interval '15 minutes' where trip = 'second_link_jb_to_sg';
   delete from admin_road_close;
   -- the switch
   if build_snapshot()->'queue' is distinct from 'null'::jsonb then raise exception 'on without a switch'; end if;

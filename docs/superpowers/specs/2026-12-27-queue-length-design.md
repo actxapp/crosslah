@@ -27,8 +27,11 @@ TomTom's terms (clause 11.4) do not allow keeping results or sharing them betwee
 Each close-up is read for what it shows largest: 02 the road to the JB checkpoint (JB → SG), 04 the Johor half of the road
 between the checkpoints, 03 the Tuas half. On two sets of pictures (27 Dec, 13:09 and 13:36) they gave 0.32 and 0.33 km before
 the JB checkpoint against the main map's 0.50 and 0.47, and at 13:36 a 0.30 km queue into JB that the main map's line misses.
-Main map and close-ups are averaged, each weighed by its freshness; where only one was read, it counts alone. Most small
-moves of a close-up read as "not read", but not all: check the lines if the maps ever change.
+Since v1.6.15 (the owner's decision, 27 Dec 2026) **the main maps decide**, as on the Causeway (beside camera 2701). A
+close-up is only for really short queues: where the main map shows less, it raises the queue to what it shows, 0.5 km at
+most (6 minutes at 12 min/km), fading from 10 minutes old to nothing at 20. It never shortens the main map's queue, and
+says nothing where the main map was not read. (v1.6.14 averaged them.)
+Most small moves of a close-up read as "not read", but not all: check the lines if the maps ever change.
 
 ## How
 1. **Queue in km** (`road_queue()`): dark red share + 0.35 × red share of a stretch, × its length, averaged over the newest
@@ -48,7 +51,8 @@ moves of a close-up read as "not read", but not all: check the lines if the maps
 5. An LTA "reported" jam counts as "likely" where the longest measured queue is up to a minute, and grows back to
    "reported" at 3 minutes. This also holds for a jam read from LTA's bridge speeds.
 6. A reading counts less from 10 minutes old and not at all from 20. The buses' weight and LTA's report come back at the
-   same pace, so the time does not jump. Then the old calculation is back.
+   same pace, so the time does not jump. Then the old calculation is back. One exception: when only one
+   place of a trip stops being read (its last reading 15 to 20 minutes old), that place becomes unknown at once.
 7. **Switch**: `app_config.road_queue` = `{"on": true, "min_per_km": 12}`. No row = off. `min_per_km` can be corrected from
    logged crossings without an app release.
 8. `answer_hourly` stays free of the maps. With the switch on it does use the camera, which is LTA's.
