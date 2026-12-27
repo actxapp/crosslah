@@ -120,12 +120,12 @@ describe('the queue length is named (v1.6.14)', async () => {
   const { credits } = await import('../legal/credits');
   it('in every language, right after the traffic maps line', () => {
     const at = HOW.en.sections[1]!.p.findIndex((p) => p.includes('public traffic maps every 5 minutes'));
-    expect(HOW.en.sections[1]!.p[at + 1]).toBe("Where the traffic maps, or LTA's camera on the Causeway, show how long the car queue is, the driving time can use that length directly, at walking pace. It then counts more than the usual time and the buses. For the Second Link it can also use close-up maps, which may show TomTom traffic data; only the newest reading of them is kept.");
+    expect(HOW.en.sections[1]!.p[at + 1]).toBe("Where the traffic maps, or LTA's camera on the Causeway, show how long the car queue is, the driving time can use that length directly, at walking pace. It then counts more than the usual time and the buses.");
     const all = Object.keys(DICTS).map((lang) => HOW[lang as Lang].sections[1]!.p);
     for (const p of all) {
       expect(p).toHaveLength(HOW.en.sections[1]!.p.length);
       expect(p[at + 1]).toContain('LTA');
-      expect(p[at + 1]).toContain('TomTom');
+      expect(p[at + 1]).not.toContain('TomTom'); // the close-up maps are gone (v1.6.16)
     }
     expect(new Set(all.map((p) => p[at + 1])).size).toBe(all.length);
   });
@@ -134,7 +134,7 @@ describe('the queue length is named (v1.6.14)', async () => {
   });
   it('in the credits', () => {
     expect(credits().sections.flatMap((s) => s.p).join(' ')).toContain('They can also use how long the car queue on the maps is.');
-    expect(credits().sections.find((s) => s.h === 'Road condition')!.p[1]).toMatch(/close-up maps, which may show TomTom traffic data.*keeps only the newest reading/);
+    expect(credits().sections.find((s) => s.h === 'Road condition')!.p).toHaveLength(1); // no close-up maps since v1.6.16
   });
 });
 

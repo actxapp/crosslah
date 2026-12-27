@@ -28,6 +28,12 @@ export function answerRows(docs: Omit<LtaDocs, 'history'>, history: Record<strin
   return out;
 }
 
+/** The minutes of the hour for the two hourly logs, one each and never beside the jam checks: a run that does too much is
+ *  cut off half way, which lost 3 of 23 hours when both ran in minute 37 with those checks (26 and 27 Dec 2026). LTA's
+ *  advisories still run in these minutes, as in every odd one; the even ones have the buses. Both stay within minutes 25
+ *  to 50, which the dashboard compares with the maps. */
+export const LOG_AT = { answers: 41, trial: 49 } as const;
+
 /** The car and motorbike time as before, and beside it with the road readings' factors (v1.6.6) and with the measured
  *  queue (v1.6.14), for the owner to compare before a switch is turned on. `flow` and `queue` come straight from
  *  road_flow() and road_queue(), whatever the switches say. null: nothing fresh was read for that trip. */

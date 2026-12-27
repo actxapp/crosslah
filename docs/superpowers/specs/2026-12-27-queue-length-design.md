@@ -11,27 +11,12 @@ worth a look", 26–27 Dec 2026). Two causes:
 ## Owner's decisions (27 Dec 2026)
 - Put the camera and the traffic maps into the calculation, Causeway and Second Link, in v1.6.14.
 - Its own off switch, off at first, old and new times logged side by side. Live database and push only after asking.
-- Decisions of 25 Dec stand: visitors see minutes only; no map picture kept; TomTom never stored or used for tuning, except the newest close-up reading (below).
+- Decisions of 25 Dec stand: visitors see minutes only; no map picture kept; TomTom never stored or used for tuning.
 
-## The Second Link close-ups
-The owner decided on 27 Dec 2026 to use them, knowing that they look like TomTom's map (the page names no provider) and that
-TomTom's terms (clause 11.4) do not allow keeping results or sharing them between users. So:
-- the dashboard reads three close-ups into **km of queue** and keeps **only the newest reading** (`admin_road_close`, one row
-  per trip and place, replaced every 5 minutes): no picture, no colours, no history, and never used to set the numbers
-  below. The hourly log asks `road_queue(false)`, without them, so on the Second Link it can differ from the app;
-- the published file does carry minutes made from them to every visitor. TomTom's terms do not allow that if the maps are
-  theirs; saying so on the page does not change it. The owner accepted this;
-- the How page and the credits say that these maps may show TomTom traffic data;
-- `"close": false` in `app_config.road_queue` leaves them out without a release.
-
-Each close-up is read for what it shows largest: 02 the road to the JB checkpoint (JB → SG), 04 the Johor half of the road
-between the checkpoints, 03 the Tuas half. On two sets of pictures (27 Dec, 13:09 and 13:36) they gave 0.32 and 0.33 km before
-the JB checkpoint against the main map's 0.50 and 0.47, and at 13:36 a 0.30 km queue into JB that the main map's line misses.
-Since v1.6.15 (the owner's decision, 27 Dec 2026) **the main maps decide**, as on the Causeway (beside camera 2701). A
-close-up is only for really short queues: where the main map shows less, it raises the queue to what it shows, 0.5 km at
-most (6 minutes at 12 min/km), fading from 10 minutes old to nothing at 20. It never shortens the main map's queue, and
-says nothing where the main map was not read. (v1.6.14 averaged them.)
-Most small moves of a close-up read as "not read", but not all: check the lines if the maps ever change.
+## The Second Link close-ups: removed
+v1.6.14 averaged three close-up maps with the main map and v1.6.15 used them for short queues only. The owner found them not
+useful and had them removed on 27 Dec 2026 (v1.6.16): the main traffic maps decide on both crossings. On two sets of pictures
+the close-ups had shown 0.32 and 0.33 km before the JB checkpoint against the main map's 0.50 and 0.47.
 
 ## How
 1. **Queue in km** (`road_queue()`): dark red share + 0.35 × red share of a stretch, × its length, averaged over the newest

@@ -44,7 +44,6 @@ export const credits = (): LegalDoc => ({
     ] },
     { h: 'Road condition', p: [
       "crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is. The maps themselves are never shown: the app shows crosslah!'s own word for each part of a trip (clear, slowing, slow or jammed), and the driving times use how much slower or quicker than usual each part is. They can also use how long the car queue on the maps is.",
-      'For the Second Link they can also use three close-up maps, which may show TomTom traffic data (© TomTom). crosslah! turns them into how long the queue is, can use that for everyone\'s car and motorbike times, and keeps only the newest reading, which is replaced every 5 minutes. TomTom is not connected with crosslah! and does not endorse it.',
     ] },
     { h: 'Anonymous reports', p: [
       'Waiting times come from people who chose to share their location anonymously. Thank you. Figures are shown only when at least 5 people contributed.',

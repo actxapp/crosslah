@@ -19,7 +19,7 @@ const en = {
       'Bus times start from the operator and LTA data and the queue reports, then take the same live conditions: buses moving slower or faster than usual on the Causeway, incidents on the way, rain, holidays, and a full next bus (you may need to wait for the one after). "Live" next to the status means at least one live reading went into the time; "Usual for this hour" means none did.',
       'Nobody measures car queues inside the checkpoints, so the result is a range marked as an estimate. Use the cameras to check the actual queue.',
       'crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is, and shows the road part by part in the trip card.',
-      'Where the traffic maps, or LTA\'s camera on the Causeway, show how long the car queue is, the driving time can use that length directly, at walking pace. It then counts more than the usual time and the buses. For the Second Link it can also use close-up maps, which may show TomTom traffic data; only the newest reading of them is kept.',
+      'Where the traffic maps, or LTA\'s camera on the Causeway, show how long the car queue is, the driving time can use that length directly, at walking pace. It then counts more than the usual time and the buses.',
     ] },
     { h: 'Forecasts', p: [
       'Future hours use the usual time for that weekday and hour, with public holidays treated like Sundays and the day before like a Friday. For the next few hours the forecast leans towards what is happening now, and leans less the further ahead you look.',
@@ -54,7 +54,7 @@ const ms: HowDoc = {
       'Masa bas bermula daripada data pengendali dan LTA serta laporan barisan, kemudian mengambil keadaan semasa yang sama: bas di Tambak bergerak lebih perlahan atau cepat daripada biasa, insiden di laluan, hujan, cuti, dan bas seterusnya yang penuh (anda mungkin perlu menunggu bas berikutnya). "Langsung" di sebelah status bermaksud sekurang-kurangnya satu bacaan langsung digunakan; "Biasa untuk jam ini" bermaksud tiada.',
       'Tiada siapa mengukur barisan kereta di dalam pusat pemeriksaan, jadi hasilnya ialah julat yang ditanda sebagai anggaran. Gunakan kamera untuk melihat barisan sebenar.',
       'crosslah! juga membaca peta trafik awam setiap 5 minit untuk menilai sejauh mana perlahannya setiap jalan, dan menunjukkan jalan bahagian demi bahagian dalam kad perjalanan.',
-      'Apabila peta trafik, atau kamera LTA di Tambak, menunjukkan berapa panjang barisan kereta, masa memandu boleh menggunakan panjang itu terus, pada kelajuan berjalan kaki. Ia kemudian dikira lebih berat daripada masa biasa dan bas. Bagi Laluan Kedua, ia juga boleh menggunakan peta jarak dekat yang mungkin menunjukkan data trafik TomTom; hanya bacaan terbaharunya disimpan.',
+      'Apabila peta trafik, atau kamera LTA di Tambak, menunjukkan berapa panjang barisan kereta, masa memandu boleh menggunakan panjang itu terus, pada kelajuan berjalan kaki. Ia kemudian dikira lebih berat daripada masa biasa dan bas.',
     ] },
     { h: 'Ramalan', p: [
       'Jam akan datang menggunakan masa biasa untuk hari dan jam tersebut; cuti umum dianggap seperti hari Ahad dan hari sebelumnya seperti hari Jumaat. Untuk beberapa jam terdekat, ramalan condong kepada keadaan semasa, dan semakin kurang apabila semakin jauh.',
@@ -88,7 +88,7 @@ const zh: HowDoc = {
       '巴士时间以运营商和 LTA 数据及排队报告为基础，再加入相同的实时情况：长堤上的巴士比平常慢或快、途中事故、下雨、假期，以及下一班巴士已满（可能要等下一班）。状态旁的“实时”表示至少用了一项实时数据；“此时段的平常情况”表示没有。',
       '没有人测量关卡内的汽车排队，因此结果以范围显示并标为估计。请通过摄像头查看实际排队情况。',
       'crosslah! 也会每 5 分钟读取公开的交通地图，判断每条路有多慢，并在行程卡中逐段显示路况。',
-      '当交通地图或 LTA 在长堤的摄像头显示车龙有多长时，驾车时间可以直接按这个长度、以步行速度计算，权重高于平常时间和巴士数据。第二通道还可以使用局部放大地图，其中可能含有 TomTom 的路况数据；只保留最新一次读数。',
+      '当交通地图或 LTA 在长堤的摄像头显示车龙有多长时，驾车时间可以直接按这个长度、以步行速度计算，权重高于平常时间和巴士数据。',
     ] },
     { h: '预测', p: [
       '未来时段采用该星期几该时段的通常时间；公共假期按星期日计算，假期前一天按星期五计算。未来几小时的预测会偏向当前情况，越往后偏向越少。',
@@ -122,7 +122,7 @@ const ta: HowDoc = {
       'பேருந்து நேரங்கள் இயக்குநர், LTA தரவு மற்றும் வரிசை அறிக்கைகளில் இருந்து தொடங்கி, அதே நேரடி நிலைமைகளைச் சேர்க்கின்றன: காஸ்வேயில் பேருந்துகள் வழக்கத்தை விட மெதுவாகவோ வேகமாகவோ செல்வது, வழியில் சம்பவங்கள், மழை, விடுமுறைகள், அடுத்த பேருந்து நிறைந்திருப்பது (அடுத்ததற்குக் காத்திருக்க வேண்டியிருக்கலாம்). நிலைக்கு அருகில் "நேரடி" என்றால் குறைந்தது ஒரு நேரடித் தரவு பயன்பட்டது; "இந்த மணிநேர வழக்கம்" என்றால் இல்லை.',
       'சோதனைச் சாவடிகளுக்குள் கார் வரிசையை யாரும் அளவிடுவதில்லை, எனவே முடிவு மதிப்பீடு எனக் குறிக்கப்பட்ட வரம்பாகக் காட்டப்படுகிறது. உண்மையான வரிசையைப் பார்க்க கேமராக்களைப் பயன்படுத்துங்கள்.',
       'ஒவ்வொரு சாலையும் எவ்வளவு மெதுவாக உள்ளது என்பதை அறிய crosslah! ஒவ்வொரு 5 நிமிடமும் பொது போக்குவரத்து வரைபடங்களையும் படிக்கிறது; பயண அட்டையில் சாலையைப் பகுதி பகுதியாகக் காட்டுகிறது.',
-      'போக்குவரத்து வரைபடங்களோ காஸ்வேயில் உள்ள LTA கேமராவோ கார் வரிசை எவ்வளவு நீளம் என்பதைக் காட்டும்போது, ஓட்டும் நேரம் அந்த நீளத்தை நேரடியாக, நடை வேகத்தில் கணக்கிடலாம். அப்போது வழக்கமான நேரத்தையும் பேருந்துகளையும் விட அதற்கு அதிக எடை. இரண்டாவது இணைப்பிற்கு நெருக்கமான வரைபடங்களையும் பயன்படுத்தலாம்; அவற்றில் TomTom போக்குவரத்துத் தரவு இருக்கலாம். அவற்றின் சமீபத்திய அளவீடு மட்டுமே வைத்திருக்கப்படும்.',
+      'போக்குவரத்து வரைபடங்களோ காஸ்வேயில் உள்ள LTA கேமராவோ கார் வரிசை எவ்வளவு நீளம் என்பதைக் காட்டும்போது, ஓட்டும் நேரம் அந்த நீளத்தை நேரடியாக, நடை வேகத்தில் கணக்கிடலாம். அப்போது வழக்கமான நேரத்தையும் பேருந்துகளையும் விட அதற்கு அதிக எடை.',
     ] },
     { h: 'முன்னறிவிப்புகள்', p: [
       'எதிர்கால மணிநேரங்கள் அந்த வார நாள் மற்றும் மணிநேரத்தின் வழக்கமான நேரத்தைப் பயன்படுத்துகின்றன; பொது விடுமுறைகள் ஞாயிறு போலவும், அதற்கு முந்தைய நாள் வெள்ளி போலவும் கருதப்படும். அடுத்த சில மணிநேரங்களுக்கு முன்னறிவிப்பு தற்போதைய நிலையை நோக்கிச் சாய்கிறது; தொலைவில் பார்க்கப் பார்க்க அது குறைகிறது.',

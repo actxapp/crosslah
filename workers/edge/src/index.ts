@@ -12,7 +12,7 @@ import { docVersion, listVersions, reread, versioned } from './lists';
 import { handleFeedback, handleHello } from './usage';
 import { checkTurnstile, type Action } from './turnstile';
 import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
-import { answerRows, trialRows } from './answers';
+import { LOG_AT, answerRows, trialRows } from './answers';
 import { compareTrips } from './admintraffic';
 import { dataGuard } from './guard';
 import { jamChecks } from './jamcheck';
@@ -637,11 +637,14 @@ async function logAnswers(env: Env) {
   const now = Date.now();
   const rows = answerRows(docs as never, history as never, now);
   if (rows.length) await rpc(env, 'log_answers', { p: rows });
-  // the trial: the same times with the road readings' factors and with the measured queue, whatever the switches say
-  // (answers.ts trialRows). p_close false: without the Second Link close-ups, which may be TomTom's and must not be kept
-  const read = (fn: string, args: Record<string, unknown> = {}) => rpc(env, fn, args).then((r) => r.json()).catch((e) => { console.error(`${fn}:`, e instanceof Error ? e.name : 'error'); return null; });
-  const [flow, queue] = await Promise.all([read('road_flow'), read('road_queue', { p_close: false })]);
-  const trial = trialRows(docs as never, history as never, flow as never, queue as never, now);
+}
+
+/** Hourly (v1.6.6): the trial. The car and motorbike times as they are, and beside them with the road readings' factors
+ *  and with the measured queue, whatever the switches say (answers.ts trialRows). */
+async function logTrial(env: Env) {
+  const read = (fn: string) => rpc(env, fn).then((r) => r.json()).catch((e) => { console.error(`${fn}:`, e instanceof Error ? e.name : 'error'); return null; });
+  const [{ docs, history }, flow, queue] = await Promise.all([ltaDocs(env), read('road_flow'), read('road_queue')]);
+  const trial = trialRows(docs as never, history as never, flow as never, queue as never, Date.now());
   if (trial.length) await rpc(env, 'log_answer_trial', { p: trial });
 }
 
@@ -670,7 +673,8 @@ async function runCron(env: Env, when: Date, force = false) {
   if (force || m % 2 === 0) jobs.push(lists.then((l) => pollBusLoad(env, l.next ?? l.live)), pollJbBuses(env, !force));
   if (force || m % 2 === 1) jobs.push(publishAdvisories(env, m)); // notices + taxis every 2 min, road speeds in 8 batches
   if (m % 5 === 2) jobs.push(logJamChecks(env).catch((e) => console.error(String(e)))); // watch-only (jamcheck.ts)
-  if (m === 37) jobs.push(logAnswers(env).catch((e) => console.error(String(e)))); // past weeks (answers.ts)
+  if (m === LOG_AT.answers) jobs.push(logAnswers(env).catch((e) => console.error(String(e)))); // past weeks (answers.ts)
+  if (m === LOG_AT.trial) jobs.push(logTrial(env).catch((e) => console.error(String(e))));
   if (force || m % 10 === 3) jobs.push(pollMrt(env, force || (when.getUTCHours() === 16 && m === 23))); // forecast daily ~00:23 SGT
   if (force || m === 5) {
     jobs.push(publishHistories(env));

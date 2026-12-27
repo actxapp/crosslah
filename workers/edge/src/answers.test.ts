@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { answerRows, trialRows } from './answers';
+import { LOG_AT, answerRows, trialRows } from './answers';
 
 const now = Date.parse('2027-04-14T10:07:30+08:00');
 const flat = (q: number) => Array.from({ length: 168 }, (_, i) => [Math.floor(i / 24), i % 24, q, 0] as [number, number, number, number]);
@@ -84,9 +84,18 @@ describe('queue length: logged beside the old time (v1.6.14)', () => {
   });
 });
 
-describe('the hourly log and the Second Link close-ups', () => {
-  it('asks for the queue without them: nothing made from them may be kept', () => {
+describe('when the hourly logs run', () => {
+  // the minutes of runCron's other jobs that read or write a lot; the advisories run in every odd minute, so they can't be avoided
+  const busy = (m: number) => [m % 5 === 0, m % 5 === 2, m % 10 === 3, m % 2 === 0, m % 3 === 0, m === 11].some(Boolean);
+  it('each in its own minute, away from the jobs that can be avoided, and inside the minutes the dashboard compares', () => {
+    expect(LOG_AT.answers).not.toBe(LOG_AT.trial);
+    for (const m of Object.values(LOG_AT)) { expect(busy(m), `minute ${m}`).toBe(false); expect(m).toBeGreaterThan(25); expect(m).toBeLessThan(50); }
+  });
+  it('the Worker uses these minutes, and asks for the queue without settings', () => {
     const src = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
-    expect(src.match(/read\('road_queue'[^)]*\)/g)).toEqual(["read('road_queue', { p_close: false })"]);
+    expect(src).toContain('if (m === LOG_AT.answers) jobs.push(logAnswers(env)');
+    expect(src).toContain('if (m === LOG_AT.trial) jobs.push(logTrial(env)');
+    expect(src).toContain("read('road_queue')");
+    expect(src).not.toMatch(/p_close/);
   });
 });

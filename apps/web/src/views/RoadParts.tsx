@@ -83,27 +83,14 @@ export function BoardRoad({ c, mode }: { c: Crossing; mode: Mode }) {
   return <span className="board-road" style={w.level >= 2 ? { color: `var(--b${w.level + 2})` } : undefined}>{t.boardRoad(t.roadLvlIn[w.level]!, where)}</span>;
 }
 
-/** The five pieces of a read as one thin line (equal widths), with a sentence for screen readers; bus: the bridge alone. */
-function ThinRoad({ c, d, read, bus }: { c: Crossing; d: Direction; read: RoadRead; bus: boolean }) {
+/** The road of a read as one thin line, a piece per part in driving order, with a sentence for screen readers. No booths
+ *  (owner, 27 Dec 2026): on the maps they are nearly always red. Bus: the bridge alone. */
+function ThinRoad({ c, d, read, mode }: { c: Crossing; d: Direction; read: RoadRead; mode: Mode }) {
   const { t } = useApp();
-  if (bus) {
-    const l = read[3];
-    return (
-      <span className="thin-road" role="img" aria-label={`${t[c]}: ${t.bridgeSubj} ${l == null ? '–' : t.roadLvlIn[l]}`}>
-        <i style={{ background: levelBg(l) }} />
-      </span>
-    );
-  }
-  const [first, second] = checkpoints(c, d);
-  const lv = (l: RoadLevel | null) => (l == null ? '–' : t.roadLvlIn[l]!);
-  const label = [
-    `${partSubject(t, c, d, 1)} ${lv(read[1])}`, `${t.ckShort[first]}: ${t.boothsLvl(lv(read[2]))}`, `${t.bridgeSubj} ${lv(read[3])}`,
-    `${partSubject(t, c, d, 4)} ${lv(read[4])}`, `${t.ckShort[second]}: ${t.boothsLvl(lv(read[5]))}`,
-  ].join(', ');
-  const bg = [levelBg(read[1]), boothBg(read[2]), levelBg(read[3]), levelBg(read[4]), boothBg(read[5])];
+  const parts = roadPartsFor(mode).map((p) => ({ p, l: read[p] }));
   return (
-    <span className="thin-road" role="img" aria-label={`${t[c]}: ${label}`}>
-      {bg.map((b, i) => <i key={i} style={{ background: b }} />)}
+    <span className="thin-road" role="img" aria-label={`${t[c]}: ${parts.map(({ p, l }) => `${partSubject(t, c, d, p)} ${l == null ? '–' : t.roadLvlIn[l]}`).join(', ')}`}>
+      {parts.map(({ p, l }) => <i key={p} style={{ background: levelBg(l) }} />)}
     </span>
   );
 }
@@ -121,7 +108,7 @@ export function BothCrossings() {
     <div className="both-roads">
       <p className="both-h">{bus ? t.bothBridgeH : t.bothH}</p>
       {(['causeway', 'second_link'] as const).map((c) => (
-        <div key={c} className="both-row"><span>{t[c]}</span><ThinRoad c={c} d={direction} read={(c === 'causeway' ? a : b).r[0]!} bus={bus} /></div>
+        <div key={c} className="both-row"><span>{t[c]}</span><ThinRoad c={c} d={direction} read={(c === 'causeway' ? a : b).r[0]!} mode={mode} /></div>
       ))}
       {which ? <p className="both-say">{which === 'same' ? (bus ? t.bothBridgeSame : t.bothSame) : bus ? t.bothBridgeClearer(name) : t.bothClearer(name)}</p> : null}
     </div>
