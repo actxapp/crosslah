@@ -12,7 +12,7 @@ import { docVersion, listVersions, reread, versioned } from './lists';
 import { handleFeedback, handleHello } from './usage';
 import { checkTurnstile, type Action } from './turnstile';
 import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
-import { LOG_AT, answerRows, trialRows } from './answers';
+import { LOG_AT, answerRows, forecastRows, trialRows } from './answers';
 import { compareTrips } from './admintraffic';
 import { dataGuard } from './guard';
 import { jamChecks } from './jamcheck';
@@ -639,6 +639,14 @@ async function logAnswers(env: Env) {
   if (rows.length) await rpc(env, 'log_answers', { p: rows });
 }
 
+/** Hourly (v1.7.0): the time shown, the usual and Plan's 3-hour forecast, for "The last 7 days", the usual per kind of day
+ *  and checking the forecast (answers.ts forecastRows). Never TomTom. */
+async function logForecasts(env: Env) {
+  const { docs, history } = await ltaDocs(env);
+  const rows = forecastRows(docs as never, history as never, Date.now());
+  if (rows.length) await rpc(env, 'log_forecasts', { p: rows });
+}
+
 /** Hourly (v1.6.6): the trial. The car and motorbike times as they are, and beside them with the road readings' factors
  *  and with the measured queue, whatever the switches say (answers.ts trialRows). */
 async function logTrial(env: Env) {
@@ -673,6 +681,7 @@ async function runCron(env: Env, when: Date, force = false) {
   if (force || m % 2 === 0) jobs.push(lists.then((l) => pollBusLoad(env, l.next ?? l.live)), pollJbBuses(env, !force));
   if (force || m % 2 === 1) jobs.push(publishAdvisories(env, m)); // notices + taxis every 2 min, road speeds in 8 batches
   if (m % 5 === 2) jobs.push(logJamChecks(env).catch((e) => console.error(String(e)))); // watch-only (jamcheck.ts)
+  if (m === LOG_AT.forecast) jobs.push(logForecasts(env).catch((e) => console.error(String(e)))); // what Plan shows and says is next
   if (m === LOG_AT.answers) jobs.push(logAnswers(env).catch((e) => console.error(String(e)))); // past weeks (answers.ts)
   if (m === LOG_AT.trial) jobs.push(logTrial(env).catch((e) => console.error(String(e))));
   if (force || m % 10 === 3) jobs.push(pollMrt(env, force || (when.getUTCHours() === 16 && m === 23))); // forecast daily ~00:23 SGT

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LOG_AT, answerRows, trialRows } from './answers';
+import { LOG_AT, answerRows, forecastRows, trialRows } from './answers';
 
 const now = Date.parse('2027-04-14T10:07:30+08:00');
 const flat = (q: number) => Array.from({ length: 168 }, (_, i) => [Math.floor(i / 24), i % 24, q, 0] as [number, number, number, number]);
@@ -88,14 +88,47 @@ describe('when the hourly logs run', () => {
   // the minutes of runCron's other jobs that read or write a lot; the advisories run in every odd minute, so they can't be avoided
   const busy = (m: number) => [m % 5 === 0, m % 5 === 2, m % 10 === 3, m % 2 === 0, m % 3 === 0, m === 11].some(Boolean);
   it('each in its own minute, away from the jobs that can be avoided, and inside the minutes the dashboard compares', () => {
-    expect(LOG_AT.answers).not.toBe(LOG_AT.trial);
+    expect(new Set(Object.values(LOG_AT)).size).toBe(3);
     for (const m of Object.values(LOG_AT)) { expect(busy(m), `minute ${m}`).toBe(false); expect(m).toBeGreaterThan(25); expect(m).toBeLessThan(50); }
   });
   it('the Worker uses these minutes, and asks for the queue without settings', () => {
     const src = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
+    expect(src).toContain('if (m === LOG_AT.forecast) jobs.push(logForecasts(env)');
     expect(src).toContain('if (m === LOG_AT.answers) jobs.push(logAnswers(env)');
     expect(src).toContain('if (m === LOG_AT.trial) jobs.push(logTrial(env)');
     expect(src).toContain("read('road_queue')");
     expect(src).not.toMatch(/p_close/);
+  });
+});
+
+describe('forecastRows: what the app shows, the usual and the next 3 hours (v1.7.0)', () => {
+  // the usual queue doubles from 11:00
+  const rising = (q: number) => Array.from({ length: 168 }, (_, i) => [Math.floor(i / 24), i % 24, i % 24 >= 11 ? q * 2 : q, 0] as [number, number, number, number]);
+  const hist2 = Object.fromEntries(trips.map((t) => [t, { ...hist(t), ciq_typical: { sg_x: rising(4), my_x: rising(6) } }]));
+  const queue = { rate: 12, trips: { causeway_jb_to_sg: { at: new Date(now - 60_000).toISOString(), before: 30, bridge: 18 } } };
+  const on = { ...(docs as object), snapshot: { ...snapshot, queue } } as never;
+  const car = (d: never, h: object = hist2) => forecastRows(d, h as never, now).find((r) => r.trip === 'causeway_jb_to_sg' && r.mode === 'car')!;
+  it('carries the queue from the maps, unlike answer_hourly, and leaves the usual alone', () => {
+    expect(car(on).minutes).toBeGreaterThan(car(docs).minutes);
+    expect(car(on).usual).toBe(car(docs).usual);
+  });
+  it('the forecast moves from the time now towards the usual, which rises here', () => {
+    const r = car(docs);
+    expect(r.f1!).toBeGreaterThan(r.minutes);
+    expect(r.hour).toBe('2027-04-14T02:00:00.000Z');
+  });
+  it('late in the evening the next hours are tomorrow\'s', () => {
+    const late = Date.parse('2027-04-14T23:45:00+08:00');
+    const r = forecastRows({ ...(docs as object), snapshot: { ...snapshot, road: {} } } as never, hist2 as never, late).find((x) => x.trip === 'causeway_jb_to_sg' && x.mode === 'car')!;
+    expect(r.f1).not.toBeNull(); expect(r.f3!).toBeLessThan(r.usual!);
+  });
+  it('uses the average for this kind of day once there is one', () => {
+    const own = { car: Array.from({ length: 24 }, (_, h) => [0, h, 200, 3]) };
+    const h = Object.fromEntries(trips.map((t) => [t, { ...hist2[t], usual_kinds: own }]));
+    expect(car(docs, h).usual!).toBeGreaterThan(car(docs).usual!);
+  });
+  it('every number is one the table takes, and a trip without history gives no row', () => {
+    for (const r of forecastRows(on, hist2 as never, now)) for (const x of [r.minutes, r.usual, r.f1, r.f2, r.f3]) if (x != null) { expect(x).toBeGreaterThanOrEqual(1); expect(x).toBeLessThanOrEqual(600); }
+    expect(forecastRows(docs, {}, now)).toEqual([]);
   });
 });

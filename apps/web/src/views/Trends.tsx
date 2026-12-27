@@ -1,52 +1,95 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ModeSwitch, modeLabels, useAnswer, useHourAdj, useQuickest } from './Home';
-import { useApp, useHistory } from '../lib/store';
-import { hourLabel, type Lang } from '../lib/i18n';
+// Trends (v1.7.0): the week ahead by date, where the queue stands on each kind of day, and what crosslah showed in the
+// last 7 days. The same usual pattern as Trip (usePlan.ts), so the two never disagree.
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { ModeSwitch } from './Home';
+import { useApp } from '../lib/store';
+import { hourLabel } from '../lib/i18n';
+import { PLAN_WORDS } from '../lib/i18n-plan';
 import { HourChart } from './HourChart';
 import type { Crossing, Mode } from '../lib/types';
-import { modeHourly, pullSeries } from '../lib/forecast';
 import { effectiveDow } from '../lib/holidays';
-import { Minutes, Pills } from '../ui';
+import { Pills } from '../ui';
 import { modeLevel, type Level } from '../lib/levels';
-import { shownCrossing } from '../lib/nav';
-import { pastWeeks } from '../lib/pastweeks';
+import { quickestCrossing, shownCrossing } from '../lib/nav';
+import { KINDS, KIND_DAYS, dayKind, dayTag, kindLink, readyOn, schoolOnly, type DayKind } from '../lib/daykind';
+import { FIRST_HR, fullDays, kindCells, partLevel, queueSpan, runs, sgMidnight } from '../lib/planday';
+import type { Series } from '../lib/forecast';
+import { worstWindow } from '../lib/peak';
+import { roadPartsFor } from '../lib/roads';
+import { levelBg } from './RoadParts';
+import { DayChips, LOCALE, dayMonth, hourText, partSide, whereOf } from './planParts';
+import { DAYS, usePlanSide, type PlanSide } from './usePlan';
 
-const LOCALE: Record<Lang, string> = { en: 'en-SG', ms: 'ms-MY', zh: 'zh-CN', ta: 'ta-SG' };
-const ROWS = [1, 2, 3, 4, 5, 6, 0]; // Mon..Sun (Postgres dow: 0 = Sunday)
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
+const ROAD_HOURS = HOURS.slice(FIRST_HR);
 
-/** Singapore weekday/hour without depending on the device's time zone (SGT is fixed UTC+8). */
-function sgNow(ms: number) {
-  const d = new Date(ms + 8 * 3600_000);
-  return { dow: d.getUTCDay(), hour: d.getUTCHours() };
-}
-function dayName(dow: number, lang: Lang, style: 'short' | 'long' = 'short') {
-  // 2023-01-01 was a Sunday (dow 0).
-  return new Date(Date.UTC(2023, 0, 1 + dow)).toLocaleDateString(LOCALE[lang], { weekday: style, timeZone: 'UTC' });
-}
-/** Quiet to Very jammed against the quickest hour of the usual week, so the days compare with each other (Plan compares
- *  within one day, so an hour can differ by a level there). The bus trip and the checkpoint queues use the bus split. */
-function levelOf(m: number | null | undefined, quiet: number, mode: Mode = 'bus'): Level {
-  if (m == null || !(quiet > 0) || !Number.isFinite(quiet)) return 0;
-  return modeLevel(mode, m / quiet);
-}
-const DAY = 86400_000;
-/** Epoch ms of Singapore midnight for the day `offset` days from today. */
-function sgMidnight(ms: number, offset: number) {
-  return Math.floor((ms + 8 * 3600_000) / DAY) * DAY - 8 * 3600_000 + offset * DAY;
-}
-function dateLabel(ms: number, lang: Lang) {
-  return new Date(ms).toLocaleDateString(LOCALE[lang], { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' });
-}
-/** fc = forecast; est = no reports for this hour, so the usual-week estimate is shown instead */
-type Bar = { hr: number; m: number | null; fc: boolean; est?: boolean };
+export default function Trends() {
+  const { t, lang, now, mode, crossing: picked, pickCrossing: setC } = useApp();
+  const w = PLAN_WORDS[lang], walk = mode === 'walk';
+  const cw = usePlanSide('causeway', mode), sl = usePlanSide('second_link', mode);
+  const c = walk ? 'causeway' : shownCrossing(picked, quickestCrossing(cw.now, sl.now));
+  const s = c === 'causeway' ? cw : sl;
+  const hour = new Date(now + 8 * 3600_000).getUTCHours(), today0 = sgMidnight(now);
+  const date = (ms: number, o: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleDateString(LOCALE[lang], { ...o, timeZone: 'Asia/Singapore' });
+  const dayNum = (ms: number, first: boolean) => {
+    const wd = date(ms, { weekday: 'short' }), n = new Date(ms + 8 * 3600_000).getUTCDate();
+    return first || n === 1 ? `${wd} ${date(ms, { day: 'numeric', month: 'short' })}` : `${wd} ${n}`;
+  };
 
-/** One day's 24 hours in the shared chart: forecast and estimated hours are striped. */
-function DayBars({ bars, quiet, nowHr, label, past, pastDay, what, mode, nowLevel }: { bars: Bar[]; quiet: number; nowHr: number | null; label: string; what: string; mode?: Mode; nowLevel?: Level; past?: (number | null)[][]; pastDay?: string }) {
-  return <HourChart bars={bars.map((b) => ({ h: b.hr, m: b.m, level: (b.hr === nowHr && nowLevel) || levelOf(b.m, quiet, mode), est: b.fc || b.est }))} what={what} now={nowHr} label={label} past={past} pastDay={pastDay} />;
+  const usualNow = s.days[0]?.[hour] ?? null, tag = dayTag(now);
+  const d = s.now != null && usualNow != null ? Math.round(s.now - usualNow) : null;
+  // a holiday runs like its own kind of day, so it is not compared with "a usual Friday"; the Sunday that ends a break is
+  const when = w.whenAt(tag && tag !== 'last' ? w.tag[tag] : date(now, { weekday: 'long' }), hourText(hour, lang));
+
+  // the next 7 dates, tomorrow first
+  const week = Array.from({ length: DAYS - 1 }, (_, i) => { const start = today0 + (i + 1) * 86400_000, tg = dayTag(start); return { start, s: s.days[i + 1]!, sub: tg ? w.tag[tg] : undefined }; });
+  const worst = worstWindow(week.map((x) => x.s));
+  const last = fullDays(s.h?.shown?.[mode], today0);
+  const early = !s.h?.usual_kinds?.[mode]?.length;
+  const rows = (xs: { start: number; s: Series; sub?: string }[]) => xs.map((x) => ({ key: x.start, name: dayNum(x.start, false), long: date(x.start, { weekday: 'short', day: 'numeric', month: 'short' }), sub: x.sub, s: x.s }));
+
+  return (
+    <div className="view plan trends">
+      <div className="plan-top">
+        <ModeSwitch />
+        {walk ? null : <Pills<Crossing> label={t.trends} value={c} onChange={setC} options={[{ v: 'causeway', label: t.causeway }, { v: 'second_link', label: t.second_link }]} />}
+      </div>
+
+      {s.now != null ? (
+        <section className="best trend-now"><p><b>{s.now} {t.min}</b> {d == null ? t.now : Math.abs(d) < 3 ? w.nowSame(when) : d > 0 ? w.nowMore(d, when) : w.nowLess(-d, when)}</p></section>
+      ) : null}
+
+      <section className="best" aria-labelledby="week-h">
+        <h2 id="week-h">{w.weekH}</h2>
+        {week.some((x) => x.s.some((m) => m != null)) ? (
+          <>
+            {worst ? <p>{w.worst} <b>{date(week[worst.dow]!.start, { weekday: 'short', day: 'numeric', month: 'short' })}, {hourText(worst.from, lang)}–{hourText(worst.to, lang)}</b></p> : null}
+            <HeatDays rows={rows(week)} level={s.level} label={w.weekH} about what={`${c}:${mode}`} />
+            <Legend />
+            <p className="muted small">{early ? w.weekEarly : w.weekNote}</p>
+          </>
+        ) : <p className="muted">{t.noData}</p>}
+      </section>
+
+      <QueuePlace s={s} mode={mode} />
+      <Checkpoints key={mode} s={s} mode={mode} hour={hour} />
+
+      <section className="best" aria-labelledby="last-h">
+        <h2 id="last-h">{w.last7H}</h2>
+        {last ? (
+          <>
+            <p className="muted small">{w.last7Note}</p>
+            <HeatDays rows={rows(last.map((x) => ({ ...x, sub: undefined })))} level={s.level} label={w.last7H} what={`${c}:${mode}`} />
+          </>
+        ) : <p className="muted">{w.last7Wait}</p>}
+      </section>
+    </div>
+  );
 }
 
-/** The five level colours, as on Now and Plan. */
-function Legend({ t }: { t: ReturnType<typeof useApp>['t'] }) {
+/** The five level colours, as on Now and Trip. */
+function Legend() {
+  const { t } = useApp();
   return (
     <p className="status-legend" aria-hidden="true">
       {([1, 2, 3, 4, 5] as const).map((l) => <span key={l}><i className={`heat-cell s${l}`} />{t.level[l]}</span>)}
@@ -54,181 +97,141 @@ function Legend({ t }: { t: ReturnType<typeof useApp>['t'] }) {
   );
 }
 
-/** One row of day chips that scrolls sideways, opening on today. */
-function DayChips({ label, children }: { label: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  // the row alone is scrolled: scrollIntoView would also pull the page down to it
-  useEffect(() => {
-    const row = ref.current, chip = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (row && chip) row.scrollLeft += chip.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - chip.offsetWidth) / 2;
-  }, []);
-  return <div ref={ref} className="chips days scroll" role="group" aria-label={label}>{children}</div>;
-}
-
-export default function Trends() {
-  const { t, lang, direction, snapshot, network, n, zone, now, mode, crossing: picked, pickCrossing: setC } = useApp();
-  // nothing picked: the quicker crossing for this way of travelling on LTA data
-  const quick = useQuickest(mode);
-  const c = shownCrossing(picked, quick);
-  // the bus trip is recorded door to door, day by day; the other ways (v1.6.9) have the usual week, checkpoint to
-  // checkpoint as on Now, so they start from today
-  const bus = mode === 'bus';
-  const ans = useAnswer(c, mode);
-  const [day, setOffset] = useState(0);
-  const offset = bus ? day : Math.max(0, day);
-  const adj = useHourAdj(c, offset);
-  const journey = `${c}_${direction}`;
-  const h = useHistory(journey);
-  const head = network?.options.find((o) => o.headline === journey);
-  const liveTotal = !bus ? ans.m : head ? snapshot?.journeys[head.id]?.[0] ?? null : null;
-  const { dow, hour } = sgNow(now);
-
-  // the usual week, all 168 hours: [weekday, hour, minutes]
-  const grid: [number, number, number][] = bus ? (h?.typical ?? []).map(([d, hr, m]) => [d, hr, m])
-    : ROWS.flatMap((d) => modeHourly(mode, h, d, c, direction, null).flatMap((m, hr): [number, number, number][] => (m == null ? [] : [[d, hr, Math.round(m)]])));
-  const typical = new Map(grid.map(([d, hr, m]) => [`${d}:${hr}`, m]));
-  const usualNow = typical.get(`${dow}:${hour}`);
-  const when = `${dayName(dow, lang, 'long')} ${hourLabel(hour, lang)}`;
-
-  const week = bus ? h?.total ?? [] : [];
-  const slowest = week.length ? week.reduce((a, x) => (x[1] > a[1] ? x : a)) : null;
-  const quietest = grid.length ? grid.reduce((a, x) => (x[2] < a[2] ? x : a)) : null;
-  const atSg = (epoch: number) => sgNow(epoch * 1000);
-
-  const vals = [...typical.values()].sort((a, b) => a - b);
-  const quiet = vals[0] ?? 0;
-
-  // Selected day: past days are recorded, today is recorded so far + forecast, later days are forecast.
-  const start = sgMidnight(now, offset);
-  const dDow = (dow + offset + 70) % 7;
-  // the usual pattern to follow: a public holiday runs like its own kind of day, for every way of travelling
-  const uDow = effectiveDow(now + offset * DAY);
-  const usualToday = typical.get(`${effectiveDow(now)}:${hour}`);
-  // v1.6.0: the time (bus: door to door) at each hour on this weekday 1, 2 and 3 weeks back, as crosslah showed it
-  const past = pastWeeks(h?.past?.[bus ? 'bus_door' : mode], start);
-  const recorded = new Map(week.map(([e, m]) => [Math.floor(e / 3600), m]));
-  const startHr = Math.floor(start / 3600_000);
-  const usualDay = bus ? null : modeHourly(mode, h, uDow, c, direction, null, adj);
-  const bars: Bar[] = usualDay ? (offset === 0 ? pullSeries(usualDay, hour, ans.m) : usualDay)
-    .map((m, hr) => ({ hr, m: m == null ? null : Math.max(1, Math.round(m)), fc: !(offset === 0 && hr === hour) }))
-  : Array.from({ length: 24 }, (_, hr) => {
-    const isPast = offset < 0 || (offset === 0 && hr < hour);
-    if (isPast) {
-      const m = recorded.get(startHr + hr);
-      if (m != null) return { hr, m, fc: false };
-      const usual = typical.get(`${uDow}:${hr}`);
-      return { hr, m: usual ?? null, fc: false, est: usual != null };
-    }
-    if (offset === 0 && hr === hour) {
-      const m = liveTotal ?? recorded.get(startHr + hr) ?? null;
-      if (m != null) return { hr, m, fc: false };
-    }
-    const usual = typical.get(`${uDow}:${hr}`);
-    if (usual == null) return { hr, m: null, fc: true };
-    // nearer hours lean on what is happening now, fading back to the usual pattern (half-life ~1.4 h)
-    const lead = offset === 0 ? hr - hour : 99;
-    const pull = liveTotal != null && usualToday != null && lead < 12 ? (liveTotal - usualToday) * Math.exp(-lead / 2) : 0;
-    return { hr, m: Math.max(1, Math.round(usual + pull)), fc: true };
-  });
-  const anyEstimate = bus && h?.typical.some((x) => x[3] === 1);
-  const dayChip = (o: number) => (
-    <button key={o} type="button" aria-pressed={o === offset} onClick={() => setOffset(o)}>
-      {o === 0 ? t.planToday : dateLabel(sgMidnight(now, o), lang)}
-    </button>
-  );
-  // Checkpoint queues: recorded where people reported, the live leg for this hour, the usual-week estimate elsewhere.
-  const liveLegs = head ? snapshot?.journeys[head.id]?.[3] : undefined;
-  const ciqBars = (z: string) => {
-    const rec = new Map((h?.ciq[z] ?? []).map((p) => [Math.floor(p[0] / 3600), p[2]]));
-    const usual = new Map((h?.ciq_typical?.[z] ?? []).map(([d, hr, m]) => [`${d}:${hr}`, m]));
-    const legIdx = head?.legs.findIndex((l) => l.t === 'ciq' && l.z === z) ?? -1;
-    return Array.from({ length: 24 }, (_, hr): Bar => {
-      const past = offset < 0 || (offset === 0 && hr < hour);
-      const r = past || (offset === 0 && hr === hour) ? rec.get(startHr + hr) : undefined;
-      if (r != null) return { hr, m: r, fc: false };
-      if (offset === 0 && hr === hour && legIdx >= 0 && liveLegs?.[legIdx] != null) return { hr, m: liveLegs[legIdx], fc: false };
-      const u = usual.get(`${uDow}:${hr}`) ?? null;
-      return { hr, m: u, fc: !past, est: past && u != null };
-    });
+type Row = { key: number; name: string; long: string; sub?: string; s: Series };
+/** Days down, hours across. The whole grid is one control: a tap or drag picks an hour, arrow keys move by hour and day. */
+function HeatDays({ rows, level, label, about, what }: { rows: Row[]; level: (m: number | null) => Level; label: string; about?: boolean; what: string }) {
+  const { t, lang } = useApp();
+  const [sel, setSel] = useState<[number, number] | null>(null);
+  useEffect(() => setSel(null), [what]);
+  const body = useRef<HTMLDivElement>(null);
+  // unpicked, the slowest hour is read out
+  let top: [number, number] = [0, 0];
+  rows.forEach((r, i) => r.s.forEach((m, h) => { if (m != null && m > (rows[top[0]]!.s[top[1]] ?? -1)) top = [i, h]; }));
+  const [ri, h] = sel && rows[sel[0]] ? sel : top;
+  const m = rows[ri]?.s[h] ?? null, lvl = level(m);
+  const at = (e: PointerEvent<HTMLDivElement>) => {
+    const lines = [...(body.current?.querySelectorAll<HTMLElement>('.heat7-cells') ?? [])];
+    const boxes = lines.map((x) => x.getBoundingClientRect());
+    const i = boxes.reduce((a, b, k) => (Math.abs(e.clientY - (b.top + b.height / 2)) < Math.abs(e.clientY - (boxes[a]!.top + boxes[a]!.height / 2)) ? k : a), 0);
+    const b = boxes[i];
+    if (b) setSel([i, Math.min(23, Math.max(0, Math.floor(((e.clientX - b.left) / b.width) * 24)))]);
   };
-  // the queues inside the checkpoints: people on foot or off the bus stand in them; nobody measures the car lanes
-  const ciqZones = bus || (mode === 'walk' && c === 'causeway') ? Object.keys(h?.ciq_typical ?? h?.ciq ?? {}) : [];
-
+  const key = (e: KeyboardEvent<HTMLDivElement>) => {
+    const by = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[e.key];
+    if (e.key === 'Escape') setSel(null);
+    if (!by) return;
+    e.preventDefault();
+    setSel([Math.min(rows.length - 1, Math.max(0, ri + by[0]!)), Math.min(23, Math.max(0, h + by[1]!))]);
+  };
+  const said = `${rows[ri]?.long}, ${hourLabel(h, lang)}`;
   return (
-    <div className="view trends">
-      <Pills<Crossing> label={t.trends} value={c} onChange={setC} options={[{ v: 'causeway', label: t.causeway }, { v: 'second_link', label: t.second_link }]} />
-      <div className="trend-mode"><ModeSwitch /></div>
-
-      <section className="verdict" aria-labelledby="h-now">
-        <h2 id="h-now" className="verdict-label">{bus ? t.busDoorH : `${modeLabels(t)[mode]}, ${t.walkCkpt}`} · {t.rightNow}</h2>
-        <div className="verdict-main">
-          <Minutes m={liveTotal} big />
-          {liveTotal != null && usualNow != null ? (
-            <p className={`verdict-delta ${liveTotal - usualNow >= 3 ? 'worse' : liveTotal - usualNow <= -3 ? 'better' : ''}`}>
-              {t.vsUsual(Math.round(liveTotal - usualNow), when)}
-            </p>
-          ) : null}
-        </div>
-        <dl className="facts-list">
-          {/* the same trip as Now counts it, so the two pages do not seem to disagree */}
-          {bus && ans.m != null ? <div><dt>{t.nowCkpt}</dt><dd>{ans.m} {t.min}</dd></div> : null}
-          {slowest ? (
-            <div><dt>{t.worstWeek}</dt><dd>{dayName(atSg(slowest[0]).dow, lang)} {hourLabel(atSg(slowest[0]).hour, lang)} <span className="muted">{Math.round(slowest[1])} {t.min}</span></dd></div>
-          ) : null}
-          {quietest ? <div><dt>{t.quietest}</dt><dd>{dayName(quietest[0], lang)} {hourLabel(quietest[1], lang)} <span className="muted">~{quietest[2]} {t.min}</span></dd></div> : null}
-        </dl>
-      </section>
-
-      <section className="trend-card" aria-labelledby="h-grid">
-        <h2 id="h-grid" className="section-h">{t.whenToCross}</h2>
-        {vals.length < 24 ? <p className="muted">{mode === 'walk' && c !== 'causeway' ? t.walkCausewayOnly : t.noHistory}</p> : (
-          <>
-            <div className="heat" role="table" aria-label={t.whenToCross}>
-              <div className="heat-row heat-axis" role="row" aria-hidden="true">
-                <span />
-                {Array.from({ length: 24 }, (_, hr) => <span key={hr}>{hr % 6 === 0 ? hourLabel(hr, lang) : ''}</span>)}
-              </div>
-              {ROWS.map((d) => (
-                <div key={d} className={`heat-row${d === dow ? ' today' : ''}`} role="row">
-                  <span className="heat-day" role="rowheader">{dayName(d, lang)}</span>
-                  {Array.from({ length: 24 }, (_, hr) => {
-                    const m = typical.get(`${d}:${hr}`);
-                    const lvl = levelOf(m, quiet, mode);
-                    const label = `${dayName(d, lang)} ${hourLabel(hr, lang)}: ${m == null ? t.noData : `${m} ${t.min}`}`;
-                    return <span key={hr} role="cell" className={`heat-cell s${lvl}${d === dow && hr === hour ? ' now' : ''}`} title={label} aria-label={label} />;
-                  })}
-                </div>
-              ))}
-            </div>
-            <Legend t={t} />
-            <p className="muted small">{bus ? t.gridNote : t.gridNoteCkpt}</p>
-          </>
-        )}
-      </section>
-
-      <section className="trend-card" aria-labelledby="h-day">
-        <h2 id="h-day" className="section-h">{t.byHour}</h2>
-        <DayChips key={bus ? 'bus' : 'usual'} label={t.pickDay}>
-          {Array.from({ length: bus ? 15 : 8 }, (_, i) => i - (bus ? 7 : 0)).map(dayChip)}
-        </DayChips>
-        <DayBars what={`${journey}:${mode}:${offset}`} mode={mode} nowLevel={bus ? undefined : ans.level} bars={bars} quiet={quiet} nowHr={offset === 0 ? hour : null}
-          label={`${t.byHour}, ${dateLabel(start, lang)}`} past={past} pastDay={dayName(dDow, lang, 'long')} />
-        <p className="heat-legend" aria-hidden="true">
-          {bus ? <><i className="dbar-key" /> {t.recorded} </> : null}<i className="dbar-key fc" /> {t.forecast} / {t.estBar}
-          {past.some((c) => c.some((x) => x != null)) ? <> <span className="hour-legend-past">{t.pastLegend}</span></> : null}
-        </p>
-        <Legend t={t} />
-        <p className="muted small">{bus ? t.dayNote : t.dayNoteCkpt} {t.tapBar}{anyEstimate ? ` ${t.estNote}` : ''}</p>
-
-        {ciqZones.map((z) => (
-          <div key={z}>
-            <h3 className="chart-h">{n(zone(z)?.name)}</h3>
-            <DayBars what={`${z}:${offset}`} bars={ciqBars(z)} quiet={Math.min(...(h?.ciq_typical?.[z] ?? []).map((x) => x[2]))} nowHr={offset === 0 ? hour : null}
-              label={`${n(zone(z)?.name)} ${t.ciqQueue}, ${dateLabel(start, lang)}`} />
+    <div className="heat7">
+      <p className="hour-read" aria-live="polite"><strong>{said}</strong> {m == null ? t.noData : <><b>{about ? '~' : ''}{Math.round(m)}</b> {t.min}{lvl ? <> · {t.level[lvl]}</> : null}</>}</p>
+      <div ref={body} className="heat7-body" role="slider" tabIndex={0} aria-label={label} aria-valuemin={0} aria-valuemax={rows.length * 24 - 1} aria-valuenow={ri * 24 + h}
+        aria-valuetext={`${said}: ${m == null ? t.noData : `${Math.round(m)} ${t.min}${lvl ? `, ${t.level[lvl]}` : ''}`}`}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); at(e); }} onPointerMove={(e) => { if (e.buttons) at(e); }} onKeyDown={key}>
+        {rows.map((r, i) => (
+          <div key={r.key} className="heat7-row" aria-hidden="true">
+            <span>{r.name}{r.sub ? <small>{r.sub}</small> : null}</span>
+            <div className="heat7-cells">{HOURS.map((x) => <i key={x} className={`heat-cell s${level(r.s[x] ?? null)}${sel && i === ri && x === h ? ' sel' : ''}`} />)}</div>
           </div>
         ))}
-        {ciqZones.length ? <p className="muted small">{t.ciqEstNote}</p> : null}
-      </section>
+      </div>
+      <div className="heat7-axis hour-axis" aria-hidden="true">{[0, 6, 12, 18].map((x) => <span key={x} style={{ left: `${(x / 24) * 100}%` }}>{hourLabel(x, lang)}</span>)}</div>
     </div>
+  );
+}
+
+/** Where the queue usually stands, per kind of day: a strip per part of the road, never the booths. Bus: the bridge only
+ *  (own lanes near the checkpoints). Walking: nothing to show. */
+function QueuePlace({ s, mode }: { s: PlanSide; mode: Mode }) {
+  const { t, lang, now, direction } = useApp();
+  const w = PLAN_WORDS[lang], kinds = s.h?.kinds, parts = roadPartsFor(mode), bus = mode === 'bus';
+  const [kind, setKind] = useState<DayKind>(() => kindLink.kind ?? dayKind(now));
+  const ref = useRef<HTMLElement>(null), shown = !!kinds && parts.length > 0;
+  // opened from a day on Trip: that day's kind, brought into view once its data is in
+  useEffect(() => {
+    if (!kindLink.kind || !shown) return;
+    kindLink.kind = null;
+    ref.current?.scrollIntoView({ block: 'start' });
+  }, [shown]);
+  if (!kinds || !parts.length) return null;
+  const [n, from, to] = kinds.days[kind] ?? [0, '', ''], enough = n >= KIND_DAYS;
+  const cells = kindCells(kinds.cells, kind), by = new Map(cells.map((x) => [x[1], x]));
+  const span = enough ? queueSpan(kinds.cells, kind, parts) : null, by3 = readyOn(kind, now, n);
+  const H = (x: number) => hourText(x, lang);
+  const name = (p: 1 | 3 | 4) => ({ sg: t.beforeSg, jb: t.beforeJb, bridge: t.stageBridge })[partSide(direction, p)];
+  return (
+    <section ref={ref} className="best queue-place" aria-labelledby="queue-h">
+      <h2 id="queue-h">{bus ? w.bridgeH : w.queueH}</h2>
+      <div className="kinds" role="group" aria-label={w.kindPick}>
+        {KINDS.map((k) => <button key={k} type="button" aria-pressed={k === kind} onClick={() => setKind(k)}>{w.kind[k]}<small>{w.kindSub[k]}</small></button>)}
+      </div>
+      {!enough || span == null ? (
+        <>
+          <p>{w.collect(Math.min(n, KIND_DAYS))}</p>
+          {by3 ? <p className="muted small">{w.collectBy(dayMonth(by3, lang))}</p> : null}
+        </>
+      ) : (
+        <>
+          <p aria-live="polite">{span === 'clear' ? w.queueClear : span === 'light' ? w.queueLight : w.queueSay(whereOf(w, direction, span.part), H(span.from), H(span.to))}</p>
+          <div>
+            {parts.map((p) => (
+              <div key={p} className="road-day" role="img" aria-label={`${name(p)}: ${runs(cells, p).map(([l, a, b]) => `${t.roadLvlIn[l]} ${H(a)}–${H(b)}`).join(', ') || t.noData}`}>
+                <span>{name(p)}</span>
+                <div>{ROAD_HOURS.map((x) => <i key={x} style={{ background: levelBg(partLevel(by.get(x), p)) }} />)}</div>
+              </div>
+            ))}
+            <div className="hour-axis" aria-hidden="true">{[6, 12, 18, 23].map((x) => <span key={x} className={x === 23 ? 'end' : ''} style={x === 23 ? undefined : { left: `${((x - FIRST_HR + 0.5) / ROAD_HOURS.length) * 100}%` }}>{hourLabel(x, lang)}</span>)}</div>
+          </div>
+          <p className="status-legend" aria-hidden="true">{([0, 1, 2, 3] as const).map((l) => <span key={l}><i className="heat-cell" style={{ background: levelBg(l) }} />{t.roadLvl[l]}</span>)}</p>
+          <p className="muted small">{w.fromDays(n)}{schoolOnly(from, to) ? ` ${w.schoolOnly}` : ''}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Bus and walk: the queues inside the checkpoints, and the recorded bus trips door to door, folded. */
+function Checkpoints({ s, mode, hour }: { s: PlanSide; mode: Mode; hour: number }) {
+  const { t, lang, n, zone, now, network, snapshot, direction } = useApp();
+  const w = PLAN_WORDS[lang], bus = mode === 'bus', h = s.h;
+  const [offset, setOffset] = useState(0);
+  const zones = bus || mode === 'walk' ? Object.keys(h?.ciq_typical ?? h?.ciq ?? {}) : [];
+  if (!zones.length) return null;
+  const start = sgMidnight(now, offset), startHr = start / 3600_000, dow = effectiveDow(start), today = offset === 0;
+  const head = network?.options.find((o) => o.headline === `${s.c}_${direction}`), live = head ? snapshot?.journeys[head.id] : undefined;
+  const dayText = new Date(start).toLocaleDateString(LOCALE[lang], { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' });
+  // recorded where people reported, this hour's live figure, the usual week elsewhere
+  const chart = (id: string, title: string, rec: Map<number, number | null>, usual: Map<string, number>, quiet: number, nowM: number | null): ReactNode => (
+    <div key={id}>
+      <h3 className="chart-h">{title}</h3>
+      <HourChart what={`${id}:${offset}`} now={today ? hour : null} label={`${title}, ${dayText}`}
+        bars={HOURS.map((hr) => {
+          const past = offset < 0 || hr <= hour, r = past ? rec.get(startHr + hr) ?? (today && hr === hour ? nowM : null) : null, m = r ?? usual.get(`${dow}:${hr}`) ?? null;
+          return { h: hr, m, level: m == null || !(quiet > 0) || !Number.isFinite(quiet) ? 0 : modeLevel('bus', m / quiet), est: r == null && m != null, say: r == null ? w.usual : undefined };
+        })} />
+    </div>
+  );
+  const grid = (xs: [number, number, number, number?][] | undefined) => ({ usual: new Map((xs ?? []).map(([d, hr, m]) => [`${d}:${hr}`, m])), quiet: Math.min(...(xs ?? []).map((x) => x[2])) });
+  const door = grid(h?.typical);
+  return (
+    <details className="fold plan-fold">
+      <summary><span>{bus ? w.busH : w.ckptH}</span></summary>
+      {bus ? (
+        <>
+          <DayChips label={t.pickDay}>
+            {[-7, -6, -5, -4, -3, -2, -1, 0].map((o) => <button key={o} type="button" aria-pressed={o === offset} onClick={() => setOffset(o)}>
+              {o === 0 ? t.planToday : new Date(sgMidnight(now, o)).toLocaleDateString(LOCALE[lang], { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' })}</button>)}
+          </DayChips>
+          {chart('door', t.busDoorH, new Map((h?.total ?? []).map(([e, m]) => [Math.floor(e / 3600), m])), door.usual, door.quiet, live?.[0] ?? null)}
+        </>
+      ) : null}
+      {zones.map((z) => {
+        const g = grid(h?.ciq_typical?.[z]), i = head?.legs.findIndex((l) => l.t === 'ciq' && l.z === z) ?? -1;
+        return chart(z, n(zone(z)?.name), new Map((h?.ciq[z] ?? []).map((p) => [Math.floor(p[0] / 3600), p[2]])), g.usual, g.quiet, i < 0 ? null : live?.[3]?.[i] ?? null);
+      })}
+      <p className="muted small">{t.ciqEstNote}</p>
+    </details>
   );
 }

@@ -22,9 +22,3 @@ export function modeLevel(mode: Mode, ratio: number | null | undefined): Level {
 }
 /** a part of the trip counts as slow from Busy up (the stage strip's dark fill) */
 export const isSlow = (level: Level): boolean => level >= 3;
-/** A bar on Plan's hour chart: the current hour takes Now's level (`nowLevel`) so the screens agree;
- *  other hours are rated against the day's quickest hour (`quiet`). */
-export function barLevel(mode: Mode, m: number | null, quiet: number, nowLevel: Level | null): Level {
-  if (nowLevel != null) return nowLevel;
-  return modeLevel(mode, m == null ? null : m / quiet);
-}

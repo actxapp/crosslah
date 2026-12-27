@@ -178,11 +178,22 @@ export interface HistoryDoc {
   ciq: Record<string, [number, number, number | null][]>;
   /** checkpoint zone -> [dow, hour, usual queue minutes, 1 if estimate] for all 168 hours */
   ciq_typical?: Record<string, [number, number, number, number][]>;
-  /** v1.6.0: mode (car, moto, bus, walk, bus_door) -> [epoch_s of the hour, minutes crosslah showed], last 22 days */
+  /** For app versions before 1.7.0, still open on some phones. v1.6.0: mode (car, moto, bus, walk, bus_door) -> [epoch_s of the hour, minutes crosslah showed], last 22 days */
   past?: Record<string, [number, number][]>;
-  /** v1.6.7: usual road levels by effective weekday (7 = all days) and hour, 3+ days only; only while the switch is on */
+  /** For app versions before 1.7.0. v1.6.7: usual road levels by effective weekday (7 = all days) and hour, 3+ days only; only while the switch is on */
   roads?: RoadCell[] | null;
+  /** v1.7.0: usual road levels per kind of day (daykind.ts), only while the switch is on. `days`: kind -> [whole days kept,
+   *  first, last]. `cells`: hours with 3+ days */
+  kinds?: { days: Partial<Record<'work' | 'eve' | 'off' | 'last', [number, string, string]>>; cells: KindCell[] } | null;
+  /** v1.7.0: mode -> [epoch_s of the hour, minutes shown, with the queue], today and the 7 days before */
+  shown?: Partial<Record<Mode, [number, number][]>>;
+  /** v1.7.0: mode -> the average of those per kind of day and hour, 3+ days */
+  usual_kinds?: Partial<Record<Mode, UsualCell[]>>;
 }
+/** [place in daykind.ts KINDS, hour, level before the first checkpoint, on the bridge, before the second, days] */
+export type KindCell = [number, number, RoadLevel | null, RoadLevel | null, RoadLevel | null, number];
+/** [place in daykind.ts KINDS, hour, minutes, days] */
+export type UsualCell = [number, number, number, number];
 
 /** community.json: people who opened crosslah today (one per phone per day) and phones that shared a checkpoint wait
  *  today; shared_today is -1 for 1–4 ("a few"). */

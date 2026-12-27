@@ -9,7 +9,7 @@ import { TripStrip } from './TripStrip';
 import type { LiveTrip } from '../tracker/trip';
 import type { SharePick } from './sheet';
 import { bridgeKmNow, queueLine, slowLocalKm, estimateDrive, incidentDirection, type Reason } from '../lib/drive';
-import { driveKeys, smoothEstimate } from '../lib/smooth';
+import { driveKeys, easable, smoothEstimate } from '../lib/smooth';
 import { confText, isLive, shownLive } from '../lib/live';
 import { recentNotices } from '../lib/notices';
 import { freshItems, type FreshKey } from '../lib/fresh';
@@ -19,9 +19,8 @@ import { bayWait, CONF_OF, crowdOf, leadsWithRange, modeRange, spreadOf } from '
 import { busCrossing, WALK_MIN } from '../lib/bus';
 import { BRIDGE, busCore, driveInputs, ROAD, walkCore, type LtaDocs } from '../lib/ltaanswer';
 import { usualTotal } from '../lib/journey';
-import { wxAt, wxNow, wxRainMm } from '../lib/weather';
-import { dayHoliday, effectiveDow, holidayRush } from '../lib/holidays';
-import { busCkptHourly, driveHourly, pullSeries, walkHourly, type Series } from '../lib/forecast';
+import { wxNow } from '../lib/weather';
+import { effectiveDow, holidayRush } from '../lib/holidays';
 import { fmtTime, hourLabel } from '../lib/i18n';
 import { TT_FRESH_MS, useTomTom, type TomTom } from '../lib/tomtom';
 import { Confidence, FavButton, Level, Minutes, ReasonLine, Reveal, BoardSkeleton, Strip, StripLegend, Updated } from '../ui';
@@ -158,7 +157,7 @@ export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, tt?: 
   const est = estimateDrive({ ...driveInputs(docs, c, direction, mode === 'moto' ? 'moto' : 'car', now), ttDelay: tt?.delay ?? null, ttParts: tt?.parts ?? null });
   // eased only once the data is in: a first guess made before it loads must not hold the number down
   const k = driveKeys(c, direction, mode, mine);
-  const shown = raw || !h || !snapshot ? est : smoothEstimate(k.key, est, now, k.pick);
+  const shown = raw || !h || !easable(snapshot, now) ? est : smoothEstimate(k.key, est, now, k.pick);
   return { ...shown, ready: !!h };
 }
 
@@ -221,7 +220,7 @@ function FxCard() {
 export type Parts = { to: number; first: number; bridge: number; second: number; onward: number };
 export type Answer = {
   c: Crossing; m: number | null; lo: number | null; hi: number | null; level: Lvl;
-  road: number | null; checkpoints: number | null; live: string[]; series: Series; hour: number;
+  road: number | null; checkpoints: number | null; live: string[]; hour: number;
   parts: Parts | null; reasons: Reason[];
   /** car and motorbike: the part running furthest over its quiet time, and this visitor's TomTom reading */
   slowest?: 'road' | 'sg' | 'bridge' | 'jb' | null;
@@ -236,28 +235,7 @@ export type Answer = {
   crowd?: { n: number; together: boolean } | null;
 };
 
-/** What is known ahead for each hour of the day `offset` days from now: holidays, and showers forecast by NEA for
- *  the next 2 hours (live rain already counts for the current hour). */
-export function useHourAdj(c: Crossing, offset: number, dir?: Direction) {
-  const app = useApp();
-  const { now, advisories } = app;
-  const direction = dir ?? app.direction;
-  const hol = dayHoliday(now, offset, direction);
-  const sgNow = new Date(now + 8 * 3600_000).getUTCHours();
-  const day0 = Date.parse(`${new Date(now + 8 * 3600_000 + offset * 86400_000).toISOString().slice(0, 10)}T00:00:00+08:00`);
-  return (hr: number) => {
-    const w = offset === 0 && hr > sgNow ? wxAt(advisories?.weather, c, day0 + hr * 3600_000 + 1800_000) : null;
-    return { holiday: hol(hr), rainMm: w?.src === 'sg' ? wxRainMm(w.kind) : 0 };
-  };
-}
-
-/** The quicker crossing for a mode on the published data only (no live TomTom reading): Plan and Trends open on it when nothing is picked. */
-export function useQuickest(mode: Mode): Crossing {
-  const cw = useAnswer('causeway', mode), sl = useAnswer('second_link', mode);
-  return quickestCrossing(cw.m, sl.m);
-}
-
-/** "Saves 9 min" under the quicker crossing (v1.6.0): from the published data, like useQuickest, so the live TomTom reading never decides it. */
+/** "Saves 9 min" under the quicker crossing (v1.6.0): from the published data only, so the live TomTom reading never decides it. */
 export function useSaves(mode: Mode) {
   const cw = useAnswer('causeway', mode), sl = useAnswer('second_link', mode);
   return mode === 'walk' ? null : savesMin(cw.m, sl.m);
@@ -273,12 +251,10 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
   const h = useHistory(`${c}_${direction}`);
   const fresh = tt && now - Date.parse(tt.at) < TT_FRESH_MS ? tt : null;
   const drive = useDriveEstimate(c, mode, direction, mode === 'car' || mode === 'moto' ? fresh : null, false, mine);
-  const adj = useHourAdj(c, 0, direction);
   const sg = new Date(now + 8 * 3600_000);
-  const dow = effectiveDow(now), hour = sg.getUTCHours();
+  const hour = sg.getUTCHours();
   if (mode === 'car' || mode === 'moto') {
     const m = Math.max(1, Math.round(drive.road + drive.checkpoints)); // to the minute, so live changes show
-    const series = pullSeries(driveHourly(h?.ciq_typical, dow, c, direction, mode, adj), hour, drive.road + drive.checkpoints);
     const st = drive.stages, out = direction === 'sg_to_jb';
     const parts = { to: drive.road, first: out ? st.sg : st.jb, bridge: st.bridge, second: out ? st.jb : st.sg, onward: 0 };
     const spread = spreadOf(snapshot?.zones, Object.keys(h?.ciq_typical ?? {}));
@@ -290,23 +266,22 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
     const srcs: Answer['srcs'] = [{ k: 'lta', at: ltaAt }, { k: 'cams', at: q ? Math.min(...Object.values(q).map(([, at]) => Date.parse(at))) : null }];
     const maps = freshTrip(snapshot, c, direction, now); // v1.6.7: the road readings behind the stage bar's words
     if (maps) srcs.push({ k: 'maps', at: maps.at });
-    return { c, m, lo, hi, queue, srcs, lead: leadsWithRange({ conf: drive.conf, spread }) ? 'range' : 'number', crowd: crowdOf(spread), level: drive.ready ? drive.level : 0, road: drive.road, checkpoints: drive.checkpoints, live: drive.live, series, hour, parts, reasons: drive.reasons, slowest: drive.ready ? drive.slowest : null, tt: fresh };
+    return { c, m, lo, hi, queue, srcs, lead: leadsWithRange({ conf: drive.conf, spread }) ? 'range' : 'number', crowd: crowdOf(spread), level: drive.ready ? drive.level : 0, road: drive.road, checkpoints: drive.checkpoints, live: drive.live, hour, parts, reasons: drive.reasons, slowest: drive.ready ? drive.slowest : null, tt: fresh };
   }
   const docs: LtaDocs = { snapshot, advisories, cameras, network, stops, history: h };
   if (mode === 'walk') {
     // walking over the Causeway (only there): both checkpoint queues, live or usual, plus the walk
-    const none: Answer = { c, m: null, lo: null, hi: null, level: 0, road: null, checkpoints: null, live: [], series: Array(24).fill(null), hour, parts: null, reasons: [] };
+    const none: Answer = { c, m: null, lo: null, hi: null, level: 0, road: null, checkpoints: null, live: [], hour, parts: null, reasons: [] };
     const w = walkCore(docs, c, direction, now);
     if (!w) return none;
     const { j, adj: adjW, parts, m } = w;
-    const series = pullSeries(walkHourly(h?.ciq_typical, dow), hour, m);
     const quiet = Object.values(h?.ciq_typical ?? {}).reduce((q, cells) => q + cells.reduce((x, y) => Math.min(x, y[2]), Infinity), 0) + WALK_MIN;
     // no usual-week queues for both checkpoints yet (history still loading): show no level rather than a false jam
     const r = Object.keys(h?.ciq_typical ?? {}).length >= 2 && Number.isFinite(quiet) && quiet > WALK_MIN ? m / quiet : null;
     const conf = CONF_OF[j[1]], spread = spreadOf(snapshot?.zones, Object.keys(h?.ciq_typical ?? {}));
     const [lo, hi] = modeRange(m, { conf, ckpt: parts.first + parts.second, spread, waitMax: null });
     const srcsW: Answer['srcs'] = [{ k: 'lta', at: Date.parse(snapshot?.generated_at ?? '') }, { k: 'crowd', at: spread ? Date.parse(snapshot?.computed_at ?? '') : null }];
-    return { ...none, m, lo, hi, srcs: srcsW, lead: leadsWithRange({ conf, spread }) ? 'range' : 'number', crowd: crowdOf(spread), level: modeLevel('walk', r), series, parts,
+    return { ...none, m, lo, hi, srcs: srcsW, lead: leadsWithRange({ conf, spread }) ? 'range' : 'number', crowd: crowdOf(spread), level: modeLevel('walk', r), parts,
       live: adjW.live.filter((k) => k === 'crowd' || k === 'holiday'), reasons: adjW.reasons.filter((x) => x.k === 'holiday') };
   }
   // bus: checkpoint to checkpoint, from the server's door-to-door legs plus live conditions it does not include
@@ -332,8 +307,7 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
   const quiet = (h?.typical ?? []).reduce((q, x) => Math.min(q, x[2]), Infinity);
   const r = door != null && Number.isFinite(quiet) && quiet > 0 ? door / quiet : null;
   const level = modeLevel('bus', r);
-  const series = bus ? pullSeries(busCkptHourly(h?.ciq_typical, h?.typical, dow, bus.between, bus.outside), hour, m) : Array(24).fill(null);
-  return { c, m, lo, hi, lead, crowd, srcs, level, road: null, checkpoints: null, live, series, hour, parts, reasons, bus };
+  return { c, m, lo, hi, lead, crowd, srcs, level, road: null, checkpoints: null, live, hour, parts, reasons, bus };
 }
 
 function StatusChip({ level }: { level: Answer['level'] }) {

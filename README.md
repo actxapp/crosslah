@@ -131,6 +131,8 @@ Since v1.6.16 the queue length comes from the main traffic maps only (and camera
 
 Since v1.6.17 “Both crossings now” names each column of bars (before the first checkpoint, bridge, before the second) and writes the level under each bar. A bus, which has the bridge only, gets no column names. Up to 380 px wide the crossing's name stands above its bars, so the words stay whole in all four languages. The trip card's own bar has lost its booth marks too (the striped lines, “Booths jammed” and “Busier than usual”): the road, the bridge and the road into the second checkpoint keep their line and word, and both checkpoints keep their minutes.
 
+Since v1.7.0 the Plan tab answers first, for car, motorbike, bus and walk (`docs/superpowers/specs/2026-12-27-plan-tab-design.md`). **Trip** has one table for both crossings (now and the next 3 hours, each with a range), a sentence that never claims more than the ranges allow, and one chart: earlier today, forecast, usual. **Trends** has the week ahead, where the queue usually stands (before the first checkpoint, bridge, before the second) and the last 7 days. Usual figures are kept per kind of day: Workday, Before days off, Day off, Last day off (`apps/web/src/lib/daykind.ts` and the SQL function `day_kinds()` are the same rule; a kind shows after 3 such days). `app_config` key `skip_days` leaves out days that were not normal, first 26 Dec 2026. The Worker keeps what the app showed and what it forecast in `forecast_hourly` (minute 31, `LOG_AT` in `workers/edge/src/answers.ts`), so `select * from forecast_scores(14)` can check the forecast later; TomTom is never in it. Migration `20270104090000_plan_tab.sql` goes in before the Worker is deployed. While location sharing is on, the Map shows a pin at the person's own position and a button that centres it: held in memory on that phone (`apps/web/src/lib/here.ts`), never stored or sent. Reopening the app after a while no longer keeps the time near the one from the last visit (`easable` in `apps/web/src/lib/smooth.ts`).
+
 ## Brand assets
 
 The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
@@ -143,7 +145,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.6.17**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.7.0**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

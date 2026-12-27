@@ -7,12 +7,13 @@ type Cell = [number, number, number, number?];
 export type Series = (number | null)[]; // index = hour of the day (SG time)
 
 /** Usual driving minutes per hour for weekday `dow`, from the LTA-calibrated typical week of the checkpoint zones;
- *  `adj(hr)` adds what is known ahead for that hour: the holiday factor (lib/holidays.ts) and expected rain (lib/weather.ts). */
-export function driveHourly(ciqTypical: Record<string, Cell[]> | undefined, dow: number, crossing: Crossing, direction: Direction, mode: 'car' | 'moto', adj?: (hr: number) => { holiday?: number; rainMm?: number }): Series {
+ *  `adj(hr)` adds what is known ahead for that hour: the holiday factor (lib/holidays.ts) and expected rain (lib/weather.ts).
+ *  `only`: work out just these hours (the Worker, which has little time), the others are null. */
+export function driveHourly(ciqTypical: Record<string, Cell[]> | undefined, dow: number, crossing: Crossing, direction: Direction, mode: 'car' | 'moto', adj?: (hr: number) => { holiday?: number; rainMm?: number }, only?: (hr: number) => boolean): Series {
   const zones = Object.values(ciqTypical ?? {});
   const quietest = zones.reduce((s, cells) => s + cells.reduce((m, x) => Math.min(m, x[2]), Infinity), 0);
   return Array.from({ length: 24 }, (_, hr) => {
-    if (!zones.length || !(quietest > 0) || !Number.isFinite(quietest)) return null;
+    if (!zones.length || !(quietest > 0) || !Number.isFinite(quietest) || (only && !only(hr))) return null;
     let usual = 0;
     for (const cells of zones) {
       const c = cells.find((x) => x[0] === dow && x[1] === hr);
@@ -50,14 +51,6 @@ export function bestHour(s: Series, fromHr: number): { hr: number; m: number } |
   return best;
 }
 
-/** The usual pattern from `hr` on, pulled towards what is happening now; the pull halves about every 1.4 hours. */
-export function pullSeries(s: Series, hr: number, liveNow: number | null): Series {
-  const usualNow = s[hr];
-  if (liveNow == null || usualNow == null) return s;
-  const d = liveNow - usualNow;
-  return s.map((m, h) => (m == null || h < hr ? m : m + d * Math.exp(-(h - hr) / 2)));
-}
-
 /** Usual minutes per hour by bus, checkpoint to checkpoint: both checkpoint queues plus `between` (the bay wait and the
  *  ride over, taken from now). Without checkpoint history, the door-to-door usual less `outside` (to the first
  *  checkpoint and on from the second). */
@@ -85,9 +78,9 @@ export function walkHourly(ciqTypical: Record<string, Cell[]> | undefined, dow: 
 /** One usual day, checkpoint to checkpoint, for any way of travelling: what Plan's chart and Trends draw. `bus`: the
  *  bus minutes outside the queues now (Answer.bus), needed for the bus only. */
 export function modeHourly(mode: Mode, h: Pick<HistoryDoc, 'typical' | 'ciq_typical'> | null | undefined, dow: number, crossing: Crossing, direction: Direction,
-  bus: { between: number; outside: number } | null | undefined, adj?: (hr: number) => { holiday?: number; rainMm?: number }): Series {
+  bus: { between: number; outside: number } | null | undefined, adj?: (hr: number) => { holiday?: number; rainMm?: number }, only?: (hr: number) => boolean): Series {
   const none: Series = Array(24).fill(null);
   if (mode === 'bus') return bus ? busCkptHourly(h?.ciq_typical, h?.typical, dow, bus.between, bus.outside) : none;
   if (mode === 'walk') return crossing === 'causeway' ? walkHourly(h?.ciq_typical, dow) : none;
-  return driveHourly(h?.ciq_typical, dow, crossing, direction, mode, adj);
+  return driveHourly(h?.ciq_typical, dow, crossing, direction, mode, adj, only);
 }

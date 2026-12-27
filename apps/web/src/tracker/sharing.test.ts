@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getHere } from '../lib/here';
 import { Sharing, shareFailed, type ShareState } from './sharing';
 
 type Geo = { ok?: (p: unknown) => void; err?: (e: unknown) => void };
@@ -450,5 +451,66 @@ describe('one session, one anonymous ID (v1.6.12)', () => {
     expect(srv.checks).toBeLessThanOrEqual(3);
     expect(s.status.pending).toBeGreaterThan(0);
     s.pause();
+  });
+});
+
+describe('the pin on the Map (v1.7.0)', () => {
+  it('has each reading while sharing, and nothing once sharing pauses; the shared status never carries it', async () => {
+    vi.useFakeTimers();
+    const geo = browser(), s = new Sharing([], 'sg_to_jb'), seen: unknown[] = [];
+    s.onChange = (x) => seen.push(x);
+    await s.start();
+    expect(getHere()).toBeNull();
+    geo.ok!(fix);
+    expect(getHere()).toEqual({ lat: 1.3, lng: 103.8, acc: 10 });
+    expect(JSON.stringify(seen)).not.toContain('103.8');
+    s.pause();
+    expect(getHere()).toBeNull();
+  });
+  it('goes when the phone blocks location', async () => {
+    vi.useFakeTimers();
+    const geo = browser(), s = new Sharing([], 'sg_to_jb');
+    await s.start();
+    geo.ok!(fix);
+    geo.err!({ code: 1, PERMISSION_DENIED: 1 });
+    expect(getHere()).toBeNull();
+  });
+  it('goes while the phone cannot tell where it is, and is back with the next reading; a slow reading alone keeps it', async () => {
+    vi.useFakeTimers();
+    const geo = browser(), s = new Sharing([], 'sg_to_jb');
+    await s.start();
+    geo.ok!(fix);
+    geo.err!({ code: 3, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }); // standing still in the queue
+    expect(getHere()).not.toBeNull();
+    geo.err!({ code: 2, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
+    expect(getHere()).toBeNull();
+    expect(s.status.state).toBe('on');
+    geo.ok!(fix);
+    expect(getHere()).not.toBeNull();
+    s.pause();
+  });
+  it('a reading that arrives after the page is hidden does not bring it back: no old place on return', async () => {
+    vi.useFakeTimers();
+    const geo = browser(); let vis = () => {};
+    const doc = { visibilityState: 'visible', addEventListener: (_: string, f: () => void) => { vis = f; }, removeEventListener: () => {} };
+    vi.stubGlobal('document', doc);
+    const s = new Sharing([], 'sg_to_jb');
+    await s.start();
+    geo.ok!(fix);
+    doc.visibilityState = 'hidden'; vis();
+    geo.ok!(fix);
+    doc.visibilityState = 'visible'; vis();
+    expect(getHere()).toBeNull();
+    geo.ok!(fix);
+    expect(getHere()).not.toBeNull();
+    s.pause();
+  });
+  it('a reading that arrives after a pause does not bring it back', async () => {
+    vi.useFakeTimers();
+    const geo = browser(), s = new Sharing([], 'sg_to_jb');
+    await s.start();
+    s.pause();
+    geo.ok!(fix);
+    expect(getHere()).toBeNull();
   });
 });

@@ -57,6 +57,10 @@ describe('hourly series', () => {
     expect(wet[17]).toBeCloseTo(plain[17]!, 5);
     expect(wet[18]!).toBeGreaterThan(plain[18]!);
   });
+  it('drive: only the hours asked for, the same as in the whole day', () => {
+    const whole = driveHourly(cells, 5, 'causeway', 'sg_to_jb', 'car'), some = driveHourly(cells, 5, 'causeway', 'sg_to_jb', 'car', undefined, (h) => h === 18);
+    expect(some).toEqual(whole.map((x, h) => (h === 18 ? x : null)));
+  });
   it('drive: no typical week gives nulls, not NaN', () => {
     expect(driveHourly(undefined, 5, 'causeway', 'sg_to_jb', 'car').every((x) => x === null)).toBe(true);
   });
@@ -64,24 +68,6 @@ describe('hourly series', () => {
     const typical: [number, number, number][] = [[5, 8, 70], [5, 9, 50], [4, 8, 10]];
     const s = busHourly(typical, 5);
     expect([s[8], s[9], s[10]]).toEqual([70, 50, null]);
-  });
-});
-
-import { pullSeries } from './forecast';
-describe('pullSeries', () => {
-  it('starts from the live number now and fades back to the usual pattern', () => {
-    const s = pullSeries(Array(24).fill(40), 10, 80);
-    expect(s[10]).toBe(80);
-    expect(s[11]!).toBeLessThan(80);
-    expect(s[11]!).toBeGreaterThan(40);
-    expect(s[20]!).toBeLessThan(41);
-    expect(s[9]).toBe(40); // earlier hours untouched
-  });
-  it('leaves the series alone without a live number or a usual value now', () => {
-    const base = Array(24).fill(40);
-    expect(pullSeries(base, 10, null)).toEqual(base);
-    const gap: (number | null)[] = Array(24).fill(40); gap[10] = null;
-    expect(pullSeries(gap, 10, 80)).toEqual(gap);
   });
 });
 

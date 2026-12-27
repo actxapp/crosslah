@@ -15,10 +15,13 @@ describe('worstWindow', () => {
 });
 
 describe('nextLongWeekend', () => {
-  it('gives the next public-holiday break of 3 days or more within 6 weeks, today included', () => {
+  it('gives the next public-holiday break of 3 days or more within 6 weeks', () => {
     const r = nextLongWeekend(Date.parse('2026-12-18T02:00:00Z'));
     expect(r).not.toBeNull();
     expect(r!.from >= '2026-12-18').toBe(true);
     expect(r!.days).toBeGreaterThanOrEqual(3);
+  });
+  it('"next" is not the one under way (v1.7.0)', () => {
+    expect(nextLongWeekend(Date.parse('2026-12-27T10:00:00Z'))).toMatchObject({ from: '2027-01-01', to: '2027-01-03' });
   });
 });

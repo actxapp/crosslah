@@ -22,7 +22,8 @@ function phBlocks(days: string[]): Block[] {
 }
 const BLOCKS: Block[] = [...phBlocks(data.sg_ph), ...phBlocks(data.my_ph)];
 const SCHOOL = [...data.sg_school, ...data.my_school] as Block[];
-const inside = (d: string, [a, b]: Block) => d >= a && d <= b;
+/** Every break with the day before it, worked out once: the factor is asked for each hour of a week (v1.7.0). */
+const BREAKS = [...BLOCKS, ...SCHOOL].map(([a, b]) => ({ a, b, eve: shift(a, -1) }));
 
 const PH = new Set([...data.sg_ph, ...data.my_ph]);
 /** The weekday whose usual pattern the Singapore day at `t` follows (0 = Sunday), the server's effective_dow(): a
@@ -38,11 +39,10 @@ export function effectiveDow(t: number): number {
 /** Holiday factor for a trip starting at epoch ms `t` (1 = ordinary day). */
 export function holidayFactor(t: number, direction: Direction): number {
   const d = sgDay(t), hr = new Date(t + 8 * 3600_000).getUTCHours();
-  const all = [...BLOCKS, ...SCHOOL];
   let f = 1;
-  if (all.some((b) => inside(d, b))) f = 1.1;
-  for (const [a, b] of all) {
-    if (direction === 'sg_to_jb' && d === shift(a, -1) && hr >= 16) f = Math.max(f, 1.3);
+  for (const { a, b, eve } of BREAKS) {
+    if (d >= a && d <= b) f = Math.max(f, 1.1);
+    if (direction === 'sg_to_jb' && d === eve && hr >= 16) f = Math.max(f, 1.3);
     if (direction === 'sg_to_jb' && d === a && hr >= 6 && hr <= 12) f = Math.max(f, 1.25);
     if (direction === 'jb_to_sg' && d === b && hr >= 14) f = Math.max(f, 1.3);
   }
@@ -53,8 +53,8 @@ export function holidayFactor(t: number, direction: Direction): number {
  *  and the break's last afternoon (coming back, from 2 pm SGT). */
 export function holidayRush(t: number, direction: Direction): 'eve' | 'return' | null {
   const d = sgDay(t), hr = new Date(t + 8 * 3600_000).getUTCHours();
-  for (const [a, b] of [...BLOCKS, ...SCHOOL]) {
-    if (direction === 'sg_to_jb' && d === shift(a, -1) && hr >= 16) return 'eve';
+  for (const { b, eve } of BREAKS) {
+    if (direction === 'sg_to_jb' && d === eve && hr >= 16) return 'eve';
     if (direction === 'jb_to_sg' && d === b && hr >= 14) return 'return';
   }
   return null;
@@ -66,11 +66,11 @@ export function dayHoliday(now: number, offset: number, direction: Direction): (
   return (hr) => holidayFactor(start + hr * 3600_000, direction);
 }
 
-/** The next public-holiday break of 3 days or more (weekend included) that has not ended, starting within 6 weeks. */
+/** The next public-holiday break of 3 days or more (weekend included), starting after today and within 6 weeks. */
 export function nextLongWeekend(now: number): { from: string; to: string; days: number } | null {
   const today = sgDay(now), limit = shift(today, 42);
   const next = BLOCKS.map(([a, b]) => ({ from: a, to: b, days: Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY) + 1 }))
-    .filter((x) => x.days >= 3 && x.to >= today && x.from <= limit)
+    .filter((x) => x.days >= 3 && x.from > today && x.from <= limit)
     .sort((x, y) => x.from.localeCompare(y.from));
   return next[0] ?? null;
 }

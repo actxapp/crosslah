@@ -13,6 +13,10 @@ export function resetSmoothing() { kept.clear(); }
 
 const live = (p: Kept | undefined, now: number): p is Kept => !!p && now >= p.at && now - p.at < RESTART_MS;
 
+/** Whether an estimate from this snapshot may be kept to ease from: not the copy saved on an earlier visit, which held
+ *  the board on the old number for minutes after the live one was in (v1.7.0). */
+export const easable = (s: { generated_at?: string } | null | undefined, now: number) => now - Date.parse(s?.generated_at ?? '') < RESTART_MS;
+
 /** `key`: one trip as one visitor sees it. `pick`: the card the visitor picked (`tag` = its crossing), which starts
  *  from the board's number under `from` whenever the pick changes, so TomTom arriving or expiring eases in, never jumps. */
 export function smoothEstimate(key: string, target: DriveEstimate, now: number, pick?: { from: string; tag: string }): DriveEstimate {

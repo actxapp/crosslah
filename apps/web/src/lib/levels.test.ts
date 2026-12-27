@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barLevel, busLevel, driveLevel, isSlow, modeLevel, type Level } from './levels';
+import { busLevel, driveLevel, isSlow, modeLevel, type Level } from './levels';
 import { DICTS } from './i18n';
 
 describe('five traffic levels', () => {
@@ -28,17 +28,5 @@ describe('five traffic levels', () => {
 describe('isSlow (stage strip checkpoint marker)', () => {
   it('marks a part slow from Busy up, never at Quiet or Normal or with no data', () => {
     expect([0, 1, 2, 3, 4, 5].map((l) => isSlow(l as Level))).toEqual([false, false, false, true, true, true]);
-  });
-});
-
-describe('barLevel (Plan hour chart)', () => {
-  it("gives the current hour Now's own level, so the two screens agree", () => {
-    // today's quickest hour makes 2.0 look Busy, but Now's estimate says Jammed
-    expect(barLevel('car', 60, 30, 4)).toBe(4);
-  });
-  it('rates the other hours against the day', () => {
-    expect(barLevel('car', 60, 30, null)).toBe(3);
-    expect(barLevel('bus', 60, 30, null)).toBe(4);
-    expect(barLevel('car', null, 30, null)).toBe(0);
   });
 });

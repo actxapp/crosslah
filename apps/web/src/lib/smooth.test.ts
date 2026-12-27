@@ -1,7 +1,7 @@
 import { driveLevel } from './levels';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { estimateDrive, rangeOf, type DriveEstimate, type DriveInputs } from './drive';
-import { resetSmoothing, smoothEstimate, driveKeys } from './smooth';
+import { resetSmoothing, smoothEstimate, driveKeys, easable } from './smooth';
 
 const base: DriveInputs = { crossing: 'causeway', direction: 'sg_to_jb', mode: 'car', F: 1, roadNow: null, slowKmLocal: null, jbKmh: null, bridge: null };
 const T = Date.parse('2026-12-18T10:00:00Z');
@@ -97,5 +97,16 @@ describe('driveKeys: which eased number a drive estimate uses (19 Dec 2026)', ()
   });
   it("this visitor's board cells ease from the LTA number into their own key, TomTom or not", () => {
     expect(driveKeys('second_link', 'sg_to_jb', 'moto', true)).toEqual({ key: 'second_link|sg_to_jb|moto|mine', pick: { from: 'second_link|sg_to_jb|moto|lta', tag: 'mine' } });
+  });
+});
+
+describe('easable: a saved copy from an earlier visit never holds the number (v1.7.0)', () => {
+  const now = Date.parse('2026-12-27T18:30:00+08:00');
+  it('only live data is eased from', () => {
+    expect(easable({ generated_at: new Date(now - 60_000).toISOString() }, now)).toBe(true);
+    // opened again five hours later: the old copy is shown for a moment, then the live number at once
+    expect(easable({ generated_at: new Date(now - 5 * 3600_000).toISOString() }, now)).toBe(false);
+    expect(easable({ generated_at: 'x' }, now)).toBe(false);
+    expect(easable(null, now)).toBe(false);
   });
 });

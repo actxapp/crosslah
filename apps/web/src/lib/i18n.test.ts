@@ -5,6 +5,8 @@ import { SHARE_WORDS } from './i18n-share';
 import { CKPT_NAMES, withPlainName } from './places';
 import { CROSSING_WORDS } from './i18n-crossing';
 import { REASON_KEYS } from './drive';
+import { PLAN_WORDS } from './i18n-plan';
+import { KINDS } from './daykind';
 
 describe('every live source has its words in every language (review, 18 Dec 2026)', () => {
   for (const [lang, t] of Object.entries(DICTS)) {
@@ -73,11 +75,9 @@ describe('the road readings are named as a source (v1.6.6)', async () => {
 
 describe('the road part by part (v1.6.7)', async () => {
   const { credits } = await import('../legal/credits');
-  it('ta: the two-crossings line compares, and the Plan line names the slowest part', () => {
+  it('ta: the two-crossings line compares', () => {
     const ta = DICTS.ta!;
     expect(ta.bothClearer('X')).toContain('மற்றதை விட'); // "than the other"
-    expect(ta.planRoad('6 pm', 'Fri', 'a', 'b')).toContain('மிகவும் மெதுவான பகுதி'); // "the slowest part"
-    expect(ta.planRoad('6 pm', 'Fri', 'a', 'b')).not.toContain('மிக மெதுவாக'); // not "very slowly"
   });
   const flat = (d: { sections: { p: string[] }[] }) => d.sections.flatMap((s) => s.p).join(' ');
   for (const [lang, t] of Object.entries(DICTS)) {
@@ -86,8 +86,7 @@ describe('the road part by part (v1.6.7)', async () => {
       expect(t.roadLvlIn).toHaveLength(4);
       for (const w of [...t.roadLvl, ...t.roadLvlIn, t.bridgeSubj, t.bridgeWhere, t.worseH, t.easingH,
         t.boardRoadClear, t.bothH, t.bothSame, t.srcMaps, ...Object.values(t.ckShort), t.roadIn('x'), t.beforeSg, t.beforeJb,
-        t.roadToSubj('x'), t.roadToWhere('x'), t.roadToShort('x'), t.changeBody('a', 'b', 'c', 5), t.boardRoad('a', 'b'), t.bothClearer('x'),
-        t.planRoad('6 pm', 'Friday', 'a', 'b'), t.planRoadClear('6 pm', 'Friday')]) {
+        t.roadToSubj('x'), t.roadToWhere('x'), t.roadToShort('x'), t.changeBody('a', 'b', 'c', 5), t.boardRoad('a', 'b'), t.bothClearer('x')]) {
         expect(w.trim().length, lang).toBeGreaterThan(0);
         expect(w).not.toMatch(/Crosslah/);
       }
@@ -103,7 +102,6 @@ describe('the road part by part (v1.6.7)', async () => {
     expect(t.boardRoad('slow', t.bridgeWhere)).toBe('Road: slow on the bridge');
     expect(t.boardRoad('slowing', t.roadToShort('KSAB'))).toBe('Road: slowing to KSAB');
     expect(t.changeBody(t.bridgeSubj, 'slowing', 'slow', 10)).toBe('the bridge went from slowing to slow 10 min ago');
-    expect(t.planRoad('6 pm', 'Friday', 'jammed', t.roadToWhere('BSI'))).toBe('Road at 6 pm on Fridays: usually jammed, slowest on the road to BSI');
     expect(t.roadIn('Clear')).toBe('Road in: Clear');
   });
   it('How says the trip card shows the road part by part', () => {
@@ -162,14 +160,14 @@ describe('v1.6.8 bus bridge words', () => {
   for (const lang of ['en', 'ms', 'zh', 'ta'] as const) {
     it(`${lang}: has every bridge word, the board one short`, () => {
       const t = DICTS[lang];
-      for (const w of [t.boardBridgeClear, t.bothBridgeH, t.bothBridgeClearer('Causeway'), t.bothBridgeSame, t.planBridge('7 am', 'Fri', 'slow')]) expect(w.length, lang).toBeGreaterThan(0);
+      for (const w of [t.boardBridgeClear, t.bothBridgeH, t.bothBridgeClearer('Causeway'), t.bothBridgeSame]) expect(w.length, lang).toBeGreaterThan(0);
       expect(t.boardBridgeClear.length).toBeLessThanOrEqual(28);
       expect(t.bothBridgeClearer('Causeway')).toContain('Causeway');
     });
   }
   it('en wording', () => {
     const t = DICTS.en;
-    expect([t.boardBridgeClear, t.bothBridgeClearer('Causeway'), t.planBridge('7 am', 'Friday', 'slow')]).toEqual(['Bridge: clear', 'The Causeway bridge is clearer right now', 'Bridge at 7 am on Fridays: usually slow']);
+    expect([t.boardBridgeClear, t.bothBridgeClearer('Causeway')]).toEqual(['Bridge: clear', 'The Causeway bridge is clearer right now']);
   });
 });
 
@@ -195,5 +193,32 @@ describe('Privacy Notice on share pictures (v1.6.8)', () => {
   it('the terms keep their own date', async () => {
     const { terms } = await import('../legal/terms');
     expect(terms('en').sections.flatMap((s) => s.p).join(' ')).toContain('Last updated 24 December 2026.');
+  });
+});
+
+describe('Plan words (v1.7.0)', () => {
+  /** every word, functions filled with samples */
+  const flat = (x: unknown): string[] => typeof x === 'string' ? [x] : typeof x === 'function' ? [(x as (...a: unknown[]) => string)('6 pm', 'jammed', 'there')] : Object.values(x as object).flatMap(flat);
+  for (const lang of ['en', 'ms', 'zh', 'ta'] as const) {
+    const w = PLAN_WORDS[lang];
+    it(`${lang}: every word is there, the name in lower case, no arrows or dashes for "to"`, () => {
+      for (const x of flat(w)) { expect(x.trim().length).toBeGreaterThan(0); expect(x).not.toMatch(/Crosslah|undefined|—|→/); }
+      expect(KINDS.every((k) => w.kind[k] && w.kindSub[k])).toBe(true);
+      expect(w.last7Note).toContain('crosslah!');
+    });
+    it(`${lang}: the usual pattern is never called a forecast`, () => {
+      const f = { en: 'not a forecast', ms: 'bukan ramalan', zh: '不是预测', ta: 'கணிப்பு அல்ல' }[lang];
+      for (const x of [w.kindNote('x'), w.weekEarly, w.weekNote]) expect(x).toContain(f);
+    });
+  }
+  it('ta: names the slowest, never "very slowly"', () => {
+    for (const x of flat(PLAN_WORDS.ta)) expect(x).not.toContain('மிக மெதுவாக');
+    expect(PLAN_WORDS.ta.queueSay('a', 'b', 'c')).toContain('மிகவும் மெதுவான பகுதி');
+  });
+  it('the pin has its notice in every language and in both Privacy Notices', async () => {
+    const { privacy } = await import('../legal/privacy');
+    const all = (l: 'en' | 'ms') => privacy(l).sections.flatMap((s) => s.p).join(' ');
+    expect(all('en')).toContain('the Map shows a pin where you are'); expect(all('ms')).toContain('Peta menunjukkan pin');
+    for (const lang of ['en', 'ms', 'zh', 'ta'] as const) for (const k of ['mapMe', 'mapYou', 'shareNew'] as const) expect(CROSSING_WORDS[lang][k].length).toBeGreaterThan(0);
   });
 });

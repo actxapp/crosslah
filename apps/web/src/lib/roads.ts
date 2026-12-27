@@ -1,7 +1,7 @@
 // v1.6.7: the dashboard's road readings, part by part. Five parts in driving order: 1 before the first checkpoint,
 // 2 at it (the booths), 3 the bridge, 4 before the second checkpoint, 5 at it. The booths are red on the maps in nearly
 // every reading (cars stop for immigration), so they are never counted as road and, since v1.6.17, not shown.
-import type { Crossing, Direction, Mode, RoadCell, RoadLevel, RoadRead, Snapshot } from './types';
+import type { Crossing, Direction, Mode, RoadLevel, RoadRead, Snapshot } from './types';
 
 /** A reading older than this is not shown (a phone can hold an old snapshot). */
 export const FRESH_MIN = 20;
@@ -65,28 +65,8 @@ export function clearer(a: RoadRead, b: RoadRead, parts: readonly RoadPart[] = R
   return sa === sb ? 'same' : sa < sb ? 'a' : 'b';
 }
 
-/** Plan: the cell for a weekday at the picked hour; with no hour, its usually worst hour from 05:00 to 23:00 (ties to
- *  the earliest). No all-days fallback: the line is about that weekday. */
-export function planCell(cells: RoadCell[] | null | undefined, dow: number, hour: number | null): RoadCell | null {
-  if (hour != null) return cells?.find((x) => x[0] === dow && x[1] === hour) ?? null;
-  let best: RoadCell | null = null;
-  for (const x of cells ?? []) {
-    if (x[0] !== dow || x[1] < 5) continue;
-    if (!best || x[2] > best[2] || (x[2] === best[2] && x[1] < best[1])) best = x;
-  }
-  return best;
-}
-
 /** The first and second checkpoint in driving order. */
 export function checkpoints(c: Crossing, d: Direction): [Checkpoint, Checkpoint] {
   const [sg, jb]: [Checkpoint, Checkpoint] = c === 'causeway' ? ['wdl', 'bsi'] : ['tuas', 'ksab'];
   return d === 'sg_to_jb' ? [sg, jb] : [jb, sg];
-}
-
-/** Plan for bus: the usual bridge level, known only when the bridge is the cell's worst part or the road is all clear
- *  (the hourly history keeps the worst part's level, not each part's). */
-export function busPlanCell(cell: RoadCell | null): { level: RoadLevel } | null {
-  if (!cell) return null;
-  if (cell[2] === 0) return { level: 0 };
-  return cell[4] === 3 ? { level: cell[2] } : null;
 }

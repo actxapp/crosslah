@@ -134,9 +134,17 @@ function useList<V extends { v: string }>(path: string, net: string | undefined,
 
 export function useHistory(journey: string) {
   const [h, setH] = useState<HistoryDoc | null>(null);
+  const got = useRef('');
+  // the file is rebuilt at 5 past and the old copy may be served for 10 more minutes: a page left open asks at 26 past (v1.7.0)
+  const hour = Math.floor((useApp().now - 26 * 60_000) / 3600_000);
   useEffect(() => {
-    shared(`history/${journey}`, 600_000, () => getJson<HistoryDoc>(`history/${journey}.json`)).then(setH, () => setH(null));
-  }, [journey]);
+    let on = true;
+    shared(`history/${journey}`, 600_000, () => getJson<HistoryDoc>(`history/${journey}.json`)).then(
+      (d) => { if (on) { got.current = journey; setH(d); } },
+      () => { if (on && got.current !== journey) setH(null); }, // a failed refresh keeps what is there
+    );
+    return () => { on = false; };
+  }, [journey, hour]);
   return h;
 }
 

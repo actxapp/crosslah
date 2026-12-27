@@ -1,9 +1,9 @@
 // v1.6.7: the dashboard's road readings on screen, part by part (spec 2026-12-25-road-strip-design.md). Every colour also
 // has its word; with no fresh reading (or the server's switch off) nothing here shows and the screens look as before.
-import { useApp, useHistory } from '../lib/store';
-import { busPlanCell, checkpoints, clearer, freshTrip, planCell, roadChange, roadPartsFor, worstRoad, type RoadPart } from '../lib/roads';
+import { useApp } from '../lib/store';
+import { checkpoints, clearer, freshTrip, roadChange, roadPartsFor, worstRoad, type RoadPart } from '../lib/roads';
 import type { Crossing, Direction, Mode, RoadLevel, RoadRead } from '../lib/types';
-import { hourLabel, type T } from '../lib/i18n';
+import { type T } from '../lib/i18n';
 
 /** A road level's ink (text) and its piece colour; clear is faint, so only trouble stands out. */
 export const levelInk = (l: RoadLevel) => (['var(--l1-ink)', 'var(--l3-ink)', 'var(--l4-ink)', 'var(--l5-ink)'] as const)[l];
@@ -102,21 +102,4 @@ export function BothCrossings() {
       {which ? <p className="both-say">{which === 'same' ? (bus ? t.bothBridgeSame : t.bothSame) : bus ? t.bothBridgeClearer(name) : t.bothClearer(name)}</p> : null}
     </div>
   );
-}
-
-/** Idea 4, Plan: what the road is usually like at an hour on that weekday, from weeks of readings (3+ days). */
-export function PlanRoadLine({ c, dow, hour, day }: { c: Crossing; dow: number; hour: number | null; day: string }) {
-  const { t, lang, direction, mode } = useApp();
-  const h = useHistory(`${c}_${direction}`);
-  if (mode === 'walk') return null;
-  const cell = planCell(h?.roads, dow, hour);
-  if (!cell) return null;
-  const at = hourLabel(cell[1], lang);
-  if (mode === 'bus') {
-    const br = busPlanCell(cell);
-    return br ? <p className="plan-road small">{t.planBridge(at, day, t.roadLvlIn[br.level]!)}</p> : null;
-  }
-  const text = cell[2] === 0 || cell[4] == null ? t.planRoadClear(at, day)
-    : t.planRoad(at, day, t.roadLvlIn[cell[2]]!, partWhere(t, c, direction, cell[4]));
-  return <p className="plan-road small">{text}</p>;
 }

@@ -1,6 +1,7 @@
 // Browser glue: watchPosition (foreground only, after opt-in) -> Geofence -> VisitQueue -> Supabase RPC.
 // the geofence (and turf.js under it) is loaded only when sharing starts, so people who never share don't download it
 import type { Direction, GeoZone, Geofence, ZoneEvent } from './geofence';
+import { setHere } from '../lib/here';
 import type { FixAt, LiveTrip, Trip, TripTracker } from './trip';
 import type { Side } from '../lib/side';
 import type { ZoneProps } from '../lib/types';
@@ -280,9 +281,11 @@ export class Sharing {
     this.emit({});
     this.watchId = navigator.geolocation.watchPosition(
       (pos) => {
+        if (!this.wanted) return; // a reading already on its way when sharing paused
         if (!this.fixed) { this.fixed = true; this.onGranted(); }
         const now = Date.now(), ts = pos.timestamp || now;
         const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        if (this.watchId !== null) setHere({ lat, lng, acc: accuracy }); // not once the page is hidden; the pin on this phone's own Map, in memory only (lib/here.ts)
         const evs = geo.onFix({ lat, lng, accuracy, ts, speed: pos.coords.speed });
         this.queue.add(evs, now);
         void this.queue.flush(now);
@@ -296,6 +299,8 @@ export class Sharing {
       },
       (err) => {
         if (err.code === err.PERMISSION_DENIED) { this.wanted = false; this.unwatch(); this.trips?.drop(); this.emit({ state: 'denied' }); }
+        // position lost (tunnel, checkpoint hall): no pin rather than an old one. A timeout is only a phone that has not moved
+        else if (err.code === err.POSITION_UNAVAILABLE) setHere(null);
       },
       { enableHighAccuracy: true, maximumAge: 10_000, timeout: 60_000 },
     );
@@ -310,6 +315,7 @@ export class Sharing {
     }, 15_000);
   }
   private unwatch() {
+    setHere(null);
     if (this.watchId !== null) navigator.geolocation.clearWatch(this.watchId);
     if (this.timer) clearInterval(this.timer);
     this.watchId = null;

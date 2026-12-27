@@ -1,23 +1,22 @@
-import { shownCrossing } from '../lib/nav';
-import Cross from './Cross';
-import { worstWindow } from '../lib/peak';
-import { effectiveDow, nextLongWeekend } from '../lib/holidays';
 import { Suspense, useEffect, useMemo, useState } from 'react';
+import distance from '@turf/distance';
+import Cross from './Cross';
 import { lazyPage } from './PageBoundary';
 // Trends loads on demand (v1.3.0: keeps the first file under its budget); warmed with the other pages
 const Trends = lazyPage(() => import('./Trends'));
-import distance from '@turf/distance';
+import { shownCrossing, quickestCrossing } from '../lib/nav';
+import { nextLongWeekend } from '../lib/holidays';
+import { KIND_DAYS, dayKind, kindLink } from '../lib/daykind';
+import { AHEAD, FIRST_HR, acrossMidnight, advice, besideNow, dayAdvice, dayExtremes, easing, forecastAhead, forecastRange, kindRoad, pullDay, sgMidnight, type Side } from '../lib/planday';
 import { lsGet, lsSet, useApp } from '../lib/store';
 import { wxAt } from '../lib/weather';
-import { ModeSwitch, OptionCard, WxIcon, useAnswer, useHourAdj, useQuickest } from './Home';
-import { driveHourly, modeHourly, pullSeries } from '../lib/forecast';
-import { hourLabel } from '../lib/i18n';
-import { barLevel } from '../lib/levels';
-import { HourChart } from './HourChart';
-import { PlanRoadLine } from './RoadParts';
-import { pastWeeks } from '../lib/pastweeks';
+import { ModeSwitch, OptionCard, WxIcon } from './Home';
+import { PLAN_WORDS } from '../lib/i18n-plan';
+import { HourChart, type HourBar } from './HourChart';
+import { DayChips, LOCALE, dayMonth, hourText, whereOf } from './planParts';
+import { DAYS, usePlanSide, type PlanSide } from './usePlan';
+import { roadPartsFor } from '../lib/roads';
 import { usualTotal } from '../lib/journey';
-import { useHistory } from '../lib/store';
 import type { Crossing } from '../lib/types';
 import { confText } from '../lib/live';
 import { PageSkeleton, Pills, StripLegend, Updated } from '../ui';
@@ -38,7 +37,21 @@ export default function Plan({ sub }: { sub: 'trip' | 'trends' | 'cross' }) {
 }
 
 function PlanTrip() {
-  const { network, snapshot, t, n, direction, setDirection, zone } = useApp();
+  const { t, mode } = useApp();
+  return (
+    <div className="view plan">
+      <PlanDay />
+      {mode === 'walk' ? null : mode === 'bus' ? <section aria-labelledby="bus-h"><h2 id="bus-h" className="section-h">{t.planBusH}</h2><BusRoutes /></section>
+        : <details className="fold plan-fold"><summary><span>{t.planBusH}</span></summary><BusRoutes /></details>}
+    </div>
+  );
+}
+
+const FIRST_ROUTES = 3;
+/** Which bus from your area: folded under car and motorbike, open for the bus. */
+function BusRoutes() {
+  const { network, snapshot, t, n, lang, direction, setDirection, zone } = useApp();
+  const w = PLAN_WORDS[lang];
   const fromSide = direction === 'sg_to_jb' ? 'SG' : 'MY';
   const areas = network?.areas ?? [];
   // only places with a bus route in this direction: From lists where routes start, To where they go from the chosen From
@@ -89,10 +102,12 @@ function PlanTrip() {
   const confs = ranked.flatMap(({ o }) => { const j = snapshot?.journeys[o.id]; return j ? [confText(j, t)] : []; });
   const shared = confs.find((x) => confs.filter((y) => y === x).length > 1) ?? null;
 
+  const [all, setAll] = useState(false);
+  useEffect(() => setAll(false), [f, tt, direction]);
+  const shown = all || ranked.length <= FIRST_ROUTES + 1 ? ranked : ranked.slice(0, FIRST_ROUTES);
+
   return (
-    <div className="view plan">
-      <BestTime />
-      <h2 className="section-h">{t.planBusH}</h2>
+    <>
       <form className="plan-form" onSubmit={(e) => e.preventDefault()}>
         <label>
           <span>{t.from}</span>
@@ -113,90 +128,163 @@ function PlanTrip() {
       {ranked.length === 0 ? <p className="empty">{t.noOptions}</p> : null}
       {ranked.length ? <StripLegend /> : null}
       <ol className="ranked">
-        {ranked.map(({ o }) => (
+        {shown.map(({ o }) => (
           <li key={o.id}>
             <OptionCard o={o} shared={shared} />
           </li>
         ))}
       </ol>
+      {shown.length < ranked.length ? <button type="button" className="details-btn" onClick={() => setAll(true)}>{w.showAll(ranked.length)}</button> : null}
       {shared ? <p className="conf">{shared}</p> : null}
-    </div>
+    </>
   );
 }
 
-const FIRST_HR = 5; // bars from 5 am to midnight
-
-const LOC = { en: 'en-SG', ms: 'ms-MY', zh: 'zh-CN', ta: 'ta-SG' } as const;
-/** "25 Dec" for a Singapore date string */
-const dm = (d: string, lang: keyof typeof LOC) => new Date(`${d}T12:00:00+08:00`).toLocaleDateString(LOC[lang], { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' });
-
-/** D: the usual day, hour by hour, with the current hour marked. It does not recommend a time to go: until enough
- *  people share their location these are reference figures, not a forecast to rely on. */
-function BestTime() {
+/** The answer first (v1.7.0): the day, both crossings side by side in one table, then one crossing hour by hour. LTA-side
+ *  and our own readings only: the live TomTom reading of the board is never in here. */
+function PlanDay() {
   const { t, lang, mode, direction, now, advisories, crossing: picked, pickCrossing: setC } = useApp();
-  // nothing picked: the quicker crossing on LTA data (Plan stays LTA-only)
-  const quick = useQuickest(mode);
-  const c = shownCrossing(picked, quick);
+  const w = PLAN_WORDS[lang], walk = mode === 'walk';
+  const cw = usePlanSide('causeway', mode), sl = usePlanSide('second_link', mode);
+  const c = walk ? 'causeway' : shownCrossing(picked, quickestCrossing(cw.now, sl.now));
+  const s = c === 'causeway' ? cw : sl;
   const [offset, setOffset] = useState(0);
-  // v1.6.7: the hour picked on the chart, for the road line; a new crossing, mode or day starts unpicked
+  // the hour picked on the chart, for the road line; a new crossing, mode or day starts unpicked
   const [pickedHr, setPickedHr] = useState<number | null>(null);
   useEffect(() => setPickedHr(null), [c, mode, offset, direction]);
-  const a = useAnswer(c, mode);
-  const h = useHistory(`${c}_${direction}`);
-  const sg = new Date(now + 8 * 3600_000);
-  // the day's usual pattern: a public holiday like a Sunday, the weekday before one like a Friday
-  const dow = effectiveDow(now + offset * 86400_000), hour = sg.getUTCHours();
-  const adj = useHourAdj(c, offset);
-  const base = modeHourly(mode, h, dow, c, direction, a.bus, adj);
+  const today = offset === 0, hour = new Date(now + 8 * 3600_000).getUTCHours(), day0 = sgMidnight(now, offset), kind = dayKind(day0);
+  const H = (h: number) => hourText(h, lang);
+
+  const usual = s.days[offset]!;
+  const series = today ? pullDay(usual, hour, s.now, mode) : usual;
+  // the hours before now: what crosslah showed then, or the usual where the log has none
+  const log = new Map((today ? s.h?.shown?.[mode] ?? [] : []).map(([e, m]) => [e * 1000, m]));
+  const bars = series.slice(FIRST_HR).map((u, i): HourBar => {
+    const h = FIRST_HR + i, past = today && h < hour, kept = past ? log.get(day0 + h * 3600_000) : undefined;
+    const m = kept ?? u, isNow = today && h === hour && s.now != null, soon = today && s.now != null && h > hour && h <= hour + AHEAD;
+    return { h, m, past, level: today ? besideNow(s.level(m), m, s.now, s.nowLevel) : s.level(m), est: !past && !isNow && !soon, say: kept != null || isNow ? undefined : soon ? w.forecast : w.usual };
+  });
+  const extremes = dayExtremes(usual);
+  const before = Math.max(0, hour - FIRST_HR), soonN = s.now == null ? 0 : Math.max(0, Math.min(24, hour + AHEAD + 1) - Math.max(hour, FIRST_HR));
+
   // forecast rain per hour (NEA for the next 2 hours, then MET Malaysia for JB), shown above the bars
-  const day0 = Date.parse(`${new Date(now + 8 * 3600_000 + offset * 86400_000).toISOString().slice(0, 10)}T00:00:00+08:00`);
   const wxHr = (hr: number) => { const k = wxAt(advisories?.weather, c, day0 + hr * 3600_000 + 1800_000)?.kind; return k === 'rain' || k === 'thunder' ? k : null; };
-  const series = offset === 0 ? pullSeries(base, hour, a.m) : base;
-  // v1.6.0: what crosslah showed at each hour on this weekday 1, 2 and 3 weeks back (LTA data, this mode)
-  const past = pastWeeks(h?.past?.[mode], day0);
-  const pastDay = new Date(day0).toLocaleDateString(LOC[lang], { weekday: 'long', timeZone: 'Asia/Singapore' });
-  const vals = series.slice(FIRST_HR).filter((x): x is number => x != null);
-  const quiet = Math.min(...vals, Infinity);
-  const days = [0, 1, 2, 3].map((o) => o === 0 ? t.planToday
-    : new Date(now + o * 86400_000).toLocaleDateString(lang === 'zh' ? 'zh-CN' : lang === 'ms' ? 'ms-MY' : lang === 'ta' ? 'ta-SG' : 'en-SG', { weekday: 'short', timeZone: 'Asia/Singapore' }));
-  const bars = series.slice(FIRST_HR).map((m, i) => ({ hr: FIRST_HR + i, m }));
-  // one line: the usual worst stretch of the week (an ordinary week, no holiday or rain) and the next long weekend
-  const plain = () => ({ holiday: 1, rainMm: 0 });
-  const week = mode === 'car' || mode === 'moto' ? [0, 1, 2, 3, 4, 5, 6].map((d) => driveHourly(h?.ciq_typical, d, c, direction, mode, plain)) : null;
-  const worst = week ? worstWindow(week) : null;
   const longWk = nextLongWeekend(now);
+  const dayText = (o: number) => { const d = new Date(sgMidnight(now, o)); return `${d.toLocaleDateString(LOCALE[lang], { weekday: 'short', timeZone: 'Asia/Singapore' })} ${d.toLocaleDateString('en-SG', { day: 'numeric', timeZone: 'Asia/Singapore' })}`; };
+  const has = bars.some((b) => b.m != null);
+
   return (
-    <section className="best" aria-labelledby="best-h">
-      <Pills<Crossing> label={t.plan} value={c} onChange={setC} options={[{ v: 'causeway', label: t.causeway }, { v: 'second_link', label: t.second_link }]} />
-      <h2 id="best-h">{vals.length ? t.usualH : t.noData}</h2>
-      <ModeSwitch />
-      <div className="chips days" role="group" aria-label={t.pickDay}>
-        {days.map((d, o) => <button key={o} type="button" aria-pressed={o === offset} onClick={() => setOffset(o)}>{d}</button>)}
+    <>
+      <div className="plan-top">
+        <ModeSwitch />
+        <DayChips label={t.pickDay}>
+          {Array.from({ length: DAYS }, (_, o) => <button key={o} type="button" aria-pressed={o === offset} onClick={() => setOffset(o)}>{o === 0 ? t.planToday : dayText(o)}</button>)}
+        </DayChips>
       </div>
-      <HourChart what={`${c}:${mode}:${offset}:${direction}`} now={offset === 0 ? hour : null} onPick={setPickedHr}
-        label={vals.length ? `${t.usualH}, ${days[offset]}` : t.noData}
-        bars={bars.map((b) => ({ h: b.hr, m: b.m, level: barLevel(mode, b.m, quiet, offset === 0 && b.hr === hour ? a.level : null), past: offset === 0 && b.hr < hour }))}
-        past={past} pastDay={pastDay}
-        above={bars.some((b) => wxHr(b.hr)) ? (
-          <div className="hour-wx" aria-label={`${t.wxRain}: ${bars.filter((b) => wxHr(b.hr)).map((b) => hourLabel(b.hr, lang)).join(', ')}`} role="img">
-            {bars.map((b, i) => {
-              // one icon where a rainy stretch starts, a thin line under the rest of it
-              const k = wxHr(b.hr), start = k && (i === 0 || wxHr(bars[i - 1]!.hr) !== k);
-              return <span key={b.hr} className={k ? `on ${k}` : ''}>{start ? <WxIcon kind={k!} /> : null}</span>;
-            })}
-          </div>
-        ) : null} />
-      <PlanRoadLine c={c} dow={dow} hour={pickedHr ?? (offset === 0 ? hour : null)}
-        day={new Date(Date.UTC(2023, 0, 1 + dow)).toLocaleDateString(LOC[lang], { weekday: 'long', timeZone: 'UTC' })} />
-      {past.some((c) => c.some((x) => x != null)) ? <p className="heat-legend small" aria-hidden="true"><span className="hour-legend-past">{t.pastLegend}</span></p> : null}
-      {worst || longWk ? (
-        <p className="peak-line small">
-          {worst ? t.usuallyWorst(new Date(Date.UTC(2023, 0, 1 + worst.dow)).toLocaleDateString(LOC[lang], { weekday: 'short', timeZone: 'UTC' }), `${hourLabel(worst.from, lang)}–${hourLabel(worst.to % 24, lang)}`) : null}
-          {worst && longWk ? ' · ' : null}
-          {longWk ? t.nextLong(`${dm(longWk.from, lang)}–${dm(longWk.to, lang)}`) : null}
-        </p>
-      ) : null}
-      <p className="muted small">{t.planNote}</p>
+      {today ? <NextHours cw={cw} sl={walk ? null : sl} hour={hour} />
+        : <OtherDay cw={cw} sl={walk ? null : sl} offset={offset} title={new Date(day0).toLocaleDateString(LOCALE[lang], { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' })} note={w.kindNote(w.kind[kind])} />}
+      <section className="best" aria-labelledby="hour-h">
+        <h2 id="hour-h">{w.hourH}</h2>
+        {walk ? null : <Pills<Crossing> label={w.hourH} value={c} onChange={setC} options={[{ v: 'causeway', label: t.causeway }, { v: 'second_link', label: t.second_link }]} />}
+        <HourChart what={`${c}:${mode}:${offset}:${direction}`} now={today ? hour : null} onPick={setPickedHr} rest={today ? hour : extremes?.slow.hr}
+          label={`${w.hourH}, ${t[c]}, ${today ? t.planToday : dayText(offset)}`} bars={bars}
+          spans={today && has ? [[w.earlier, before], [w.forecast, soonN], [w.usual, 24 - FIRST_HR - before - soonN]] : undefined}
+          above={bars.some((b) => wxHr(b.h)) ? (
+            <div className="hour-wx" aria-label={`${t.wxRain}: ${bars.filter((b) => wxHr(b.h)).map((b) => H(b.h)).join(', ')}`} role="img">
+              {bars.map((b, i) => {
+                // one icon where a rainy stretch starts, a thin line under the rest of it
+                const k = wxHr(b.h), start = k && (i === 0 || wxHr(bars[i - 1]!.h) !== k);
+                return <span key={b.h} className={k ? `on ${k}` : ''}>{start ? <WxIcon kind={k!} /> : null}</span>;
+              })}
+            </div>
+          ) : null} />
+        <RoadSay s={s} hour={pickedHr ?? (today ? hour : extremes?.slow.hr ?? null)} at={day0} />
+      </section>
+      {longWk ? <p className="muted small plan-long">{t.nextLong(`${dayMonth(longWk.from, lang)}–${dayMonth(longWk.to, lang)}`)}</p> : null}
+    </>
+  );
+}
+
+type Cell = { m: number | null; about?: boolean; sub?: string; quick?: boolean };
+/** Minutes per crossing, a row each: one column when there is one crossing (walk). */
+function PlanTable({ rows, names }: { rows: [string, Cell[]][]; names: string[] }) {
+  const { t, lang } = useApp();
+  const w = PLAN_WORDS[lang];
+  return (
+    <table className={`plan-table n${names.length}`}>
+      <thead><tr><th scope="col">{w.minutes}</th>{names.map((x) => <th key={x} scope="col">{x}</th>)}</tr></thead>
+      <tbody>
+        {rows.map(([name, cells]) => (
+          <tr key={name}><th scope="row">{name}</th>{cells.map((x, i) => (
+            <td key={i}><span>{x.m == null ? <span className="muted">{t.noData}</span> : <b>{x.about ? '~' : ''}{Math.round(x.m)}</b>}{x.sub && x.m != null ? <small>{x.sub}</small> : null}{x.quick ? <em>{w.quicker}</em> : null}</span></td>
+          ))}</tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Today: go now or later, and by which crossing. The sentence never says more than the ranges in the table allow. */
+function NextHours({ cw, sl, hour }: { cw: PlanSide; sl: PlanSide | null; hour: number }) {
+  const { t, lang, mode } = useApp();
+  const w = PLAN_WORDS[lang], sides = sl ? [cw, sl] : [cw];
+  const H = (k: number) => hourText(hour + k, lang);
+  const side = (x: PlanSide): Side => ({ now: x.now, ahead: forecastAhead(acrossMidnight(x.days[0]!, x.days[1]!, hour), x.now, mode).map((a) => ({ ...a, r: a.m == null ? null : forecastRange(a.m, a.k) })) });
+  const v = sides.map(side), live = v.some((x) => x.now != null);
+  const ad = advice(v[0]!, v[1] ?? null);
+  const ease = live ? easing(sides.map((x) => pullDay(x.days[0]!, hour, x.now, mode)), hour) : null;
+  const later = ad.later;
+  const say = [
+    live || !v.some((x) => x.ahead.some((a) => a.m != null)) ? null : w.noLive,
+    ad.now === 'same' ? w.advSame : ad.now ? w.advNow(t[ad.now]) : null,
+    !later ? null : later.k === 'close' ? w.advClose : later.k === 'stays' ? w.advStays(H(later.until)) : w.advFrom(t[later.c], H(later.from)),
+    ease === 'flat' ? w.waitFlat : ease ? w.eases(hourText(ease.hr, lang)) : null,
+  ].filter(Boolean).join(' ');
+  const order = ['causeway', 'second_link'] as const;
+  const rows: [string, Cell[]][] = [
+    ...(live ? [[w.nowRow, v.map((x, i) => ({ m: x.now, quick: ad.now === order[i] }))] as [string, Cell[]]] : []),
+    ...Array.from({ length: AHEAD }, (_, i): [string, Cell[]] => [H(i + 1), v.map((x, j) => { const a = x.ahead[i]!; return { m: a.m, about: true, sub: a.r ? `${a.r[0]}–${a.r[1]}` : undefined, quick: ad.quick[i] === order[j] }; })]),
+  ];
+  return (
+    <section className="best plan-next" aria-labelledby="next-h">
+      <h2 id="next-h">{w.goNow}</h2>
+      {say ? <p className="plan-say">{say}</p> : null}
+      <PlanTable rows={rows} names={sides.map((x) => t[x.c])} />
+      {live ? <p className="muted small">{w.nextNote}</p> : null}
     </section>
+  );
+}
+
+/** Another day: its slowest and quickest hour on each crossing. */
+function OtherDay({ cw, sl, offset, title, note }: { cw: PlanSide; sl: PlanSide | null; offset: number; title: string; note: string }) {
+  const { t, lang } = useApp();
+  const w = PLAN_WORDS[lang], sides = sl ? [cw, sl] : [cw], days = sides.map((x) => x.days[offset]!);
+  const ad = dayAdvice(days), ex = days.map(dayExtremes);
+  const row = (k: 'quick' | 'slow'): Cell[] => ex.map((x) => ({ m: x?.[k].m ?? null, about: true, sub: x ? hourText(x[k].hr, lang) : undefined }));
+  return (
+    <section className="best plan-next" aria-labelledby="next-h">
+      <h2 id="next-h">{title}</h2>
+      {ad ? <p className="plan-say">{ad === 'flat' ? w.flatDay : w.slowQuick(hourText(ad.slow, lang), hourText(ad.quick, lang))}</p> : null}
+      <PlanTable rows={[[w.quickest, row('quick')], [w.slowest, row('slow')]]} names={sides.map((x) => t[x.c])} />
+      <p className="muted small">{note}</p>
+    </section>
+  );
+}
+
+/** One sentence on the road at an hour of that kind of day, and the way to all of it in Trends. */
+function RoadSay({ s, hour, at }: { s: PlanSide; hour: number | null; at: number }) {
+  const { t, lang, mode, direction } = useApp();
+  const w = PLAN_WORDS[lang], kinds = s.h?.kinds, bus = mode === 'bus', parts = roadPartsFor(mode);
+  if (!kinds || !parts.length) return null;
+  const kind = dayKind(at), enough = (kinds.days[kind]?.[0] ?? 0) >= KIND_DAYS;
+  const r = enough && hour != null ? kindRoad(kinds.cells, kind, hour, parts) : null;
+  const h = hour == null ? '' : hourText(hour, lang);
+  const text = !enough ? (bus ? w.bridgeWait : w.roadWait) : !r ? null
+    : bus ? w.bridgeAt(h, t.roadLvlIn[r === 'clear' ? 0 : r.level]!) : r === 'clear' ? w.roadClear(h) : w.roadAt(h, t.roadLvlIn[r.level]!, whereOf(w, direction, r.part));
+  return (
+    <div className="plan-road">
+      {text ? <p className={enough ? '' : 'muted'}>{text}</p> : null}
+      <a className="plan-link" href="#/plan/trends" onClick={() => { kindLink.kind = kind; }}><span>{bus ? w.seeBridge : w.seeParts}</span><span aria-hidden="true">›</span></a>
+    </div>
   );
 }

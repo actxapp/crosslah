@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { busPlanCell, checkpoints, clearer, freshTrip, planCell, roadChange, roadPartsFor, worstRoad } from './roads';
-import type { RoadCell, RoadRead, Snapshot } from './types';
+import { checkpoints, clearer, freshTrip, roadChange, roadPartsFor, worstRoad } from './roads';
+import type { RoadRead, Snapshot } from './types';
 
 const NOW = Date.parse('2026-12-25T10:00:00Z');
 const iso = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString();
@@ -85,23 +85,6 @@ describe('clearer', () => {
   });
 });
 
-describe('planCell', () => {
-  const cells: RoadCell[] = [[5, 3, 3, 3, 3, 3, 3], [5, 8, 2, 3, 1, 3, 3], [5, 18, 3, 3, 4, 3, 3], [5, 19, 3, 3, 4, 3, 3], [7, 20, 3, 9, 4, 3, 3]];
-  it('uses the picked hour', () => {
-    expect(planCell(cells, 5, 8)).toEqual(cells[1]);
-  });
-  it('is null for a picked hour without a cell (no all-days fallback)', () => {
-    expect(planCell(cells, 5, 20)).toBeNull();
-  });
-  it('with no hour, takes the worst hour from 5 to 23, ties to the earliest', () => {
-    expect(planCell(cells, 5, null)).toEqual(cells[2]);
-  });
-  it('is null for a weekday with no cells', () => {
-    expect(planCell(cells, 1, null)).toBeNull();
-    expect(planCell(undefined, 5, 8)).toBeNull();
-  });
-});
-
 describe('checkpoints', () => {
   it('lists both checkpoints in driving order', () => {
     expect(checkpoints('causeway', 'sg_to_jb')).toEqual(['wdl', 'bsi']);
@@ -130,11 +113,5 @@ describe('v1.6.8: buses get the bridge only', () => {
   it('which bridge is clearer', () => {
     expect(clearer([0, 3, 0, 0, 3, 0], [0, 0, 0, 2, 0, 0], [3])).toBe('a');
     expect(clearer([0, 3, 0, 1, 3, 0], [0, 0, 0, 1, 0, 0], [3])).toBe('same');
-  });
-  it('Plan for bus: the bridge level only when the usual worst part is the bridge, or the road is all clear', () => {
-    expect(busPlanCell([1, 8, 2, 5, 4, 3, 3])).toBeNull();
-    expect(busPlanCell([1, 8, 2, 5, 3, 3, 3])).toEqual({ level: 2 });
-    expect(busPlanCell([1, 8, 0, 5, null, 3, 3])).toEqual({ level: 0 });
-    expect(busPlanCell(null)).toBeNull();
   });
 });

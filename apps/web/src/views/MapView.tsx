@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import maplibregl, { type GeoJSONSource, type Map as MLMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useApp, useTypical } from '../lib/store';
 import { Level, Pills, Updated } from '../ui';
 import { MAP_STYLE } from '../lib/mapstyle';
 import type { Crossing } from '../lib/types';
+import { getHere, onHere, ring } from '../lib/here';
+import { CROSSING_WORDS } from '../lib/i18n-crossing';
 import shapesDoc from '../data/route-shapes.json';
 
 const SHAPES: Record<string, number[][]> = shapesDoc.shapes;
@@ -17,7 +19,9 @@ const LEVEL_COLORS = { light: ['#8d99a8', '#1f8a5b', '#4d8326', '#b88400', '#b84
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 export default function MapView() {
-  const { network, routes, snapshot, stops, theme, direction, t, n, zone } = useApp();
+  const { network, routes, snapshot, stops, theme, direction, t, n, zone, lang } = useApp();
+  const cw = CROSSING_WORDS[lang];
+  const here = useSyncExternalStore(onHere, getHere); // this phone's own position, only while sharing is on
   const typical = useTypical();
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
@@ -55,6 +59,9 @@ export default function MapView() {
       m.addSource('places', { type: 'geojson', data: EMPTY });
       m.addSource('stops', { type: 'geojson', data: EMPTY });
       m.addSource('buses', { type: 'geojson', data: EMPTY });
+      m.addSource('here', { type: 'geojson', data: EMPTY });
+      // how sure the phone is of its position, under everything else
+      m.addLayer({ id: 'here-acc', type: 'fill', source: 'here', paint: { 'fill-color': dark ? '#6aa8ff' : '#1f5fc4', 'fill-opacity': 0.16 } });
       m.addLayer({ id: 'routes', type: 'line', source: 'routes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-opacity': 0.8 } });
       m.addLayer({ id: 'places-fill', type: 'fill', source: 'places', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['case', ['get', 'has'], 0.55, 0.15] } });
       m.addLayer({ id: 'places-line', type: 'line', source: 'places', paint: { 'line-color': ['get', 'color'], 'line-width': 1.2 } });
@@ -171,6 +178,24 @@ export default function MapView() {
     (m.getSource('buses') as GeoJSONSource).setData({ type: 'FeatureCollection', features: data.buses });
   }, [data, styleTick]);
 
+  // you are here: a dot with an accuracy circle, drawn and moved on the phone. The map itself never moves by itself
+  const pin = useRef<maplibregl.Marker | null>(null);
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    (m.getSource('here') as GeoJSONSource | undefined)?.setData(here ? { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring(here)] } } : EMPTY);
+    if (!here) { pin.current?.remove(); pin.current = null; return; }
+    if (!pin.current) {
+      const dot = document.createElement('div');
+      dot.className = 'here-dot';
+      pin.current = new maplibregl.Marker({ element: dot }).setLngLat([here.lng, here.lat]).addTo(m);
+    } else pin.current.setLngLat([here.lng, here.lat]);
+    const el = pin.current.getElement();
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', cw.mapYou);
+  }, [here, styleTick, cw]);
+  const toMe = () => here && map.current?.easeTo({ center: [here.lng, here.lat], zoom: Math.max(map.current.getZoom(), 13), duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600 });
+
   const z = sel ? zone(sel) : undefined;
   const s = sel ? stops?.stops[sel] : undefined;
   const zl = sel ? snapshot?.zones[sel] : undefined;
@@ -224,12 +249,18 @@ export default function MapView() {
       </div>
       <div className="map-wrap">
         <div ref={el} className="map" />
+        {here ? (
+          <button type="button" className="map-me" onClick={toMe} aria-label={cw.mapMe} title={cw.mapMe}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="2" className="dot" /><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" /></svg>
+          </button>
+        ) : null}
         {sheet}
       </div>
       <div className="map-legend" aria-hidden="true">
         {[1, 2, 3, 4, 5].map((l) => <span key={l}><i style={{ background: colors[l] }} />{t.level[l]}</span>)}
         <span><i style={{ background: colors[0], opacity: 0.5 }} />{t.noData}</span>
         <span><i className="bus-dot" style={{ background: colors[1] }} />{t.liveBus}</span>
+        {here ? <span><i className="here-key" />{cw.mapYou}</span> : null}
       </div>
       <RouteList show={(r) => visible.includes(r) && (routeFilter === 'all' || r.id === routeFilter)} />
     </div>

@@ -2,6 +2,7 @@
 // LTA-side data only (apps/web/src/lib/ltaanswer.ts, the very code the app runs). TomTom is never read or stored.
 import { hasQueue } from '../../../apps/web/src/lib/drive';
 import { busCore, driveInputs, ltaMinutes, withoutFlow, type LtaDocs } from '../../../apps/web/src/lib/ltaanswer';
+import { acrossMidnight, forecastAhead, usualDay } from '../../../apps/web/src/lib/planday';
 import type { Crossing, Direction, Mode, Snapshot } from '../../../apps/web/src/lib/types';
 
 /** mode 'bus_door': the bus trip door to door, as Trends charts it (the board's bus time is checkpoint to checkpoint) */
@@ -28,11 +29,11 @@ export function answerRows(docs: Omit<LtaDocs, 'history'>, history: Record<strin
   return out;
 }
 
-/** The minutes of the hour for the two hourly logs, one each and never beside the jam checks: a run that does too much is
+/** The minutes of the hour for the three hourly logs, one each and never beside the jam checks: a run that does too much is
  *  cut off half way, which lost 3 of 23 hours when both ran in minute 37 with those checks (26 and 27 Dec 2026). LTA's
  *  advisories still run in these minutes, as in every odd one; the even ones have the buses. Both stay within minutes 25
  *  to 50, which the dashboard compares with the maps. */
-export const LOG_AT = { answers: 41, trial: 49 } as const;
+export const LOG_AT = { forecast: 31, answers: 41, trial: 49 } as const;
 
 /** The car and motorbike time as before, and beside it with the road readings' factors (v1.6.6) and with the measured
  *  queue (v1.6.14), for the owner to compare before a switch is turned on. `flow` and `queue` come straight from
@@ -55,6 +56,30 @@ export function trialRows(docs: Omit<LtaDocs, 'history'>, history: Record<string
       const with_flow = hasFlow ? ltaMinutes(at({ flow }), c, d, mode, now) : null;
       const with_queue = measured ? ltaMinutes(at({ queue }), c, d, mode, now) : null;
       if (without != null && (with_flow != null || with_queue != null)) out.push({ trip, mode, hour, without, with_flow, with_queue });
+    }
+  }
+  return out;
+}
+
+/** v1.7.0: the time the app shows (the maps' queue counted, TomTom never), the usual for this kind of day, and Plan's
+ *  forecast 1, 2 and 3 hours ahead, from the very code Plan runs. The next hours' own rows then say how far out it was. */
+export type ForecastRow = { trip: string; mode: Mode; hour: string; minutes: number; usual: number | null; f1: number | null; f2: number | null; f3: number | null };
+
+const real = (x: number | null | undefined) => (x != null && Number.isFinite(x) ? Math.min(600, Math.max(1, Math.round(x * 10) / 10)) : null);
+
+export function forecastRows(docs: Omit<LtaDocs, 'history'>, history: Record<string, LtaDocs['history']>, now: number): ForecastRow[] {
+  const hour = new Date(Math.floor(now / 3600_000) * 3600_000).toISOString(), hr = new Date(now + 8 * 3600_000).getUTCHours();
+  const out: ForecastRow[] = [];
+  for (const [c, direction] of TRIPS) {
+    const trip = `${c}_${direction}`, d: LtaDocs = { ...docs, history: history[trip] ?? null };
+    for (const mode of MODES) {
+      const m = real(ltaMinutes(d, c, direction, mode, now));
+      if (m == null) continue;
+      const b = mode === 'bus' ? busCore(d, c, direction, now) : null;
+      const src = { h: d.history, c, direction, mode, now, weather: docs.advisories?.weather, bus: b ? { between: b.m - b.ciq, outside: b.door - b.m } : null };
+      const usual = acrossMidnight(usualDay(src, 0, (h) => h >= hr && h <= hr + 3), hr + 3 < 24 ? [] : usualDay(src, 1, (h) => h <= hr - 21), hr);
+      const [f1, f2, f3] = forecastAhead(usual, m, mode).map((x) => real(x.m));
+      out.push({ trip, mode, hour, minutes: m, usual: real(usual(0)), f1: f1!, f2: f2!, f3: f3! });
     }
   }
   return out;
