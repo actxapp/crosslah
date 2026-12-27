@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boothNote, busPlanCell, checkpoints, clearer, freshTrip, planCell, roadChange, roadPartsFor, usualCell, worstRoad } from './roads';
+import { busPlanCell, checkpoints, clearer, freshTrip, planCell, roadChange, roadPartsFor, worstRoad } from './roads';
 import type { RoadCell, RoadRead, Snapshot } from './types';
 
 const NOW = Date.parse('2026-12-25T10:00:00Z');
@@ -25,29 +25,6 @@ describe('freshTrip', () => {
     expect(freshTrip(snap({ causeway_jb_to_sg: { at: iso(1), r } }), 'causeway', 'sg_to_jb', NOW)).toBeNull();
     expect(freshTrip(snap({ causeway_sg_to_jb: { at: 'nope', r } }), 'causeway', 'sg_to_jb', NOW)).toBeNull();
     expect(freshTrip(snap({ causeway_sg_to_jb: { at: iso(1), r: [] } }), 'causeway', 'sg_to_jb', NOW)).toBeNull();
-  });
-});
-
-describe('usualCell', () => {
-  const fri: RoadCell = [5, 18, 3, 4, 4, 3, 3];
-  const all: RoadCell = [7, 18, 2, 6, 4, 3, 2];
-  it('prefers the exact weekday', () => {
-    expect(usualCell([fri, all], 5, 18, true)).toEqual(fri);
-  });
-  it('falls back to all days only when asked', () => {
-    expect(usualCell([all], 5, 18, true)).toEqual(all);
-    expect(usualCell([all], 5, 18, false)).toBeNull();
-    expect(usualCell(null, 5, 18, true)).toBeNull();
-  });
-});
-
-describe('boothNote', () => {
-  it('says busier or quieter only when the level differs from the usual', () => {
-    expect(boothNote(3, 3)).toBeNull();
-    expect(boothNote(2, 3)).toBe('quieter');
-    expect(boothNote(3, 2)).toBe('busier');
-    expect(boothNote(3, null)).toBeNull();
-    expect(boothNote(null, 3)).toBeNull();
   });
 });
 

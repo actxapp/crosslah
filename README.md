@@ -127,7 +127,9 @@ Since v1.6.14 the car and motorbike time can use the **length of the car queue**
 
 Since v1.6.15 **Cloudflare Web Analytics** counts visits and page speed: Cloudflare adds its script to each page (Cloudflare dashboard > Web Analytics), `apps/web/build/headers.ts` allows it, and the Privacy Notice describes it. It sets no cookies. To stop it, disable it there and take out the header address, what the Privacy Notice says about visit counts (English and Malay) and the tests for both.
 
-Since v1.6.16 the queue length comes from the main traffic maps only (and camera 2701 on the Causeway): the Second Link close-up maps are gone, with their table. On a new database, apply the two repos' migrations in one list, by the date in the file name: the app's `20270101090000_road_queue.sql` still needs the dashboard's `20261227060000_admin_road_close.sql`, and the dashboard's `20270103100000_drop_road_close.sql` comes after the app's `20270103090000_queue_main_maps_only.sql`. “Both crossings now” in the trip card shows the road only (before the first checkpoint, bridge, before the second), without the booths, which the maps show red nearly all the time; the trip card's own bar keeps them. The two hourly logs run in minutes 41 (`answer_hourly`) and 49 (`answer_trial`), because beside the other jobs of minute 37 the run was sometimes cut off before it had saved them (`LOG_AT` in `workers/edge/src/answers.ts`).
+Since v1.6.16 the queue length comes from the main traffic maps only (and camera 2701 on the Causeway): the Second Link close-up maps are gone, with their table. On a new database, apply the two repos' migrations in one list, by the date in the file name: the app's `20270101090000_road_queue.sql` still needs the dashboard's `20261227060000_admin_road_close.sql`, and the dashboard's `20270103100000_drop_road_close.sql` comes after the app's `20270103090000_queue_main_maps_only.sql`. “Both crossings now” in the trip card shows the road only (before the first checkpoint, bridge, before the second), without the booths, which the maps show red nearly all the time; the trip card's own bar kept them until v1.6.17. The two hourly logs run in minutes 41 (`answer_hourly`) and 49 (`answer_trial`), because beside the other jobs of minute 37 the run was sometimes cut off before it had saved them (`LOG_AT` in `workers/edge/src/answers.ts`).
+
+Since v1.6.17 “Both crossings now” names each column of bars (before the first checkpoint, bridge, before the second) and writes the level under each bar. A bus, which has the bridge only, gets no column names. Up to 380 px wide the crossing's name stands above its bars, so the words stay whole in all four languages. The trip card's own bar has lost its booth marks too (the striped lines, “Booths jammed” and “Busier than usual”): the road, the bridge and the road into the second checkpoint keep their line and word, and both checkpoints keep their minutes.
 
 ## Brand assets
 
@@ -141,7 +143,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.6.16**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.6.17**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

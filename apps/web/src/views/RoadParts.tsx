@@ -1,8 +1,7 @@
 // v1.6.7: the dashboard's road readings on screen, part by part (spec 2026-12-25-road-strip-design.md). Every colour also
 // has its word; with no fresh reading (or the server's switch off) nothing here shows and the screens look as before.
 import { useApp, useHistory } from '../lib/store';
-import { effectiveDow } from '../lib/holidays';
-import { boothNote, busPlanCell, checkpoints, clearer, freshTrip, planCell, roadChange, roadPartsFor, usualCell, worstRoad, type RoadPart } from '../lib/roads';
+import { busPlanCell, checkpoints, clearer, freshTrip, planCell, roadChange, roadPartsFor, worstRoad, type RoadPart } from '../lib/roads';
 import type { Crossing, Direction, Mode, RoadLevel, RoadRead } from '../lib/types';
 import { hourLabel, type T } from '../lib/i18n';
 
@@ -10,25 +9,18 @@ import { hourLabel, type T } from '../lib/i18n';
 export const levelInk = (l: RoadLevel) => (['var(--l1-ink)', 'var(--l3-ink)', 'var(--l4-ink)', 'var(--l5-ink)'] as const)[l];
 export const levelBg = (l: RoadLevel | null) => l == null ? 'color-mix(in srgb, var(--l0) 30%, transparent)'
   : (['color-mix(in srgb, var(--l1) 40%, var(--surface))', 'var(--l3)', 'var(--l4)', 'var(--l5)'] as const)[l];
-/** The booths are never a level colour: a neutral stripe (or faint when not read). */
-export const boothBg = (l: RoadLevel | null) => l == null ? levelBg(null) : 'repeating-linear-gradient(45deg, var(--l0) 0 2px, transparent 2px 4px)';
 
-export type Booth = 'busier' | 'quieter' | null;
-export interface RoadNow { at: number; r: RoadRead[]; read: RoadRead; booth: [Booth, Booth]; change: ReturnType<typeof roadChange> }
+export interface RoadNow { at: number; r: RoadRead[]; read: RoadRead; change: ReturnType<typeof roadChange> }
 
-/** The trip's fresh road reading, with each booth against its usual hour; else null. Car and motorbike use every road
+/** The trip's fresh road reading; else null. Car and motorbike use every road
  *  part; bus only the bridge (v1.6.8, roadPartsFor); walking none. */
 export function useRoadNow(c: Crossing, dir?: Direction): RoadNow | null {
   const app = useApp();
   const d = dir ?? app.direction;
-  const h = useHistory(`${c}_${d}`);
   if (app.mode === 'walk') return null;
   const f = freshTrip(app.snapshot, c, d, app.now);
   if (!f) return null;
-  const read = f.r[0]!;
-  const hour = new Date(app.now + 8 * 3600_000).getUTCHours();
-  const u = usualCell(h?.roads, effectiveDow(app.now), hour, true);
-  return { at: f.at, r: f.r, read, booth: [boothNote(read[2], u?.[5] ?? null), boothNote(read[5], u?.[6] ?? null)], change: roadChange(f.r, roadPartsFor(app.mode)) };
+  return { at: f.at, r: f.r, read: f.r[0]!, change: roadChange(f.r, roadPartsFor(app.mode)) };
 }
 
 /** "the road to BSI" / "the bridge", for a road part of this trip. */
@@ -43,17 +35,6 @@ export function partWhere(t: T, c: Crossing, d: Direction, part: RoadPart): stri
   if (part === 3) return t.bridgeWhere;
   const [first, second] = checkpoints(c, d);
   return t.roadToWhere(t.ckShort[part === 1 ? first : second]);
-}
-
-/** One booth's words: its map word in grey, then the usual-hour note in colour when it differs. */
-export function BoothWords({ t, l, note }: { t: T; l: RoadLevel | null; note: Booth }) {
-  if (l == null) return null;
-  return (
-    <>
-      <dd className="rlvl booth">{t.boothsLvl(t.roadLvlIn[l]!)}</dd>
-      {note ? <dd className="rlvl" style={{ color: note === 'busier' ? 'var(--l4-ink)' : 'var(--l1-ink)' }}>{note === 'busier' ? t.busierUsual : t.quieterUsual}</dd> : null}
-    </>
-  );
 }
 
 /** "Getting worse: the bridge went from slowing to slow 10 min ago", only when a road part changed. */
@@ -83,15 +64,17 @@ export function BoardRoad({ c, mode }: { c: Crossing; mode: Mode }) {
   return <span className="board-road" style={w.level >= 2 ? { color: `var(--b${w.level + 2})` } : undefined}>{t.boardRoad(t.roadLvlIn[w.level]!, where)}</span>;
 }
 
-/** The road of a read as one thin line, a piece per part in driving order, with a sentence for screen readers. No booths
+/** The road of a read as one thin line, a piece per part in driving order with its word, and a sentence for screen readers. No booths
  *  (owner, 27 Dec 2026): on the maps they are nearly always red. Bus: the bridge alone. */
 function ThinRoad({ c, d, read, mode }: { c: Crossing; d: Direction; read: RoadRead; mode: Mode }) {
   const { t } = useApp();
   const parts = roadPartsFor(mode).map((p) => ({ p, l: read[p] }));
   return (
-    <span className="thin-road" role="img" aria-label={`${t[c]}: ${parts.map(({ p, l }) => `${partSubject(t, c, d, p)} ${l == null ? '–' : t.roadLvlIn[l]}`).join(', ')}`}>
-      {parts.map(({ p, l }) => <i key={p} style={{ background: levelBg(l) }} />)}
-    </span>
+    <div className="thin-road" role="img" aria-label={`${t[c]}: ${parts.map(({ p, l }) => `${partSubject(t, c, d, p)} ${l == null ? '–' : t.roadLvlIn[l]}`).join(', ')}`}>
+      {parts.map(({ p, l }) => (
+        <span key={p}><i style={{ background: levelBg(l) }} /><b style={l == null ? undefined : { color: levelInk(l) }}>{l == null ? '–' : t.roadLvl[l]}</b></span>
+      ))}
+    </div>
   );
 }
 
@@ -99,7 +82,7 @@ function ThinRoad({ c, d, read, mode }: { c: Crossing; d: Direction; read: RoadR
 export function BothCrossings() {
   const { t, snapshot, direction, now, mode } = useApp();
   if (mode === 'walk') return null;
-  const bus = mode === 'bus';
+  const bus = mode === 'bus', out = direction === 'sg_to_jb';
   const a = freshTrip(snapshot, 'causeway', direction, now), b = freshTrip(snapshot, 'second_link', direction, now);
   if (!a || !b) return null;
   const which = clearer(a.r[0]!, b.r[0]!, roadPartsFor(mode));
@@ -107,8 +90,14 @@ export function BothCrossings() {
   return (
     <div className="both-roads">
       <p className="both-h">{bus ? t.bothBridgeH : t.bothH}</p>
+      {bus ? null : (
+        // which part each column of bars is; screen readers hear it in each line's own sentence
+        <div className="both-row both-cols" aria-hidden="true">
+          <div className="thin-road">{(out ? [t.beforeSg, t.stageBridge, t.beforeJb] : [t.beforeJb, t.stageBridge, t.beforeSg]).map((x) => <em key={x}>{x}</em>)}</div>
+        </div>
+      )}
       {(['causeway', 'second_link'] as const).map((c) => (
-        <div key={c} className="both-row"><span>{t[c]}</span><ThinRoad c={c} d={direction} read={(c === 'causeway' ? a : b).r[0]!} mode={mode} /></div>
+        <div key={c} className="both-row"><span aria-hidden="true">{t[c]}</span><ThinRoad c={c} d={direction} read={(c === 'causeway' ? a : b).r[0]!} mode={mode} /></div>
       ))}
       {which ? <p className="both-say">{which === 'same' ? (bus ? t.bothBridgeSame : t.bothSame) : bus ? t.bothBridgeClearer(name) : t.bothClearer(name)}</p> : null}
     </div>

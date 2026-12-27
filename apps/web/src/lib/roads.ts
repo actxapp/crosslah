@@ -1,6 +1,6 @@
 // v1.6.7: the dashboard's road readings, part by part. Five parts in driving order: 1 before the first checkpoint,
 // 2 at it (the booths), 3 the bridge, 4 before the second checkpoint, 5 at it. The booths are red on the maps in nearly
-// every reading (cars stop for immigration), so they are compared with their usual hour, never counted as road.
+// every reading (cars stop for immigration), so they are never counted as road and, since v1.6.17, not shown.
 import type { Crossing, Direction, Mode, RoadCell, RoadLevel, RoadRead, Snapshot } from './types';
 
 /** A reading older than this is not shown (a phone can hold an old snapshot). */
@@ -24,18 +24,6 @@ export function freshTrip(s: Snapshot | null | undefined, c: Crossing, d: Direct
   const at = Date.parse(trip.at);
   if (!Number.isFinite(at) || at > now + 60_000 || now - at > FRESH_MIN * 60_000) return null;
   return { at, r: trip.r };
-}
-
-/** The usual cell for a weekday and hour; the all-days cell (dow 7) only when allDays. */
-export function usualCell(cells: RoadCell[] | null | undefined, dow: number, hour: number, allDays: boolean): RoadCell | null {
-  const at = (d: number) => cells?.find((x) => x[0] === d && x[1] === hour) ?? null;
-  return at(dow) ?? (allDays ? at(7) : null);
-}
-
-/** A booth now against its usual: a note only when the level differs. */
-export function boothNote(now: RoadLevel | null, usual: RoadLevel | null): 'busier' | 'quieter' | null {
-  if (now == null || usual == null || now === usual) return null;
-  return now > usual ? 'busier' : 'quieter';
 }
 
 /** The slowest road part of a read (ties to the later part), 'clear' when all are clear, null when none was read. */
@@ -80,7 +68,7 @@ export function clearer(a: RoadRead, b: RoadRead, parts: readonly RoadPart[] = R
 /** Plan: the cell for a weekday at the picked hour; with no hour, its usually worst hour from 05:00 to 23:00 (ties to
  *  the earliest). No all-days fallback: the line is about that weekday. */
 export function planCell(cells: RoadCell[] | null | undefined, dow: number, hour: number | null): RoadCell | null {
-  if (hour != null) return usualCell(cells, dow, hour, false);
+  if (hour != null) return cells?.find((x) => x[0] === dow && x[1] === hour) ?? null;
   let best: RoadCell | null = null;
   for (const x of cells ?? []) {
     if (x[0] !== dow || x[1] < 5) continue;

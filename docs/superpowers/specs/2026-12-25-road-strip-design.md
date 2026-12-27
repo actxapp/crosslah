@@ -17,7 +17,9 @@ included. Since v1.6.6 the readings can already change the car time (behind `roa
    motorbike only. Today's stage bar (`StageLine`) stays exactly as it is (its colours, its slate "slowest" piece,
    its `grow` animation, its "Slowest part now: …" line, which stays the card's only "slowest"). Added: a 4 px road
    line under each bar piece, and one level word under each number. No separate strip, no second "slowest" line.
-2. **Booths read both:** the map word in grey ("Booths jammed"), and only when it differs from the usual for this
+2. *(Gone since v1.6.17, 27 Dec 2026: no booth line, word or usual-hour note anywhere; the checkpoints keep their
+   minutes. The first checkpoint has no line or word at all; the road into the second one has its line across the whole
+   piece, not half. The booth lines and the two halves further down describe v1.6.7 to v1.6.16.)* **Booths read both:** the map word in grey ("Booths jammed"), and only when it differs from the usual for this
    hour, "Busier than usual" or "Quieter than usual" in colour. Booth pieces of the road line are a neutral grey
    stripe, never a level colour.
 3. **Idea 1, the board:** under each crossing's name on the Home board, one short road line, e.g. "Road: jammed on
@@ -25,7 +27,7 @@ included. Since v1.6.6 the readings can already change the car time (behind `roa
 4. **Idea 2, what changed:** one line after "Slowest part now: …" when a road part changed level in the last 30 minutes, e.g.
    "Getting worse: the bridge went from slow to jammed 10 min ago". Nothing shown when nothing changed.
 5. **Idea 3, both crossings:** inside the trip card's "Show details": two thin road lines (five parts at first, three since v1.6.16) (the same
-   pieces as the road line, equal widths, no words, with an aria-label sentence), one per crossing, same direction,
+   pieces as the road line, equal widths, no words (column names and level words since v1.6.17), with an aria-label sentence), one per crossing, same direction,
    and one sentence saying which road is clearer.
 6. **Idea 4, where it usually jams:** in Plan's usual-day chart (car and motorbike), one line for the picked hour:
    "Road at 6 pm on Fridays: usually jammed, slowest on the road to BSI". Hidden until there are 3+ days of
@@ -132,7 +134,7 @@ Shared, in a new `apps/web/src/lib/roads.ts` (pure, tested):
   worse: <part> went from <old> to <new> <n> min ago"; better: "Easing: …". A one-read blip shows nothing.
 - **Board line:** worst road part of each crossing for the current direction, "Road: <level> <where>" / "Road: clear
   all the way"; only when the selected mode is car or motorbike and that trip is fresh.
-- **Both crossings (details):** two thin road lines (see Look; equal-width pieces, one per road part 1, 3, 4: no booths since v1.6.16; no words, `role="img"` with an
+- **Both crossings (details):** two thin road lines (see Look; equal-width pieces, one per road part 1, 3, 4: no booths since v1.6.16; column names above and the level word under each since v1.6.17, `role="img"` with an
   aria-label sentence) and one
   sentence: compare the sum of road-part levels (1, 3, 4) of each crossing's newest read; lower is clearer: "<Crossing>'s
   road is clearer right now"; equal: "Both roads look about the same right now". Only when both trips are fresh.

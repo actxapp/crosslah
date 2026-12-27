@@ -84,8 +84,8 @@ describe('the road part by part (v1.6.7)', async () => {
     it(`${lang}: has every road word`, () => {
       expect(t.roadLvl).toHaveLength(4);
       expect(t.roadLvlIn).toHaveLength(4);
-      for (const w of [...t.roadLvl, ...t.roadLvlIn, t.busierUsual, t.quieterUsual, t.bridgeSubj, t.bridgeWhere, t.worseH, t.easingH,
-        t.boardRoadClear, t.bothH, t.bothSame, t.srcMaps, ...Object.values(t.ckShort), t.roadIn('x'), t.boothsLvl('x'),
+      for (const w of [...t.roadLvl, ...t.roadLvlIn, t.bridgeSubj, t.bridgeWhere, t.worseH, t.easingH,
+        t.boardRoadClear, t.bothH, t.bothSame, t.srcMaps, ...Object.values(t.ckShort), t.roadIn('x'), t.beforeSg, t.beforeJb,
         t.roadToSubj('x'), t.roadToWhere('x'), t.roadToShort('x'), t.changeBody('a', 'b', 'c', 5), t.boardRoad('a', 'b'), t.bothClearer('x'),
         t.planRoad('6 pm', 'Friday', 'a', 'b'), t.planRoadClear('6 pm', 'Friday')]) {
         expect(w.trim().length, lang).toBeGreaterThan(0);
@@ -93,7 +93,7 @@ describe('the road part by part (v1.6.7)', async () => {
       }
     });
     it(`${lang}: the words under the stage numbers stay short enough for a 360 px phone`, () => {
-      for (const w of [t.busierUsual, t.quieterUsual, t.roadIn(t.roadLvl[3]!), t.boothsLvl(t.roadLvlIn[3]!)]) {
+      for (const w of [t.roadIn(t.roadLvl[3]!)]) {
         expect([...w].length, `${lang}: ${w}`).toBeLessThanOrEqual(lang === 'ta' ? 34 : 24);
       }
     });
@@ -105,7 +105,6 @@ describe('the road part by part (v1.6.7)', async () => {
     expect(t.changeBody(t.bridgeSubj, 'slowing', 'slow', 10)).toBe('the bridge went from slowing to slow 10 min ago');
     expect(t.planRoad('6 pm', 'Friday', 'jammed', t.roadToWhere('BSI'))).toBe('Road at 6 pm on Fridays: usually jammed, slowest on the road to BSI');
     expect(t.roadIn('Clear')).toBe('Road in: Clear');
-    expect(t.boothsLvl('jammed')).toBe('Booths jammed');
   });
   it('How says the trip card shows the road part by part', () => {
     expect(HOW.en.sections[1]!.p).toContain('crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is, and shows the road part by part in the trip card.');

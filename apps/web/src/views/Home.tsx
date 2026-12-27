@@ -13,8 +13,8 @@ import { driveKeys, smoothEstimate } from '../lib/smooth';
 import { confText, isLive, shownLive } from '../lib/live';
 import { recentNotices } from '../lib/notices';
 import { freshItems, type FreshKey } from '../lib/fresh';
-import { freshTrip } from '../lib/roads';
-import { BoardRoad, BoothWords, BothCrossings, RoadChangeLine, boothBg, levelBg, levelInk, useRoadNow } from './RoadParts';
+import { freshTrip, roadPartsFor } from '../lib/roads';
+import { BoardRoad, BothCrossings, RoadChangeLine, levelBg, levelInk, useRoadNow } from './RoadParts';
 import { bayWait, CONF_OF, crowdOf, leadsWithRange, modeRange, spreadOf } from '../lib/sure';
 import { busCrossing, WALK_MIN } from '../lib/bus';
 import { BRIDGE, busCore, driveInputs, ROAD, walkCore, type LtaDocs } from '../lib/ltaanswer';
@@ -409,7 +409,7 @@ export function ModeSwitch() {
 
 /** B: the trip drawn as a line in travel order: to the checkpoint, first checkpoint, bridge, second checkpoint
  *  (and for buses, the ride on), with the minutes of each part. */
-function StageLine({ a, mode }: { a: Answer; mode: Mode }) {
+export function StageLine({ a, mode }: { a: Answer; mode: Mode }) {
   const bus = mode === 'bus', walk = mode === 'walk';
   const { t, direction, stops, now } = useApp();
   // v1.6.7: the road readings, merged into the bar (null when none is fresh); v1.6.8: a bus gets the bridge only
@@ -429,24 +429,19 @@ function StageLine({ a, mode }: { a: Answer; mode: Mode }) {
     { k: 'second', cls: `ckpt${slowAt(second) ? ' slow' : ''}`, label: out ? t.stJbCiq : t.stSgCiq, m: p.second },
     { k: 'onward', cls: 'onward', label: t.stOnward, m: p.onward },
   ].filter((x) => (x.k !== 'onward' && x.k !== 'to') || x.m >= 1);
-  // the road line under each piece, by the piece's key (never by position): to = part 1, first = its booths (2),
-  // bridge = 3, second = the road into it (4) and its booths (5) as two fixed halves; onward has no map part
+  // the road line and word under a piece, by the piece's key (never by position): the road, the bridge, and the road into the
+  // second checkpoint. The booths have none (owner, 27 Dec 2026): on the maps they are nearly always red; onward has no map part
   const rd = road?.read;
-  const line = (k: string): Record<string, string> | null => !rd || (bus && k !== 'bridge') ? null
-    : k === 'to' ? { '--rl-a': levelBg(rd[1]) } : k === 'first' ? { '--rl-a': boothBg(rd[2]) } : k === 'bridge' ? { '--rl-a': levelBg(rd[3]) }
-    : k === 'second' ? { '--rl-a': levelBg(rd[4]), '--rl-b': boothBg(rd[5]) } : null;
-  const word = (l: RoadLevel | null | undefined) => l == null ? null : <dd className="rlvl" style={{ color: levelInk(l) }}>{t.roadLvl[l]}</dd>;
-  const words = (k: string) => !rd || !road || (bus && k !== 'bridge') ? null
-    : k === 'to' || k === 'bridge' ? word(rd[k === 'to' ? 1 : 3])
-    : k === 'first' ? <BoothWords t={t} l={rd[2]} note={road.booth[0]} />
-    : k === 'second' ? <>{rd[4] != null ? <dd className="rlvl" style={{ color: levelInk(rd[4]) }}>{t.roadIn(t.roadLvl[rd[4]]!)}</dd> : null}<BoothWords t={t} l={rd[5]} note={road.booth[1]} /></>
-    : null;
+  const part = (k: string) => (k === 'to' ? 1 : k === 'bridge' ? 3 : k === 'second' ? 4 : null);
+  const level = (k: string): RoadLevel | null | undefined => { const n = part(k); return rd && n && roadPartsFor(mode).includes(n) ? rd[n] : undefined; };
+  const line = (k: string): Record<string, string> | null => { const l = level(k); return l === undefined ? null : { '--rl-a': levelBg(l) }; };
+  const words = (k: string) => { const l = level(k); return l == null ? null : <dd className="rlvl" style={{ color: levelInk(l) }}>{k === 'second' ? t.roadIn(t.roadLvl[l]!) : t.roadLvl[l]}</dd>; };
   return (
     <div className="stage">
       <div className="stage-ends" aria-hidden="true"><span>{from}</span><span>{to}</span></div>
       <div className={`stage-bar${rd ? ' has-road' : ''}`} role="img" aria-label={segs.map((x) => `${x.label} ${Math.round(x.m)} ${t.min}`).join(', ')}>
         {segs.map((x, i) => (
-          <span key={x.k} className={`seg ${x.cls}${line(x.k) ? (x.k === 'second' ? ' rl rl2' : ' rl') : ''}`} style={{ flexGrow: Math.max(x.m, 1.5), animationDelay: `${i * 0.08}s`, ...line(x.k) }}>
+          <span key={x.k} className={`seg ${x.cls}${line(x.k) ? ' rl' : ''}`} style={{ flexGrow: Math.max(x.m, 1.5), animationDelay: `${i * 0.08}s`, ...line(x.k) }}>
             {x.k === 'bridge' && buses ? <span className="bridge-buses" aria-hidden="true">{Array.from({ length: Math.min(buses, 4) }, (_, k) => <i key={k} style={{ animationDelay: `${k * 1.1}s` }} />)}</span> : null}
           </span>
         ))}

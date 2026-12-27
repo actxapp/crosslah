@@ -950,24 +950,21 @@ select { min-height: 44px; padding: 9px 10px; border-radius: 10px; border: 1px s
 
 /* ================= v1.6.7: the road readings merged into the stage bar (design A) =================
    A 4 px line under each piece, drawn by the piece itself, so it is always the piece's width, grows with it and the
-   reduced-motion rule covers it. Colours come in as --rl-a (and --rl-b, the second checkpoint's booth half). */
+   reduced-motion rule covers it. The colour comes in as --rl-a. */
 .stage-bar.has-road { margin-bottom: 7px; }
-.stage-bar .seg.rl::before, .stage-bar .seg.rl2::after {
+.stage-bar .seg.rl::before {
   content: ''; position: absolute; top: calc(100% + 3px); left: 0; right: 0; height: 4px; border-radius: 2px;
   background: var(--rl-a); transition: background var(--t-state) var(--ease); animation: fade-in 0.4s var(--ease) both;
 }
-.stage-bar .seg.rl2::before { right: calc(50% + 1px); }
-.stage-bar .seg.rl2::after { left: calc(50% + 1px); background: var(--rl-b); }
 /* while the road words show, the rules over the numbers are plain lines: colour below the bar only means the road */
 .stage-nums.road div, .stage-nums.road div.slow { border-top: 1px solid var(--line); padding-top: 8px; }
 .stage-nums.road div { flex-direction: column; }
 .stage-nums.road div dd:not(.rlvl) { order: 0; }
 .stage-nums.road div dt { order: 1; }
 .stage-nums div dd.rlvl { order: 2; margin: 2px 0 0; overflow-wrap: anywhere; font-size: 0.75rem; font-weight: 700; line-height: 1.3; font-variant-numeric: normal; }
-.stage-nums div dd.rlvl.booth { color: var(--ink-2); font-weight: 600; }
 :lang(ta) .stage-nums div dd.rlvl { line-height: 1.45; }
 .stage .road-change { margin: 2px 0 0; font-size: 0.85rem; line-height: 1.4; }
-@media (prefers-reduced-motion: reduce) { .stage-bar .seg.rl::before, .stage-bar .seg.rl2::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .stage-bar .seg.rl::before { transition: none; } }
 
 /* Settings: location sharing sits with the other groups as a plain row, with a smaller switch */
 .set-row-label { font-size: 1rem; font-weight: 600; }
@@ -1261,9 +1258,23 @@ html.settled .strip, html.settled .comm-stats strong { animation: none; }
 .board-road { color: var(--board-sub); min-width: 0; overflow-wrap: anywhere; }
 .both-roads { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
 .both-roads .both-h { margin: 0; font-size: 0.85rem; font-weight: 700; }
-.both-row { display: grid; grid-template-columns: 7.5em 1fr; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--ink-2); }
-.thin-road { display: flex; gap: 3px; }
-.thin-road i { flex: 1; height: 4px; border-radius: 2px; }
+.both-row { display: grid; grid-template-columns: 6.2em 1fr; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--ink-2); }
+.both-row > span { align-self: start; line-height: 1.2; }
+.thin-road { grid-column: 2; display: flex; gap: 6px; min-width: 0; }
+.thin-road > * { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; font-size: 0.75rem; line-height: 1.25; }
+.thin-road i { display: block; height: 4px; margin: 6px 0 4px; border-radius: 2px; }
+.thin-road b { font-weight: 700; }
+/* v1.6.17: which part of the road each column of bars is */
+.both-cols .thin-road { align-items: flex-end; }
+.both-cols em { font-style: normal; font-weight: 600; font-size: 0.6875rem; color: var(--ink-2); }
+/* Tamil's words are long: a narrower name (it takes two lines anyway) keeps them whole */
+:lang(ta) .both-row { grid-template-columns: 5.2em 1fr; }
+:lang(ta) .thin-road > * { font-size: 0.6875rem; line-height: 1.45; }
+/* a small phone: the name above its bars, so the words stay whole */
+@media (max-width: 380px) {
+  .both-row, :lang(ta) .both-row { grid-template-columns: 1fr; gap: 0; }
+  .thin-road { grid-column: 1; }
+}
 .both-roads .both-say { margin: 2px 0 0; font-size: 0.85rem; font-weight: 600; }
 .best .plan-road { margin: 8px 0 0; font-weight: 600; color: var(--ink); }
 
