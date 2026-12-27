@@ -14,7 +14,7 @@ import { checkTurnstile, type Action } from './turnstile';
 import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
 import { LOG_AT, answerRows, forecastRows, trialRows } from './answers';
 import { compareTrips } from './admintraffic';
-import { dataGuard } from './guard';
+import { dataGuard, netKey, scripted } from './guard';
 import { jamChecks } from './jamcheck';
 import { bikeCounts, dirCounts, keepPoints, stageQueues, steadyCounts, vehicles, type CamCounts, type CamUsual, type RecentCounts } from './lanes';
 import { mergeAlerts, type Alert, type Incident } from './alerts';
@@ -43,8 +43,9 @@ export interface Env {
   TOM_TOM_KEY?: string; // secret: live TomTom traffic for each visitor, never stored
   TOMTOM_DAILY_CAP?: string; // calls per Singapore day (default 600: TomTom's free tier is 20,000 Routing requests a month)
   TOMTOM_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // Cloudflare Rate Limiting: 10/min per IP
-  HELLO_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // usage counts: 20/min per IP
+  HELLO_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // usage counts: 10/min per IP
   FEEDBACK_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // feedback: 2/min per IP
+  SESSION_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // new sharing sessions: 10/min per IP (v1.7.1)
   DATA_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> }; // /data: 300/min per IP (v1.6.2)
 }
 
@@ -767,7 +768,7 @@ async function turnstileFails(req: Request, env: Env, action: Action): Promise<R
 }
 
 // ---------- usage counts and feedback (usage.ts checks every value) ----------
-const ip = (req: Request) => req.headers.get('cf-connecting-ip') ?? 'local';
+const ip = (req: Request) => netKey(req.headers.get('cf-connecting-ip') ?? 'local');
 const allowed = async (lim: Env['HELLO_LIMIT'], req: Request) => (lim ? (await lim.limit({ key: ip(req) })).success : true);
 
 /** POST /hello: adds 1 to today's totals. No ID and no IP are stored; the IP only feeds the rate limit. */
@@ -783,7 +784,10 @@ const feedback = (req: Request, env: Env) =>
     submit: async (row) => { await rpc(env, 'submit_feedback', row); },
   });
 
+/** POST /session {turnstile}: our own pages only, 10 a minute per IP, then the bot check. One session can send one anonymous ID. */
 async function createSession(req: Request, env: Env): Promise<Response> {
+  if (!sameOrigin(req)) return Response.json({ error: 'forbidden' }, { status: 403 });
+  if (!(await allowed(env.SESSION_LIMIT, req))) return Response.json({ error: 'too_many' }, { status: 429 });
   const fail = await turnstileFails(req, env, 'share');
   if (fail) return fail;
 
@@ -799,7 +803,7 @@ function tomtom(req: Request, env: Env): Promise<Response> {
     key: env.TOM_TOM_KEY,
     cap: env.TOMTOM_DAILY_CAP,
     // no binding in a bare local run: allow (the daily cap still applies)
-    limit: async (ip) => (env.TOMTOM_LIMIT ? (await env.TOMTOM_LIMIT.limit({ key: ip })).success : true),
+    limit: async (ip) => (env.TOMTOM_LIMIT ? (await env.TOMTOM_LIMIT.limit({ key: netKey(ip) })).success : true),
     take: async (cap) => (await (await rpc(env, 'tomtom_take', { p_cap: cap })).json()) === true,
     // no-store: TomTom results must never be stored or shared (TomTom terms 11.4)
     fetch: (url) => fetch(url, { cache: 'no-store' }),
@@ -840,6 +844,10 @@ export class AdminTraffic extends WorkerEntrypoint<Env> {
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
+    // the routes that count, store or spend something: no script tools by name (guard.ts); the bot check does the real work
+    if (/^\/(session|hello|feedback|traffic\/(pass|tomtom))$/.test(url.pathname) && scripted(req.headers.get('user-agent') ?? '')) {
+      return new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } });
+    }
     if (url.pathname === '/session' && req.method === 'POST') {
       try {
         return await createSession(req, env);

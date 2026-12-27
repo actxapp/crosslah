@@ -43,7 +43,7 @@ describe('privacy', () => {
     const ok = await anonRpc('ingest_visits', { session_token: token, batch: [{ id, anon, zone: 'st_kranji_mrt', op: 'enter', at: Date.now(), acc: 1 }] });
     expect((await ok.json()).ok).toBe(true);
     const row = (await db.query(`select * from visits where id = $1`, [id])).rows[0];
-    expect(Object.keys(row).sort()).toEqual(['accuracy_bucket', 'anon_id', 'entered_at', 'exit_speed_bucket', 'exited_at', 'id', 'last_seen_at', 'zone_id']);
+    expect(Object.keys(row).sort()).toEqual(['accuracy_bucket', 'anon_id', 'entered_at', 'exit_speed_bucket', 'exited_at', 'id', 'last_seen_at', 'rushed', 'zone_id']);
 
     // 4. no table outside reference data contains the coordinate we tried to send
     for (const t of tables.filter((t) => !REFERENCE.has(t))) {
@@ -79,6 +79,10 @@ describe('privacy', () => {
   it('the queue length: minutes from the colour shares, its switch and rate, and only the Worker may ask', async () => {
     await db.query('begin');
     try { await db.query(readFileSync(new URL('./road-queue.sql', import.meta.url), 'utf8')); } finally { await db.query('rollback'); }
+  });
+  it('made-up shared crossings cannot move the published times far', async () => {
+    await db.query('begin');
+    try { await db.query(readFileSync(new URL('./shared-data-safety.sql', import.meta.url), 'utf8')); } finally { await db.query('rollback'); }
   });
 
   it('anon role cannot read any table', async () => {

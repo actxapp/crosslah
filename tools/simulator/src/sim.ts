@@ -4,6 +4,7 @@
 //   npm run sim -- [--warm 90] [--live 120] [--rate 1] [--incident bsi|woodlands|tuas|ksab] [--sessions worker|direct]
 //
 // --warm N   : backfill the last N minutes instantly (timestamps in the past; RPC accepts up to 6h)
+//              since v1.7.1 the server does not count visits it hears of over 5 minutes late (visits.rushed): use --live for those
 // --live S   : then run in real time for S seconds (keep it ≤ 120)
 // --rate X   : demand multiplier
 // --incident : slow a checkpoint (x2.6 processing time) for the whole run

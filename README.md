@@ -133,6 +133,15 @@ Since v1.6.17 “Both crossings now” names each column of bars (before the fir
 
 Since v1.7.0 the Plan tab answers first, for car, motorbike, bus and walk (`docs/superpowers/specs/2026-12-27-plan-tab-design.md`). **Trip** has one table for both crossings (now and the next 3 hours, each with a range), a sentence that never claims more than the ranges allow, and one chart: earlier today, forecast, usual. **Trends** has the week ahead, where the queue usually stands (before the first checkpoint, bridge, before the second) and the last 7 days. Usual figures are kept per kind of day: Workday, Before days off, Day off, Last day off (`apps/web/src/lib/daykind.ts` and the SQL function `day_kinds()` are the same rule; a kind shows after 3 such days). `app_config` key `skip_days` leaves out days that were not normal, first 26 Dec 2026. The Worker keeps what the app showed and what it forecast in `forecast_hourly` (minute 31, `LOG_AT` in `workers/edge/src/answers.ts`), so `select * from forecast_scores(14)` can check the forecast later; TomTom is never in it. Migration `20270104090000_plan_tab.sql` goes in before the Worker is deployed. While location sharing is on, the Map shows a pin at the person's own position and a button that centres it: held in memory on that phone (`apps/web/src/lib/here.ts`), never stored or sent. Reopening the app after a while no longer keeps the time near the one from the last visit (`easable` in `apps/web/src/lib/smooth.ts`).
 
+Since v1.7.1 what people share is weighed before it counts, because anyone who passes the bot check can send made-up visits (`20270105090000_shared_data_safety.sql`):
+
+- **Time has to pass.** A visit only counts when its "entered" arrived within 5 minutes of happening, so nobody can send an hour's wait at once. Nor does it count when the same person was at both crossings within 15 minutes or in two places at the same time, or past 60 visits kept. Those visits are marked `visits.rushed`, counted nowhere, and deleted after 48 h like the rest. A phone with no signal when it enters is left out too, its short waits as well as its long ones.
+- **Limits.** Each shared wait is held within `plausible_wait()`: a third of the typical wait for that hour (a minute at a bus stop) up to three times it (or 45 minutes more). The upper limit is wider while LTA's road times show a jam out of Singapore, and always a little wider towards Singapore, where we have no official road time; a very long jam that way (over about an hour outside the busy hours) is still shown shorter than people report. The limits never use shared data.
+- **Few people, small effect.** In the bus and walk times 5 people move a checkpoint, a stop's wait or a busy stop a third of the way, 15 all the way, as the car time already did. "The usual" for a checkpoint hour needs three different weeks, and a trip's own hourly history (`journey_samples`) has none of the live shared waits in it, only that usual.
+- **Switch and clean-up** (Supabase SQL editor, owner only). Hide shared times. Live ones go within a few minutes, the shared usual in the hourly history files within about an hour, and past hourly people counts stay: `insert into app_config values ('crowd', '"off"') on conflict (key) do update set value = excluded.value;` and back on: `delete from app_config where key = 'crowd';`. Hours that pass while it is off are not kept. Throw away a bad stretch for good, with the times the app showed in those hours: `select discard_shared('2027-01-05 08:00+08', '2027-01-05 11:00+08');`
+- **The Worker.** `/session` answers only our own pages, 10 a minute per IP; `/hello` 10 a minute; an IPv6 address counts by its network. Script tools are refused by name on every route that counts or stores; `/data` also refuses a "new Chrome" that does not behave like one.
+- **What stays possible.** A determined person can copy the published numbers. With 5 or more solved bot checks someone can still shift a time a little, down as well as up, within those limits, or make up a "last bus left".
+
 ## Brand assets
 
 The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
@@ -145,7 +154,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.7.0**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.7.1**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.
@@ -189,7 +198,7 @@ each extra Cloudflare data centre serving users (for example JHB) adds ≈ 1.2 G
 
 - On the device: GPS fixes are matched to zones with turf.js and then discarded. Fixes worse than 75 m are dropped, and exits use hysteresis.
   Nothing is sent outside a zone. The anonymous ID is random and rotates every 24 h. Sharing runs only while the page is visible, and only after opt-in (EN/BM/中文, PDPA SG + MY, driver note).
-- Server: `visits(id, anon_id, zone_id, entered_at, last_seen_at, exited_at, exit_speed_bucket, accuracy_bucket)`. No IP, UA,
+- Server: `visits(id, anon_id, zone_id, entered_at, last_seen_at, exited_at, exit_speed_bucket, accuracy_bucket, rushed)`. No IP, UA,
   fingerprint or coordinates are stored (the Worker doesn't forward the IP to Turnstile). Visits are deleted after 48 h. Published values require k ≥ 5 (per tier, `app_config.k_anonymity`).
 - `ingest_visits` checks the hashed session token (24 h expiry) and allows ≤ 30 calls per 10 min and ≤ 50 items per batch. It rejects any unknown field
   and validates zone IDs and timestamps (−6 h … +2 min). RLS is on for every table, and the anon role has no table access.

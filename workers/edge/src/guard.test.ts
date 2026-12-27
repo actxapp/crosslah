@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dataGuard, scripted } from './guard';
+import { dataGuard, netKey, scripted } from './guard';
 
 const req = (h: Record<string, string>) => new Request('https://crosslah.app/data/live.json', { headers: h });
 const SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
@@ -33,4 +33,23 @@ describe('dataGuard', () => {
     expect(r?.status).toBe(429);
     expect(r?.headers.get('retry-after')).toBe('60');
   });
+  it('a script that calls itself a new Chrome or Firefox but leaves out what they always send is refused', async () => {
+    const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+    const FIREFOX = 'Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0';
+    for (const ua of [CHROME, FIREFOX]) {
+      expect((await dataGuard(req({ 'user-agent': ua }), 'https://crosslah.app', ok))?.status).toBe(403);
+      expect(await dataGuard(req({ 'user-agent': ua, 'sec-fetch-site': 'same-origin' }), 'https://crosslah.app', ok)).toBeNull();
+    }
+    // old browsers, Safari (older ones never send it) and search engines are left alone
+    for (const ua of [SAFARI, CHROME.replace('131', '74'), 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Googlebot/2.1; +http://www.google.com/bot.html) Chrome/131.0.0.0 Safari/537.36']) {
+      expect(await dataGuard(req({ 'user-agent': ua }), 'https://crosslah.app', ok)).toBeNull();
+    }
+  });
+});
+
+it('netKey: IPv6 by network, everything else as it is', () => {
+  expect(netKey('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2');
+  expect(netKey('2001:0db8:0001:0002:ffff:1:2:3')).toBe('2001:db8:1:2');
+  expect(netKey('2001:db8::5')).toBe('2001:db8:0:0');
+  for (const same of ['203.0.113.9', 'local', 'pass:abc123']) expect(netKey(same)).toBe(same);
 });
