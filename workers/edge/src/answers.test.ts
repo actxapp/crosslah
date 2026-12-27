@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { answerRows, trialRows } from './answers';
 
@@ -33,15 +34,59 @@ describe('road readings: past weeks stay without them, the trial puts both side 
     expect(answerRows(withFlow, history as never, now)).toEqual(answerRows(docs, history as never, now));
   });
   it('trial rows: car and motorbike for each trip with a factor, both answers', () => {
-    const rows = trialRows(docs, history as never, flow, now);
+    const rows = trialRows(docs, history as never, flow, null, now);
     expect(rows.map((r) => `${r.trip}/${r.mode}`)).toEqual(['second_link_sg_to_jb/car', 'second_link_sg_to_jb/moto']);
     for (const r of rows) {
       expect(r.hour).toBe('2027-04-14T02:00:00.000Z');
       expect(r.with_flow).toBeGreaterThan(r.without);
+      expect(r.with_queue).toBeNull();
     }
   });
   it('no factors, no trial rows', () => {
-    expect(trialRows(docs, history as never, null, now)).toEqual([]);
-    expect(trialRows(docs, history as never, { at: flow.at, trips: {} }, now)).toEqual([]);
+    expect(trialRows(docs, history as never, null, null, now)).toEqual([]);
+    expect(trialRows(docs, history as never, { at: flow.at, trips: {} }, { rate: 12, trips: {} }, now)).toEqual([]);
+  });
+});
+
+describe('queue length: logged beside the old time (v1.6.14)', () => {
+  const at = new Date(now - 60_000).toISOString();
+  const queue = { rate: 12, trips: { causeway_jb_to_sg: { at, before: 12, bridge: 18 } } };
+  const cameras = { frames: [], counts: { '2701': { sg: [30, at] } } };
+  it('answer_hourly never carries the maps, even with the switch on', () => {
+    const on = { ...(docs as object), snapshot: { ...snapshot, queue } } as never;
+    expect(answerRows(on, history as never, now)).toEqual(answerRows(docs, history as never, now));
+  });
+  it('with the switch on, answer_hourly has the camera (LTA)', () => {
+    const car = (d: never) => answerRows(d, history as never, now).find((r) => r.trip === 'causeway_jb_to_sg' && r.mode === 'car')!.minutes;
+    expect(car({ ...(docs as object), cameras, snapshot: { ...snapshot, queue } } as never)).toBeGreaterThan(car({ ...(docs as object), cameras } as never));
+  });
+  it('trial rows: the old time and the one with the queue, whatever the switch says', () => {
+    for (const s of [snapshot, { ...snapshot, queue }]) {
+      const rows = trialRows({ ...(docs as object), snapshot: s } as never, history as never, null, queue, now);
+      expect(rows.map((r) => `${r.trip}/${r.mode}`)).toEqual(['causeway_jb_to_sg/car', 'causeway_jb_to_sg/moto']);
+      for (const r of rows) {
+        expect(r.with_flow).toBeNull();
+        expect(r.with_queue).toBeGreaterThan(r.without);
+      }
+      expect(rows[0]!.without).toBe(answerRows(docs, history as never, now).find((r) => r.trip === 'causeway_jb_to_sg' && r.mode === 'car')!.minutes);
+    }
+  });
+  it('nothing usable read, no row: an old camera count, an old map reading, or a stretch that was not read', () => {
+    const old = new Date(now - 3 * 3600_000).toISOString();
+    const stale = { frames: [], counts: { '2701': { sg: [30, old] } } };
+    expect(trialRows({ ...(docs as object), cameras: stale } as never, history as never, null, { rate: 12, trips: {} }, now)).toEqual([]);
+    const trips = { causeway_jb_to_sg: { at: old, before: 12, bridge: 12 }, second_link_sg_to_jb: { at, before: null, bridge: null } };
+    expect(trialRows(docs, history as never, null, { rate: 12, trips }, now)).toEqual([]);
+  });
+  it('the camera alone is enough for a Causeway row', () => {
+    const rows = trialRows({ ...(docs as object), cameras } as never, history as never, null, { rate: 12, trips: {} }, now);
+    expect(rows.map((r) => r.trip)).toEqual(['causeway_jb_to_sg', 'causeway_jb_to_sg']);
+  });
+});
+
+describe('the hourly log and the Second Link close-ups', () => {
+  it('asks for the queue without them: nothing made from them may be kept', () => {
+    const src = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
+    expect(src.match(/read\('road_queue'[^)]*\)/g)).toEqual(["read('road_queue', { p_close: false })"]);
   });
 });

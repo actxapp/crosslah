@@ -1,5 +1,5 @@
 // The story card: the whole board as a 1080 × 1920 image to share (Instagram story and the rest of the phone's share
-// sheet). LTA data only, like the logo gauge: TomTom's results may not be shared. Made on the phone; nothing uploaded.
+// sheet). The published data only, like the logo gauge: the visitor's live TomTom reading is never in it. Made on the phone; nothing uploaded.
 // Design: docs/superpowers/specs/2026-12-20-story-card-design.md; the looks (v1.6.8): 2026-12-25-share-looks-design.md.
 import type { Dict, Lang } from './i18n';
 import type { Crossing, Direction } from './types';

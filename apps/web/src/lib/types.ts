@@ -99,6 +99,10 @@ export interface Snapshot {
   /** v1.6.6: road readings, how much slower (over 1) or quicker than usual each part of a trip is now; only while the
    *  server's switch is on. Factors and the reading's time only. */
   flow?: { at: string; trips: Partial<Record<string, Partial<Record<'sg' | 'bridge' | 'jb', number>>>> } | null;
+  /** v1.6.14: minutes of standing cars per trip on the traffic maps, before the first checkpoint and from there to the
+   *  second (null: not read), when read, and the minutes one km takes (for the bridge camera); only while the server's
+   *  switch is on. */
+  queue?: { rate: number; trips: Partial<Record<string, { at: string; before: number | null; bridge: number | null }>> } | null;
   /** v1.6.7: the road level of each of a trip's five parts, its reads from the last 30 minutes, newest first; only while
    *  the server's switch is on. */
   roads?: { trips: Partial<Record<string, { at: string; r: RoadRead[] }>> } | null;
@@ -154,6 +158,8 @@ export interface CamerasDoc {
    *  cameras show: [ratio, when counted]. Only for cameras with 7+ days of counts and a usual of 3+ vehicles. */
   /** per trip part: [vehicles ÷ usual, oldest frame time, at least this many minutes when a camera sees a queue] */
   queues?: Record<string, Partial<Record<'sg' | 'bridge' | 'jb', [number, string] | [number, string, number]>>>;
+  /** cars, lorries and buses per camera and direction (towards jb / sg): [middle of the last 3 frames, newest frame time] */
+  counts?: Record<string, Partial<Record<'jb' | 'sg', [number, string]>>>;
   /** motorbikes per camera and direction (towards jb / sg): [middle of the last 3 frames, newest frame time] */
   bikes?: Record<string, Partial<Record<'jb' | 'sg', [number, string]>>>;
 }

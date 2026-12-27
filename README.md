@@ -123,6 +123,8 @@ Since v1.6.12 "at least 5 people" is kept everywhere (`supabase/migrations/20261
 
 Since v1.6.13 every page and static file is sent with safety headers (`apps/web/build/headers.ts`, written into `dist/_headers` by the build): the browser runs only the app's own scripts and Turnstile, connects only to Supabase and the map tiles, and no other site can show the app in a frame. **Adding an outside script, frame or fetch means adding its address there**, or the browser blocks it. The Worker accepts a Turnstile check only if it was made on this site and for the same use (`workers/edge/src/turnstile.ts`). New database functions start private (`supabase/migrations/20261231090000_functions_private.sql`): one that the public key may call needs its own `grant execute ... to anon`, and one that the Worker calls needs `grant execute ... to service_role`.
 
+Since v1.6.14 the car and motorbike time can use the **length of the car queue** on three trips: the Causeway into Singapore and the Second Link both ways. `road_queue()` turns the dashboard's road readings into minutes of standing cars (km × `min_per_km`), and LTA's bridge camera (2701) gives a second length on the Causeway. On the Second Link it averages them with three close-up maps (`admin_road_close`, written by the dashboard, newest reading only, because they may show TomTom data; `"close": false` in the same setting leaves them out). The dashboard's migration `20261227060000_admin_road_close.sql` must be applied before `20270101090000_road_queue.sql`. They go on top of the quiet time, because against its own usual a queue that is there every day adds nothing. `build_snapshot` adds it as `queue` only while `app_config` key `road_queue` is `{"on": true, "min_per_km": 12}`; no row means off, and neither the switch nor the rate needs a release. `answer_trial.with_queue` logs the time with the queue (without `road_flow` and without the close-ups) every hour beside the old one, whatever the switches say. With the switch on, `answer_hourly` uses the camera but never the maps. Design and limits: `docs/superpowers/specs/2026-12-27-queue-length-design.md`; database test: `tools/tests/road-queue.sql`.
+
 ## Brand assets
 
 The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
@@ -135,7 +137,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.6.13**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.6.14**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

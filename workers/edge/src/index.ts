@@ -637,9 +637,11 @@ async function logAnswers(env: Env) {
   const now = Date.now();
   const rows = answerRows(docs as never, history as never, now);
   if (rows.length) await rpc(env, 'log_answers', { p: rows });
-  // v1.6.6 trial: the same times with the road readings' factors, whatever the switch says (answers.ts trialRows)
-  const flow = await rpc(env, 'road_flow', {}).then((r) => r.json()).catch((e) => { console.error('road_flow:', e instanceof Error ? e.name : 'error'); return null; });
-  const trial = trialRows(docs as never, history as never, flow as never, now);
+  // the trial: the same times with the road readings' factors and with the measured queue, whatever the switches say
+  // (answers.ts trialRows). p_close false: without the Second Link close-ups, which may be TomTom's and must not be kept
+  const read = (fn: string, args: Record<string, unknown> = {}) => rpc(env, fn, args).then((r) => r.json()).catch((e) => { console.error(`${fn}:`, e instanceof Error ? e.name : 'error'); return null; });
+  const [flow, queue] = await Promise.all([read('road_flow'), read('road_queue', { p_close: false })]);
+  const trial = trialRows(docs as never, history as never, flow as never, queue as never, now);
   if (trial.length) await rpc(env, 'log_answer_trial', { p: trial });
 }
 

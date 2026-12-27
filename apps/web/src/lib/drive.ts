@@ -46,8 +46,14 @@ export type DriveInputs = {
   /** v1.6.6: how much slower (over 1) or quicker than usual each part is on the road readings (0.6–2.5, from
    *  snapshot.flow; only while the server's switch is on) */
   flow?: Partial<Record<keyof Stages, number>> | null;
+  /** v1.6.14: minutes of queue on the traffic maps, before the first checkpoint and from there to the second (0: clear,
+   *  null: not read; from snapshot.queue, only while the server's switch is on) */
+  queue?: { before?: number | null; bridge?: number | null } | null;
+  /** v1.6.14: the same on the Causeway into Singapore, from LTA's bridge camera. It says nothing about the Johor side:
+   *  the bridge can be empty while the queue stands before the JB checkpoint. */
+  camQueue?: number | null;
   /** minutes since each live reading was taken; missing: fresh */
-  ages?: Partial<Record<'road' | 'jb' | 'bridge' | 'crowd' | 'cams' | 'flow', number | null>> | null;
+  ages?: Partial<Record<'road' | 'jb' | 'bridge' | 'crowd' | 'cams' | 'flow' | 'queue' | 'camQueue', number | null>> | null;
 };
 /** checkpoint part split by place: Singapore checkpoint, the bridge between them, Johor checkpoint (minutes) */
 export type Stages = { sg: number; bridge: number; jb: number };
@@ -259,7 +265,10 @@ const ok = (x: number | null | undefined): x is number => x != null && Number.is
 // prior, weight 1) and every live source that sees that part, each giving its own full estimate in minutes. A source
 // weighs its trust times how fresh it is. Official LTA readings weigh most. See
 // docs/superpowers/specs/2026-12-18-source-weighting-design.md; the numbers are to be re-tuned on measured crossings.
-export const TRUST = { road: 4, jamReported: 4, jamLikely: 2, busJb: 2, bridge: 2, crowd: 3, cams: 1, tomtom: 2, flow: 2 } as const;
+export const TRUST = { road: 4, jamReported: 4, jamLikely: 2, busJb: 2, bridge: 2, crowd: 3, cams: 1, tomtom: 2, flow: 2, queue: 3 } as const;
+/** v1.6.14, a measured queue: the checkpoint it leads to takes this much of its minutes on top, one stretch counts for at
+ *  most QUEUE_MAX_MIN, and the buses count this share of their weight (over 181 hours they did not follow the car queue) */
+const QUEUE_BOOTHS = 0.2, QUEUE_MAX_MIN = 30, BUS_WITH_QUEUE = 0.25;
 const W0 = 1;
 /** v1.6.4: the usual's weight when two or more separate live readings clearly agree against it */
 const W0_AGREE = 0.5;
@@ -290,6 +299,15 @@ export function rangeOf(total: number, conf: number): [number, number] {
 export const levelOf = (ratio: number): Lv => driveLevel(ratio);
 
 type Part = 'road' | keyof Stages;
+/** a measured queue: its minutes, and how fresh the reading is (0 to 1) */
+type Line = [min: number, fresh: number];
+/** the measured queues that count now: read, not a broken number, and under 20 minutes old */
+function queueLines(i: DriveInputs) {
+  const line = (x: number | null | undefined, a: number | null | undefined): Line | null =>
+    (x != null && Number.isFinite(x) && x >= 0 && fresh(a) > 0 ? [Math.min(x, QUEUE_MAX_MIN), fresh(a)] : null);
+  return { before: line(i.queue?.before, i.ages?.queue), onBridge: line(i.queue?.bridge, i.ages?.queue), onCam: line(i.camQueue, i.ages?.camQueue) };
+}
+export const hasQueue = (i: DriveInputs): boolean => Object.values(queueLines(i)).some((x) => x != null);
 function parts(i: DriveInputs, live: string[]) {
   const F = ok(i.F) ? i.F : 1;
   const H = ok(i.holiday) ? i.holiday : 1;
@@ -319,6 +337,14 @@ function parts(i: DriveInputs, live: string[]) {
 
   const src: Record<Part, [number, number][]> = { road: [], sg: [], bridge: [], jb: [] };
   let wAll = 0;
+  // the queue itself, measured in minutes (v1.6.14): it counts from the quiet time, not from the usual, because a queue
+  // that is there every day is "as usual" and would add nothing
+  const c0 = C0[i.crossing][i.direction], b0 = Math.min(B0[i.crossing], c0 * 0.6);
+  const quiet: Record<Part, number> = { road: A0[i.crossing], sg: (c0 - b0) * share, bridge: b0, jb: (c0 - b0) * (1 - share) };
+  const [first, second]: [keyof Stages, keyof Stages] = i.direction === 'sg_to_jb' ? ['sg', 'jb'] : ['jb', 'sg'];
+  const { before, onBridge, onCam } = queueLines(i);
+  // back to full weight as the last measured queue fades, so nothing jumps when it is gone
+  const busW = 1 - (1 - BUS_WITH_QUEUE) * Math.max(0, ...[before, onBridge, onCam].map((l) => l?.[1] ?? 0));
   /** each separate live reading's now ÷ usual (over 1: busier), for whether they agree against the usual */
   const votes: number[] = [];
   const vote = (ratio: number, w: number) => { if (w > 0 && Number.isFinite(ratio) && ratio > 0) votes.push(ratio); };
@@ -349,7 +375,7 @@ function parts(i: DriveInputs, live: string[]) {
   if (busJb) {
     const raw = i.jbKmh![1]! / i.jbKmh![0];
     const r = clamp(raw, 0.8, 4);
-    const w = TRUST.busJb * fresh(age.jb);
+    const w = TRUST.busJb * busW * fresh(age.jb);
     // faster than usual (v1.6.4): the JB checkpoint queue is shorter too, down to 0.6× its usual
     const jb = raw < 1 ? usual.jb * clamp(raw, LIVE_FLOOR.busJb, 1) : usual.jb + A0.causeway * (r - 1);
     if (add('road', A0.causeway * Math.min(r, 1) + inc, w) && add('jb', jb, w)) { seen('jb'); busVote.push(raw); }
@@ -357,7 +383,7 @@ function parts(i: DriveInputs, live: string[]) {
   // slow buses on the Causeway: the far checkpoint's queue is backing onto the bridge
   if (i.crossing === 'causeway' && i.bridge && ok(i.bridge[0]) && ok(i.bridge[1])) {
     const L = clamp((i.bridge[0] / i.bridge[1]) ** 0.6, LIVE_FLOOR.bridge, 2.5);
-    const w = TRUST.bridge * fresh(age.bridge);
+    const w = TRUST.bridge * busW * fresh(age.bridge);
     const far: Part = i.direction === 'sg_to_jb' ? 'jb' : 'sg';
     if (add('bridge', usual.bridge * L, w) && add(far, usual[far] * L, w)) { seen('bridge'); busVote.push(i.bridge[0] / i.bridge[1]); }
   }
@@ -369,6 +395,7 @@ function parts(i: DriveInputs, live: string[]) {
   }
   // LTA camera counts against the usual count for this hour
   for (const p of ['sg', 'bridge', 'jb'] as const) {
+    if (p === 'bridge' && onCam != null) continue; // the same camera, read below as a length
     const r = i.cams?.[p];
     if (ok(r) && add(p, usual[p] * clamp(r, 0.6, 3), TRUST.cams * fresh(age.cams))) { seen('cams'); camVote.push(r); }
   }
@@ -378,10 +405,26 @@ function parts(i: DriveInputs, live: string[]) {
   // weekday and hour; like the cameras, one vote however many parts they cover
   const flowVote: number[] = [];
   for (const p of ['sg', 'bridge', 'jb'] as const) {
+    if ((p === first ? before : onBridge) != null) continue; // the same maps, read below as a length
     const f = i.flow?.[p];
     if (ok(f) && add(p, usual[p] * clamp(f, 0.6, 2.5), TRUST.flow * fresh(age.flow))) { seen('flow'); flowVote.push(f); }
   }
   if (flowVote.length) vote(flowVote.reduce((a, b) => a + b, 0) / flowVote.length, 1);
+  // the measured queue: on the road it stands on, and a little at the checkpoint it leads to; one vote
+  const queueVote: number[] = [];
+  const addLine = (line: Line | null, at: Part, to: keyof Stages, k: string) => {
+    if (!line) return;
+    const min = line[0], w = TRUST.queue * line[1];
+    const here = quiet[at] + (at === to ? min * (1 + QUEUE_BOOTHS) : min), next = quiet[to] + min * QUEUE_BOOTHS;
+    add(at, here, w);
+    if (at !== to) add(to, next, w);
+    seen(k);
+    queueVote.push(at === to ? here / usual[at] : (here + next) / (usual[at] + usual[to]));
+  };
+  addLine(before, first, first, 'flow');
+  addLine(onBridge, 'bridge', second, 'flow');
+  addLine(onCam, 'bridge', second, 'cams');
+  if (queueVote.length) vote(queueVote.reduce((a, b) => a + b, 0) / queueVote.length, 1);
   // the buses likewise: one vote, and only when they point the same way (else none)
   if (busVote.length && (busVote.every((r) => r <= 1 - AGREE_BY) || busVote.every((r) => r >= 1 + AGREE_BY))) vote(busVote.reduce((a, b) => a + b, 0) / busVote.length, 1);
   // a checkpoint LTA reports as jammed pulls strongly towards its jam time. Motorbikes queue there too, unless the
@@ -391,8 +434,14 @@ function parts(i: DriveInputs, live: string[]) {
     // an LTA "reported" jam where the road readings show the approach clear counts only as likely (v1.6.6): LTA left
     // one up at the Second Link's JB checkpoint in all 288 checks of 24–25 Dec 2026 while the maps showed it clear
     const f = i.flow?.[p];
-    const lvl = i.jams?.[p] === 2 && ok(f) && f <= 1 && fresh(age.flow) > 0 ? 1 : i.jams?.[p];
-    if (lvl && add(p, JAM_FLOOR[i.crossing][lvl], lvl === 2 ? TRUST.jamReported : TRUST.jamLikely, bikesJammed)) seen('jam');
+    const lines = (p === first ? [before] : [onBridge, onCam]).filter((l) => l != null);
+    const lvl = i.jams?.[p] === 2 && !lines.length && ok(f) && f <= 1 && fresh(age.flow) > 0 ? 1 : i.jams?.[p];
+    // where the queue itself is measured (v1.6.14), the longest one decides instead: up to a minute likely, from 3 as
+    // reported; as the readings fade, the report stands again
+    const seenLong = Math.max(0, ...lines.map(([min, w]) => w * clamp((min - 1) / 2, 0, 1)));
+    const sure = lvl !== 2 ? 0 : 1 - Math.max(0, ...lines.map((l) => l[1])) + seenLong;
+    const [, likely, reported] = JAM_FLOOR[i.crossing];
+    if (lvl && add(p, likely + (reported - likely) * sure, TRUST.jamLikely + (TRUST.jamReported - TRUST.jamLikely) * sure, bikesJammed)) seen('jam');
   }
 
   // two or more separate live readings that clearly agree against the usual (all 25%+ quieter, or all 25%+ busier),
@@ -410,8 +459,6 @@ function parts(i: DriveInputs, live: string[]) {
   // buildings) towards its quiet time + that delay. Where no other live reading covers the part, as on the Johor side
   // of the Second Link, it counts double. Before the camera floors, so a floor sees the bridge or road TomTom raised.
   if (i.ttParts) {
-    const c0 = C0[i.crossing][i.direction], b0 = Math.min(B0[i.crossing], c0 * 0.6);
-    const quiet: Record<Part, number> = { road: A0[i.crossing], sg: (c0 - b0) * share, bridge: b0, jb: (c0 - b0) * (1 - share) };
     for (const p of ['road', 'sg', 'bridge', 'jb'] as const) {
       const delay = i.ttParts[p];
       if (!ok(delay) || !(delay > 0)) continue;
@@ -443,7 +490,6 @@ function parts(i: DriveInputs, live: string[]) {
   const left = ok(i.ttDelay) ? i.ttDelay - placed : null;
   if (ok(left) && left > 0.5) {
     const moto = i.mode === 'moto';
-    const c0 = C0[i.crossing][i.direction], b0 = Math.min(B0[i.crossing], c0 * 0.6);
     const quietCp = moto ? (c0 - b0) * 0.6 + b0 * 0.8 : c0;
     const over = Math.max(0, out.sg + out.bridge + out.jb - quietCp);
     const x = Math.min(out.road, A0[i.crossing] * m.road) + left - over;
@@ -461,7 +507,7 @@ function parts(i: DriveInputs, live: string[]) {
 // what each live condition adds: the estimate with it, minus the estimate without it
 const WITHOUT: Record<string, Partial<DriveInputs>> = {
   incident: { incidents: null }, rain: { rainMm: null }, holiday: { holiday: null }, crowd: { crowd: null },
-  bridge: { bridge: null }, queue: { slowKmLocal: null }, jb: { jbKmh: null }, jam: { jams: { sg: 0, jb: 0 } }, tomtom: { ttDelay: null, ttParts: null }, cams: { cams: null, camFloors: null },
+  bridge: { bridge: null }, queue: { slowKmLocal: null }, jb: { jbKmh: null }, jam: { jams: { sg: 0, jb: 0 } }, tomtom: { ttDelay: null, ttParts: null }, cams: { cams: null, camFloors: null, camQueue: null },
 };
 
 /** every live condition that can show as a reason chip */

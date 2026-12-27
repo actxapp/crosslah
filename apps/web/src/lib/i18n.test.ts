@@ -116,6 +116,28 @@ describe('the road part by part (v1.6.7)', async () => {
   });
 });
 
+describe('the queue length is named (v1.6.14)', async () => {
+  const { credits } = await import('../legal/credits');
+  it('in every language, right after the traffic maps line', () => {
+    const at = HOW.en.sections[1]!.p.findIndex((p) => p.includes('public traffic maps every 5 minutes'));
+    expect(HOW.en.sections[1]!.p[at + 1]).toBe("Where the traffic maps, or LTA's camera on the Causeway, show how long the car queue is, the driving time can use that length directly, at walking pace. It then counts more than the usual time and the buses. For the Second Link it can also use close-up maps, which may show TomTom traffic data; only the newest reading of them is kept.");
+    const all = Object.keys(DICTS).map((lang) => HOW[lang as Lang].sections[1]!.p);
+    for (const p of all) {
+      expect(p).toHaveLength(HOW.en.sections[1]!.p.length);
+      expect(p[at + 1]).toContain('LTA');
+      expect(p[at + 1]).toContain('TomTom');
+    }
+    expect(new Set(all.map((p) => p[at + 1])).size).toBe(all.length);
+  });
+  it('what the page says about not storing or sharing TomTom is only about the live reading for your own screen', () => {
+    for (const lang of Object.keys(DICTS)) expect(JSON.stringify(HOW[lang as Lang])).not.toMatch(/never use TomTom|TomTom\\?'s figures are not stored|tidak menggunakan TomTom|Angka TomTom tidak|不使用 TomTom|TomTom 的数据不会|TomTom-ஐப் பயன்படுத்துவதில்லை|TomTom தரவு சேமிக்கப்படுவதில்லை/);
+  });
+  it('in the credits', () => {
+    expect(credits().sections.flatMap((s) => s.p).join(' ')).toContain('They can also use how long the car queue on the maps is.');
+    expect(credits().sections.find((s) => s.h === 'Road condition')!.p[1]).toMatch(/close-up maps, which may show TomTom traffic data.*keeps only the newest reading/);
+  });
+});
+
 describe('v1.6.8 share sheet words', () => {
   const LOOK_IDS = ['classic', 'night', 'strait', 'big', 'flap', 'kopi', 'stamp', 'festive'] as const;
   for (const lang of ['en', 'ms', 'zh', 'ta'] as const) {

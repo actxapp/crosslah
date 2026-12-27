@@ -1,5 +1,5 @@
-// What today's-times pictures show: the board as twelve LTA-only answers (direction × crossing × mode, no TomTom, not
-// this visitor's own board) and the logo gauge. Moved out of the old StoryShare (v1.6.8): the share button and the
+// What today's-times pictures show: the board as twelve answers from the published data (direction × crossing × mode, no
+// live TomTom reading, not this visitor's own board) and the logo gauge. Moved out of the old StoryShare (v1.6.8): the share button and the
 // sheet both draw from it.
 import { useApp } from '../lib/store';
 import type { Crossing, Direction } from '../lib/types';

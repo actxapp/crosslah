@@ -77,3 +77,45 @@ describe('road readings in the snapshot (v1.6.6)', () => {
     expect(withoutFlow(null)).toBeNull();
   });
 });
+
+describe('queue length in the snapshot (v1.6.14)', () => {
+  const iso = (min: number) => new Date(now - min * 60_000).toISOString();
+  const trips = { causeway_jb_to_sg: { at: iso(4), before: 6, bridge: 12.4 }, second_link_sg_to_jb: { at: iso(4), before: null, bridge: 24 } };
+  const on: LtaDocs = { ...docs, snapshot: { ...snapshot, queue: { rate: 12, trips } } };
+  const cam = (n: number, min = 3) => ({ generated_at: '', source: '', attribution: '', frames: [], counts: { '2701': { sg: [n, iso(min)], jb: [40, iso(min)] } } }) as unknown as NonNullable<LtaDocs['cameras']>;
+  it('reads the minutes of its own trip only', () => {
+    const i = driveInputs(on, 'causeway', 'jb_to_sg', 'car', now);
+    expect(i.queue).toEqual({ before: 6, bridge: 12.4 });
+    expect(i.ages?.queue).toBeCloseTo(4);
+    expect(driveInputs(on, 'second_link', 'sg_to_jb', 'car', now).queue).toEqual({ before: null, bridge: 24 });
+    expect(driveInputs(on, 'causeway', 'sg_to_jb', 'car', now).queue).toBeNull();
+  });
+  it('the bridge camera: 4 vehicles is no queue, 26 the full 1.66 km, only coming back over the Causeway', () => {
+    const q = (n: number) => driveInputs({ ...on, cameras: cam(n) }, 'causeway', 'jb_to_sg', 'car', now).camQueue;
+    expect(q(2)).toBe(0);
+    expect(q(4)).toBe(0);
+    expect(q(15)).toBeCloseTo(1.66 * 12 / 2, 5);
+    expect(q(26)).toBeCloseTo(1.66 * 12, 5);
+    expect(q(40)).toBeCloseTo(1.66 * 12, 5);
+    expect(driveInputs({ ...on, cameras: cam(26, 7) }, 'causeway', 'jb_to_sg', 'car', now).ages?.camQueue).toBeCloseTo(7);
+    expect(driveInputs({ ...on, cameras: cam(26) }, 'causeway', 'sg_to_jb', 'car', now).camQueue).toBeNull();
+    expect(driveInputs({ ...on, cameras: cam(26) }, 'second_link', 'jb_to_sg', 'car', now).camQueue).toBeNull();
+  });
+  it('switched off, the camera length is not used either', () => {
+    const i = driveInputs({ ...docs, cameras: cam(26) }, 'causeway', 'jb_to_sg', 'car', now);
+    expect(i.camQueue).toBeNull();
+    expect(i.queue).toBeNull();
+  });
+  it('a queue with no reading time never counts', () => {
+    const s = { ...snapshot, queue: { rate: 12, trips: { causeway_jb_to_sg: { at: '', before: 12, bridge: 12 } } } };
+    expect(ltaMinutes({ ...docs, snapshot: s }, 'causeway', 'jb_to_sg', 'car', now)).toBe(ltaMinutes(docs, 'causeway', 'jb_to_sg', 'car', now));
+  });
+  it('withoutFlow drops the maps but keeps the switch, so the camera (LTA) still counts', () => {
+    const s = withoutFlow(on.snapshot)!;
+    expect(s.queue).toEqual({ rate: 12, trips: {} });
+    expect(withoutFlow(snapshot)!.queue ?? null).toBeNull();
+    const i = driveInputs({ ...on, snapshot: s, cameras: cam(26) }, 'causeway', 'jb_to_sg', 'car', now);
+    expect(i.queue).toBeNull();
+    expect(i.camQueue).toBeCloseTo(1.66 * 12, 5);
+  });
+});

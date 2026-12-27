@@ -734,3 +734,112 @@ describe('road readings: the flow factor (v1.6.6)', () => {
     expect(estimateDrive({ ...sl, mode: 'moto', flow: { jb: 2 } }).stages.jb).toBeCloseTo(car * 0.6, 5);
   });
 });
+
+describe('queue length from the camera and the traffic maps (v1.6.14)', () => {
+  const back: DriveInputs = { ...base, direction: 'jb_to_sg', roadNow: null };
+  const sum = (i: DriveInputs) => { const e = estimateDrive(i); return e.road + e.checkpoints; };
+  it("no queue reading gives exactly today's estimate", () => {
+    for (const i of [base, back, { ...back, mode: 'moto' as const }, { ...back, cams: { bridge: 1.2 }, jbKmh: [8, 14] as [number, number], bridge: [9, 6] as [number, number] }]) {
+      expect(estimateDrive({ ...i, queue: null, camQueue: null })).toEqual(estimateDrive(i));
+      expect(estimateDrive({ ...i, queue: { before: 10, bridge: 15 }, camQueue: 15, ages: { queue: 20, camQueue: 20 } }).stages).toEqual(estimateDrive(i).stages);
+    }
+  });
+  it('switched off, the totals are those of v1.6.13', () => {
+    const i: DriveInputs = { ...back, F: 2.5, slowKmLocal: null, jbKmh: [8, 14], bridge: [9, 6], cams: { bridge: 1.2 }, sgShare: 0.4 };
+    expect(sum(i)).toBeCloseTo(59.672, 2);
+    expect(sum({ ...i, mode: 'moto' })).toBeCloseTo(38.903, 2);
+    expect(sum({ crossing: 'second_link', direction: 'sg_to_jb', mode: 'car', F: 2, roadNow: 30, slowKmLocal: 1, jbKmh: null, bridge: null, jams: { sg: 0, jb: 2 }, ttParts: { bridge: 6 }, ttDelay: 9 })).toBeCloseTo(61.32, 2);
+  });
+  it('the maps are used one way only: a measured queue replaces the slower-than-usual factor of its parts', () => {
+    const q = { ...back, queue: { before: null, bridge: 12 } };
+    expect(estimateDrive({ ...q, flow: { sg: 2, bridge: 2 } }).stages).toEqual(estimateDrive(q).stages);
+    expect(estimateDrive({ ...q, flow: { jb: 2 } }).stages.jb).toBeGreaterThan(estimateDrive(q).stages.jb);
+  });
+  it('an LTA reported jam comes back gradually as the measured queue grows from 1 to 3 minutes', () => {
+    const at = (bridge: number) => sum({ ...base, crossing: 'second_link', roadNow: 27, F: 2, jams: { sg: 0, jb: 2 }, queue: { bridge } });
+    expect(at(1.01) - at(0.99)).toBeLessThan(0.5);
+    expect(at(2)).toBeGreaterThan(at(1));
+    expect(at(3)).toBeGreaterThan(at(2));
+  });
+  it("the measured queue, not the slower-than-usual factor, decides whether LTA's report stands", () => {
+    const sl: DriveInputs = { ...base, crossing: 'second_link', roadNow: 27, F: 2, jams: { sg: 0, jb: 2 }, queue: { bridge: 15 } };
+    expect(estimateDrive({ ...sl, flow: { jb: 1 } }).stages).toEqual(estimateDrive(sl).stages);
+    const cw: DriveInputs = { ...back, F: 1.5, jams: { sg: 2, jb: 0 }, queue: { bridge: 20 } };
+    expect(estimateDrive({ ...cw, flow: { sg: 1 } }).stages).toEqual(estimateDrive(cw).stages);
+  });
+  it('the time does not jump when the last queue reading reaches 20 minutes', () => {
+    const cases: DriveInputs[] = [
+      { ...back, F: 2.5, jbKmh: [4, 14], bridge: [12, 6], queue: { before: 0, bridge: 0 } },
+      { ...base, crossing: 'second_link', roadNow: 27, F: 2, jams: { sg: 0, jb: 2 }, queue: { bridge: 0 } },
+      { ...back, F: 2, jams: { sg: 2, jb: 0 }, camQueue: 15 },
+      // a long camera queue going stale beside maps that are fresh and clear
+      { ...back, F: 2, jams: { sg: 2, jb: 0 }, camQueue: 15, queue: { bridge: 0 } },
+    ];
+    for (const [n, i] of cases.entries()) {
+      const at = (a: number) => sum({ ...i, ages: { queue: n === 3 ? 0 : a, camQueue: a } });
+      expect(Math.abs(at(19.95) - at(20)), `case ${n}`).toBeLessThan(0.6);
+    }
+  });
+  it('a queue counts on a holiday and with all of the usual on one side', () => {
+    for (const extra of [{ holiday: 1.3 }, { sgShare: 0 }, { sgShare: 1 }]) {
+      const d = sum({ ...back, ...extra, queue: { bridge: 20 } }) - sum({ ...back, ...extra, queue: { bridge: 0 } });
+      expect(d).toBeCloseTo(24 * 3 / 4, 1);
+    }
+  });
+  it('a full bridge adds its minutes to the bridge and a fifth to the checkpoint after it, not to the other side', () => {
+    const e = estimateDrive({ ...back, queue: { bridge: 20 } }), q = estimateDrive(back);
+    // the usual (weight 1) and the maps (3): at the quiet hour both start from the same quiet time
+    expect(e.stages.bridge - q.stages.bridge).toBeCloseTo(20 * 3 / 4, 5);
+    expect(e.stages.sg - q.stages.sg).toBeCloseTo(4 * 3 / 4, 5);
+    expect(e.stages.jb).toBeCloseTo(q.stages.jb, 5);
+    expect(e.live).toEqual(['flow']);
+  });
+  it('a queue before the first checkpoint counts there', () => {
+    const e = estimateDrive({ ...back, queue: { before: 10 } }), q = estimateDrive(back);
+    expect(e.stages.jb - q.stages.jb).toBeCloseTo(12 * 3 / 4, 5);
+    expect(e.stages.bridge).toBeCloseTo(q.stages.bridge, 5);
+    const out = estimateDrive({ ...base, crossing: 'second_link', roadNow: 27, queue: { bridge: 10 } }), q2 = estimateDrive({ ...base, crossing: 'second_link', roadNow: 27 });
+    expect(out.stages.jb).toBeGreaterThan(q2.stages.jb);
+    expect(out.stages.sg).toBeCloseTo(q2.stages.sg, 5);
+  });
+  it('an empty road pulls down an hour that is usually busy for buses', () => {
+    const night = { ...back, F: 4 };
+    expect(sum({ ...night, queue: { before: 0, bridge: 0 }, camQueue: 0 })).toBeLessThan(0.7 * sum(night));
+  });
+  it('an empty bridge on the camera says nothing about the Johor side', () => {
+    const night = { ...back, F: 4 };
+    expect(estimateDrive({ ...night, camQueue: 0 }).stages.jb).toBeCloseTo(estimateDrive(night).stages.jb, 5);
+  });
+  it('the camera counts once: its length replaces its share of the usual, and shows as the cameras', () => {
+    const e = estimateDrive({ ...back, camQueue: 15 });
+    expect(estimateDrive({ ...back, camQueue: 15, cams: { bridge: 1 } }).stages).toEqual(e.stages);
+    expect(e.live).toEqual(['cams']);
+    expect(e.reasons.map((r) => r.k)).toEqual(['cams']);
+    expect(e.reasons[0]!.add).toBeGreaterThan(8);
+  });
+  it('buses count a quarter as much once the queue itself is measured', () => {
+    const buses = { jbKmh: [4, 14] as [number, number], bridge: [12, 6] as [number, number] };
+    const before = sum({ ...back, ...buses }) - sum(back);
+    const after = sum({ ...back, ...buses, queue: { before: 0, bridge: 0 } }) - sum({ ...back, queue: { before: 0, bridge: 0 } });
+    expect(after).toBeGreaterThan(0);
+    expect(after).toBeLessThan(before / 4);
+  });
+  it('an LTA reported jam counts as likely where no queue is seen, and fully where one is', () => {
+    const sl: DriveInputs = { ...base, crossing: 'second_link', roadNow: 27 };
+    const at = (lvl: 1 | 2, bridge: number | null) => estimateDrive({ ...sl, jams: { sg: 0, jb: lvl }, queue: { bridge } }).stages.jb;
+    expect(at(2, 0)).toBeCloseTo(at(1, 0), 5);
+    expect(at(2, 8)).toBeGreaterThan(at(1, 8));
+    expect(at(2, null)).toBeGreaterThan(at(1, null));
+    // the camera sees a queue the maps do not: the report stands
+    const cw = (lvl: 1 | 2) => estimateDrive({ ...back, jams: { sg: lvl, jb: 0 }, queue: { bridge: 0 }, camQueue: 10 }).stages.sg;
+    expect(cw(2)).toBeGreaterThan(cw(1));
+  });
+  it('motorbikes: scaled like the rest', () => {
+    const car = estimateDrive({ ...back, queue: { bridge: 20 } }).stages.bridge;
+    expect(estimateDrive({ ...back, mode: 'moto', queue: { bridge: 20 } }).stages.bridge).toBeCloseTo(car * 0.8, 5);
+  });
+  it('never more than 30 minutes for one stretch, and a broken reading counts for nothing', () => {
+    expect(estimateDrive({ ...back, queue: { bridge: 90 } }).stages).toEqual(estimateDrive({ ...back, queue: { bridge: 30 } }).stages);
+    expect(estimateDrive({ ...back, queue: { before: NaN, bridge: -3 }, camQueue: NaN })).toEqual(estimateDrive(back));
+  });
+});

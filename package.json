@@ -1,7 +1,7 @@
 {
   "name": "crosslah",
   "private": true,
-  "version": "1.6.13",
+  "version": "1.6.14",
   "type": "module",
   "workspaces": [
     "apps/web",

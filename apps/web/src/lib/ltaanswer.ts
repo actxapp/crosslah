@@ -1,4 +1,4 @@
-// The time for one trip and mode from the published LTA-side docs alone (no TomTom, no easing), shared by the app
+// The time for one trip and mode from the published docs alone (no live TomTom reading, no easing), shared by the app
 // (useDriveEstimate, useAnswer) and the Worker's hourly log behind "past weeks" on the hour chart (v1.6.0).
 import type { AdvisoriesDoc, CamerasDoc, Crossing, Direction, HistoryDoc, Mode, Network, Snapshot, StopsDoc } from './types';
 import { bikesFew, bridgeCrawlNow, camsAge, checkpointJams, crowdNow, estimateDrive, floorsOf, jamSigns, slowLocalKm, type DriveInputs } from './drive';
@@ -14,10 +14,15 @@ export type LtaDocs = {
 export const ROAD: Record<Crossing, [string, string]> = { causeway: ['bke_woodlands', 'BKE → Woodlands'], second_link: ['aye_tuas', 'AYE → Tuas'] };
 export const BRIDGE: Record<Direction, string> = { sg_to_jb: 'cw_bus_sg_jb', jb_to_sg: 'cw_bus_jb_sg' };
 
-/** The snapshot without the road readings' factors: for what must stay on LTA-side data alone ("past weeks"). */
-export const withoutFlow = (s: Snapshot | null): Snapshot | null => (s ? { ...s, flow: null } : null);
+/** The snapshot without the road readings: for what must stay on LTA-side data alone ("past weeks"). An empty `queue`
+ *  stays while its switch is on, because the bridge camera's queue is LTA's (v1.6.14). */
+export const withoutFlow = (s: Snapshot | null): Snapshot | null => (s ? { ...s, flow: null, queue: s.queue ? { ...s.queue, trips: {} } : null } : null);
 
-/** Everything estimateDrive needs for this trip now, from the docs. TomTom is never read here (ttDelay/ttParts null):
+/** v1.6.14: LTA's bridge camera (2701) sees the whole Causeway. Cars, lorries and buses towards Singapore in one frame:
+ *  1 to 4 with no queue, about 26 with all lanes full (frames looked at 23-27 Dec 2026). */
+const BRIDGE_CAM = { id: '2701', empty: 4, full: 26, km: 1.66 } as const;
+
+/** Everything estimateDrive needs for this trip now, from the docs. The live TomTom reading is not in here (ttDelay/ttParts null):
  *  the app adds this visitor's own reading afterwards. */
 export function driveInputs(d: LtaDocs, c: Crossing, direction: Direction, mode: 'car' | 'moto', now: number): DriveInputs {
   const { snapshot, advisories, cameras, history: h } = d;
@@ -41,6 +46,8 @@ export function driveInputs(d: LtaDocs, c: Crossing, direction: Direction, mode:
   const slowKm = direction === 'sg_to_jb' ? slowLocalKm(advisories, c, now) : null;
   const crawl = bridgeCrawlNow(advisories, c, direction, now);
   const flow = snapshot?.flow?.trips?.[`${c}_${direction}`] ?? null;
+  const line = snapshot?.queue?.trips?.[`${c}_${direction}`] ?? null, rate = snapshot?.queue?.rate ?? 0;
+  const cam = c === 'causeway' && direction === 'jb_to_sg' && rate > 0 ? cameras?.counts?.[BRIDGE_CAM.id]?.sg ?? null : null;
   return {
     crossing: c, direction, mode,
     F: quietest > 0 ? usualNow / quietest : null,
@@ -61,6 +68,8 @@ export function driveInputs(d: LtaDocs, c: Crossing, direction: Direction, mode:
       crowd: minsSince(Date.parse(snapshot?.computed_at ?? snapshot?.generated_at ?? '')), cams: q ? camsAge(Object.values(q).map(([, at]) => at), now) : null,
       // no time: stale (fresh() gives 0), so factors without a reading time never count
       flow: flow ? minsSince(Date.parse(snapshot?.flow?.at ?? '')) ?? 1e9 : null,
+      queue: line ? minsSince(Date.parse(line.at)) ?? 1e9 : null,
+      camQueue: cam ? minsSince(Date.parse(cam[1])) ?? 1e9 : null,
     },
     sgShare: usualNow > 0 ? usualSg / usualNow : null,
     jams: checkpointJams(snapshot?.incidents?.filter((i) => i.crossing === c), advisories?.notices?.filter((n) => n.crossing === c), c, direction, now, crawl,
@@ -69,6 +78,8 @@ export function driveInputs(d: LtaDocs, c: Crossing, direction: Direction, mode:
     ttDelay: null,
     ttParts: null,
     flow,
+    queue: line ? { before: line.before, bridge: line.bridge } : null,
+    camQueue: cam ? rate * BRIDGE_CAM.km * Math.min(1, Math.max(0, (cam[0] - BRIDGE_CAM.empty) / (BRIDGE_CAM.full - BRIDGE_CAM.empty))) : null,
   };
 }
 

@@ -146,7 +146,7 @@ function StopLine({ o }: { o: JourneyOption }) {
 
 /** LTA speed bands on the SG half of the bridge, this trip's direction; readings over 10 minutes old are not used */
 
-/** tt: this visitor's TomTom delay (and where it is), for their own board only (the header gauge never uses TomTom, so it is the same for all).
+/** tt: this visitor's TomTom delay (and where it is), for their own board only (the header gauge never uses this live reading, so it is the same for all).
  *  raw: the estimate as worked out this minute, not eased (the admin check page).
  *  mine: this visitor's own board cell, eased under its own key (driveKeys), so TomTom can come and go smoothly. */
 export function useDriveEstimate(c: Crossing, mode: Mode, dir?: Direction, tt?: Pick<TomTom, 'delay' | 'parts'> | null, raw = false, mine = false) {
@@ -251,13 +251,13 @@ export function useHourAdj(c: Crossing, offset: number, dir?: Direction) {
   };
 }
 
-/** The quicker crossing for a mode on LTA data only (no TomTom): Plan and Trends open on it when nothing is picked. */
+/** The quicker crossing for a mode on the published data only (no live TomTom reading): Plan and Trends open on it when nothing is picked. */
 export function useQuickest(mode: Mode): Crossing {
   const cw = useAnswer('causeway', mode), sl = useAnswer('second_link', mode);
   return quickestCrossing(cw.m, sl.m);
 }
 
-/** "Saves 9 min" under the quicker crossing (v1.6.0): from LTA-only answers, like useQuickest, so TomTom never decides it. */
+/** "Saves 9 min" under the quicker crossing (v1.6.0): from the published data, like useQuickest, so the live TomTom reading never decides it. */
 export function useSaves(mode: Mode) {
   const cw = useAnswer('causeway', mode), sl = useAnswer('second_link', mode);
   return mode === 'walk' ? null : savesMin(cw.m, sl.m);

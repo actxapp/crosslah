@@ -58,6 +58,6 @@ describe('shownLive (v1.6.6): the road readings shape the time but are never lis
   });
   it('the How text no longer says shared numbers stay on LTA data alone', () => {
     for (const h of Object.values(HOW)) expect(h.sections[1]!.p.join(' ')).toContain('TomTom');
-    expect(HOW.en.sections[1]!.p.join(' ')).toContain('the logo gauge and anything you share never use TomTom');
+    expect(HOW.en.sections[1]!.p.join(' ')).toContain('the logo gauge and anything you share never use this reading');
   });
 });
