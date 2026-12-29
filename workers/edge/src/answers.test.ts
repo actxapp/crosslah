@@ -78,6 +78,19 @@ describe('queue length: logged beside the old time (v1.6.14)', () => {
     const trips = { causeway_jb_to_sg: { at: old, before: 12, bridge: 12 }, second_link_sg_to_jb: { at, before: null, bridge: null } };
     expect(trialRows(docs, history as never, null, { rate: 12, trips }, now)).toEqual([]);
   });
+  it('v1.8.0: the time with the queue on every trip sits beside the other, also on a trip road_queue() leaves out', () => {
+    const all = { rate: 12, trips: { ...queue.trips, causeway_sg_to_jb: { at, before: 20, bridge: 10 } } };
+    const rows = trialRows(docs, history as never, null, queue, now, all);
+    expect(rows.map((r) => `${r.trip}/${r.mode}`)).toEqual(['causeway_sg_to_jb/car', 'causeway_sg_to_jb/moto', 'causeway_jb_to_sg/car', 'causeway_jb_to_sg/moto']);
+    for (const r of rows) {
+      expect(r.with_all).toBeGreaterThan(r.without);
+      expect(r.with_queue).toBe(r.trip === 'causeway_sg_to_jb' ? null : r.with_all);
+    }
+    // an old reading, or none: no third time, and no row for it alone
+    const old = new Date(now - 3 * 3600_000).toISOString();
+    expect(trialRows(docs, history as never, null, null, now, { rate: 12, trips: { causeway_sg_to_jb: { at: old, before: 20, bridge: 10 } } })).toEqual([]);
+    expect(trialRows(docs, history as never, null, queue, now, null).every((r) => r.with_all === null)).toBe(true);
+  });
   it('the camera alone is enough for a Causeway row', () => {
     const rows = trialRows({ ...(docs as object), cameras } as never, history as never, null, { rate: 12, trips: {} }, now);
     expect(rows.map((r) => r.trip)).toEqual(['causeway_jb_to_sg', 'causeway_jb_to_sg']);
@@ -91,12 +104,14 @@ describe('when the hourly logs run', () => {
     expect(new Set(Object.values(LOG_AT)).size).toBe(3);
     for (const m of Object.values(LOG_AT)) { expect(busy(m), `minute ${m}`).toBe(false); expect(m).toBeGreaterThan(25); expect(m).toBeLessThan(50); }
   });
-  it('the Worker uses these minutes, and asks for the queue without settings', () => {
+  it('the Worker uses these minutes, and asks for the queue as it was and on every trip', () => {
     const src = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
     expect(src).toContain('if (m === LOG_AT.forecast) jobs.push(logForecasts(env)');
     expect(src).toContain('if (m === LOG_AT.answers) jobs.push(logAnswers(env)');
     expect(src).toContain('if (m === LOG_AT.trial) jobs.push(logTrial(env)');
-    expect(src).toContain("read('road_queue')");
+    // each by name, so turning "all" on later never makes the two the same
+    expect(src).toContain("read('road_queue', { p_all: false })");
+    expect(src).toContain("read('road_queue', { p_all: true })");
     expect(src).not.toMatch(/p_close/);
   });
 });

@@ -34,8 +34,8 @@ begin
   q := road_queue();
   if q->'trips'->'second_link_jb_to_sg'->'bridge' is distinct from 'null'::jsonb then raise exception 'an old bridge reading counts: %', q; end if;
   if (q->'trips'->'second_link_jb_to_sg'->>'before')::numeric is distinct from 0 then raise exception 'the other stretch: %', q; end if;
-  -- the close-ups are gone (v1.6.16): one function without settings, and nothing in it reads their table
-  if (select count(*) from pg_proc where proname = 'road_queue') <> 1 or to_regprocedure('public.road_queue()') is null then raise exception 'the old road_queue is still there'; end if;
+  -- the close-ups are gone (v1.6.16): one function, whose only setting is p_all (v1.8.0), and nothing in it reads their table
+  if (select count(*) from pg_proc where proname = 'road_queue') <> 1 or to_regprocedure('public.road_queue(boolean)') is null then raise exception 'the old road_queue is still there'; end if;
   if (select prosrc from pg_proc where proname = 'road_queue') ~ 'road_close' then raise exception 'the close-ups are still read'; end if;
   -- the switch
   if build_snapshot()->'queue' is distinct from 'null'::jsonb then raise exception 'on without a switch'; end if;
@@ -60,6 +60,6 @@ begin
     jsonb_build_object('trip', 'second_link_jb_to_sg', 'mode', 'car', 'hour', date_trunc('hour', now()), 'without', 20)));
   if (select count(*) from answer_trial where hour = date_trunc('hour', now())) <> 2 then raise exception 'trial rows'; end if;
   if (select with_queue from answer_trial where mode = 'car' and hour = date_trunc('hour', now())) is distinct from 45 then raise exception 'with_queue'; end if;
-  if has_function_privilege('anon', 'public.road_queue()', 'execute') then raise exception 'anon can call road_queue'; end if;
-  if not has_function_privilege('service_role', 'public.road_queue()', 'execute') then raise exception 'the Worker cannot call road_queue'; end if;
+  if has_function_privilege('anon', 'public.road_queue(boolean)', 'execute') then raise exception 'anon can call road_queue'; end if;
+  if not has_function_privilege('service_role', 'public.road_queue(boolean)', 'execute') then raise exception 'the Worker cannot call road_queue'; end if;
 end $$;

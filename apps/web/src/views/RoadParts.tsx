@@ -1,7 +1,7 @@
 // v1.6.7: the dashboard's road readings on screen, part by part (spec 2026-12-25-road-strip-design.md). Every colour also
 // has its word; with no fresh reading (or the server's switch off) nothing here shows and the screens look as before.
 import { useApp } from '../lib/store';
-import { checkpoints, clearer, freshTrip, roadChange, roadPartsFor, worstRoad, type RoadPart } from '../lib/roads';
+import { checkpoints, clearer, freshTrip, queueNow, roadChange, roadPartsFor, shorter, worstRoad, type QueueNow, type RoadPart } from '../lib/roads';
 import type { Crossing, Direction, Mode, RoadLevel, RoadRead } from '../lib/types';
 import { type T } from '../lib/i18n';
 
@@ -78,13 +78,60 @@ function ThinRoad({ c, d, read, mode }: { c: Crossing; d: Direction; read: RoadR
   );
 }
 
-/** Idea 3, inside the trip card's details: both crossings' roads now, and which is clearer. */
+/** v1.8.0: one crossing's queue: its length, whether it grows, the road drawn to the scale both crossings share (`max` km)
+ *  and filled from the checkpoint each stretch leads to, then every stretch in words. */
+function QueueRow({ c, d, q, max }: { c: Crossing; d: Direction; q: QueueNow; max: number }) {
+  const { t } = useApp();
+  const len = (km: number) => (km ? t.queueKmLen(km.toFixed(1)) : t.queueNone);
+  const sg = t.queueBefore(t.ckShort[c === 'causeway' ? 'wdl' : 'tuas']), jb = t.queueBefore(t.jbShort);
+  const name = (p: RoadPart) => (p === 3 ? t.stageBridge : (p === 1) === (d === 'sg_to_jb') ? sg : jb);
+  return (
+    <div className="q-row">
+      <p className="q-head"><b>{t[c]}</b><strong>{q.km ? (q.open ? t.queueLeast : t.queueAbout)(q.km.toFixed(1)) : t.queueNone}</strong></p>
+      {q.trend ? <p className="q-was" style={{ color: q.trend > 0 ? 'var(--l4-ink)' : 'var(--l1-ink)' }}>{t.queueWas(q.trend > 0, len(q.was!))}</p> : null}
+      <div className="q-lane" aria-hidden="true">
+        {q.parts.map((p) => (
+          <span key={p.part} style={{ flexBasis: `${(p.len / max * 100).toFixed(2)}%` }}>
+            <i className="q-slow" style={{ width: `${Math.min(100, p.slow / p.len * 100)}%` }} />
+            <i className="q-jam" style={{ width: `${Math.min(100, p.jam / p.len * 100)}%` }} />
+          </span>
+        ))}
+      </div>
+      {q.parts.length > 1 ? <ul className="q-where">{q.parts.map((p) => <li key={p.part}>{`${name(p.part)} ${p.km ? len(p.km) : t.roadLvlIn[0]}`}</li>)}</ul> : null}
+    </div>
+  );
+}
+
+/** "Queue to JB now": how long the queue is at both crossings, and which is shorter. Bus: "Queue on the bridge now". */
+function QueueBoth({ a, b }: { a: QueueNow; b: QueueNow }) {
+  const { t, direction, mode } = useApp();
+  const bus = mode === 'bus';
+  const max = Math.max(...[a, b].map((q) => q.parts.reduce((s, p) => s + p.len, 0)));
+  const which = shorter(a, b);
+  return (
+    <div className="both-roads both-queue">
+      <div className="q-title">
+        <p className="both-h">{bus ? t.queueBridge : direction === 'sg_to_jb' ? t.queueToJb : t.queueToSg}</p>
+        {a.km || b.km ? <span className="q-key" aria-hidden="true"><i className="q-jam" />{t.roadLvl[3]}<i className="q-slow" />{t.roadLvl[2]}</span> : null}
+      </div>
+      <QueueRow c="causeway" d={direction} q={a} max={max} />
+      <QueueRow c="second_link" d={direction} q={b} max={max} />
+      {which ? <p className="both-say">{which === 'none' ? (bus ? t.queueBridgeNone : t.queueNoneBoth) : which === 'same' ? (bus ? t.queueBridgeSame : t.queueSame)
+        : (bus ? t.queueBridgeShorter : t.queueShorter)(t[which === 'a' ? 'causeway' : 'second_link'])}</p> : null}
+    </div>
+  );
+}
+
+/** Idea 3, inside the trip card's details: both crossings' roads now, and which is clearer. The queue in
+ *  km is shown instead when it is known for both (v1.8.0): the words alone called 3.6 km of queue clearer than 2.3. */
 export function BothCrossings() {
   const { t, snapshot, direction, now, mode } = useApp();
   if (mode === 'walk') return null;
   const bus = mode === 'bus', out = direction === 'sg_to_jb';
   const a = freshTrip(snapshot, 'causeway', direction, now), b = freshTrip(snapshot, 'second_link', direction, now);
   if (!a || !b) return null;
+  const qa = queueNow(snapshot, 'causeway', direction, now, mode), qb = queueNow(snapshot, 'second_link', direction, now, mode);
+  if (qa && qb) return <QueueBoth a={qa} b={qb} />;
   const which = clearer(a.r[0]!, b.r[0]!, roadPartsFor(mode));
   const name = t[which === 'a' ? 'causeway' : 'second_link'];
   return (

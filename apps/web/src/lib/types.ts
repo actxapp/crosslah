@@ -104,8 +104,10 @@ export interface Snapshot {
    *  switch is on. */
   queue?: { rate: number; trips: Partial<Record<string, { at: string; before: number | null; bridge: number | null }>> } | null;
   /** v1.6.7: the road level of each of a trip's five parts, its reads from the last 30 minutes, newest first; only while
-   *  the server's switch is on. */
-  roads?: { trips: Partial<Record<string, { at: string; r: RoadRead[] }>> } | null;
+   *  the server's switch is on. v1.8.0, only while the switch for the length is on too: `q`, for the road before the first
+   *  checkpoint, the bridge and the road before the second, km slow, km jammed and km long (null: not read); `was`, the
+   *  km of queue on each half an hour before. Read them with queueNow() (roads.ts). */
+  roads?: { trips: Partial<Record<string, { at: string; r: RoadRead[]; q?: ([number, number, number] | null)[]; was?: (number | null)[] | null }>> } | null;
   incidents?: { crossing: string; type: string; message: string }[];
 }
 export interface StopsDoc {
@@ -190,8 +192,9 @@ export interface HistoryDoc {
   /** v1.7.0: mode -> the average of those per kind of day and hour, 3+ days */
   usual_kinds?: Partial<Record<Mode, UsualCell[]>>;
 }
-/** [place in daykind.ts KINDS, hour, level before the first checkpoint, on the bridge, before the second, days] */
-export type KindCell = [number, number, RoadLevel | null, RoadLevel | null, RoadLevel | null, number];
+/** [place in daykind.ts KINDS, hour, level before the first checkpoint, on the bridge, before the second, days]; v1.8.0,
+ *  while the switch for the length is on, also the usual km of queue on those three (null: under 3 days) */
+export type KindCell = [number, number, RoadLevel | null, RoadLevel | null, RoadLevel | null, number, (number | null)?, (number | null)?, (number | null)?];
 /** [place in daykind.ts KINDS, hour, minutes, days] */
 export type UsualCell = [number, number, number, number];
 

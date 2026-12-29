@@ -12,7 +12,7 @@ import { Pills } from '../ui';
 import { modeLevel, type Level } from '../lib/levels';
 import { quickestCrossing, shownCrossing } from '../lib/nav';
 import { KINDS, KIND_DAYS, dayKind, dayTag, kindLink, readyOn, schoolOnly, type DayKind } from '../lib/daykind';
-import { FIRST_HR, fullDays, kindCells, partLevel, queueSpan, runs, sgMidnight } from '../lib/planday';
+import { FIRST_HR, fullDays, kindCells, longestKm, partLevel, usualKm, queueSpan, runs, sgMidnight } from '../lib/planday';
 import type { Series } from '../lib/forecast';
 import { worstWindow } from '../lib/peak';
 import { roadPartsFor } from '../lib/roads';
@@ -142,6 +142,25 @@ function HeatDays({ rows, level, label, about, what }: { rows: Row[]; level: (m:
   );
 }
 
+/** v1.8.0: how long the queue usually is, by hour, for the kind of day picked. Bus: on the bridge. */
+function UsualKm({ s, kind, mode, what }: { s: PlanSide; kind: DayKind; mode: Mode; what: string }) {
+  const { t, lang, now } = useApp();
+  const w = PLAN_WORDS[lang], km = usualKm(s.h?.kinds?.cells, kind, roadPartsFor(mode)), top = km && longestKm(km);
+  if (!km || !top) return null;
+  const hour = new Date(now + 8 * 3600_000).getUTCHours(), today = kind === dayKind(now) && hour >= FIRST_HR;
+  const say = (x: number) => (x ? t.queueKmLen(x.toFixed(1)) : t.queueNone);
+  return (
+    <div className="usual-km">
+      <h3 className="chart-h">{w.kmH}</h3>
+      <p>{top === 'none' ? w.kmNone : w.kmSay(hourText(top.hr, lang), t.queueAbout(top.km.toFixed(1)).replace(/ (?=\S+$)/, '\u00a0'))}</p>
+      {top === 'none' ? null : (
+        <HourChart what={what} label={w.kmH} now={today ? hour : null} rest={today && km[hour] != null ? hour : top.hr} step={1} fmt={say}
+          bars={ROAD_HOURS.map((h) => ({ h, m: km[h] ?? null, level: 0 as const, say: w.usual }))} />
+      )}
+    </div>
+  );
+}
+
 /** Where the queue usually stands, per kind of day: a strip per part of the road, never the booths. Bus: the bridge only
  *  (own lanes near the checkpoints). Walking: nothing to show. */
 function QueuePlace({ s, mode }: { s: PlanSide; mode: Mode }) {
@@ -186,6 +205,7 @@ function QueuePlace({ s, mode }: { s: PlanSide; mode: Mode }) {
           </div>
           <p className="status-legend" aria-hidden="true">{([0, 1, 2, 3] as const).map((l) => <span key={l}><i className="heat-cell" style={{ background: levelBg(l) }} />{t.roadLvl[l]}</span>)}</p>
           <p className="muted small">{w.fromDays(n)}{schoolOnly(from, to) ? ` ${w.schoolOnly}` : ''}</p>
+          <UsualKm s={s} kind={kind} mode={mode} what={`${s.c}:${direction}:${mode}:${kind}`} />
         </>
       )}
     </section>

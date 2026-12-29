@@ -360,11 +360,14 @@ function parts(i: DriveInputs, live: string[]) {
     return true;
   };
 
+  /** minutes LTA's road reading already runs over the quiet road: the start of the queue the maps measure there too */
+  let ltaOver = 0;
   // LTA expressway time and slow local roads (SG → JB), plus incident minutes LTA's time does not show yet
   if (ltaRoad) {
     const w = TRUST.road * fresh(age.road);
     let x = ok(i.roadNow) ? A0[i.crossing] * clamp(i.roadNow / FREE[i.crossing], 0.8, 4) : roadUsual;
     if (ok(i.slowKmLocal)) x += SLOW_MIN_PER_KM * i.slowKmLocal;
+    ltaOver = Math.max(0, x - A0[i.crossing]) * fresh(age.road);
     // incident minutes LTA's time does not show yet: what it runs over the usual already covers them (v1.6.4: a time
     // under the usual no longer adds the gap back, which kept a free-flowing expressway at its usual peak time)
     x += Math.max(0, inc - Math.max(0, x - roadUsual));
@@ -410,18 +413,20 @@ function parts(i: DriveInputs, live: string[]) {
     if (ok(f) && add(p, usual[p] * clamp(f, 0.6, 2.5), TRUST.flow * fresh(age.flow))) { seen('flow'); flowVote.push(f); }
   }
   if (flowVote.length) vote(flowVote.reduce((a, b) => a + b, 0) / flowVote.length, 1);
-  // the measured queue: on the road it stands on, and a little at the checkpoint it leads to; one vote
+  // the measured queue: on the road it stands on, and a little at the checkpoint it leads to; one vote. `counted`: of its
+  // minutes, those another reading already gave the road before (v1.8.0): the longer of the two counts, not the sum. Never
+  // more than that: LTA's road weighs a little more than the maps, so more delay there must not shorten the trip
   const queueVote: number[] = [];
-  const addLine = (line: Line | null, at: Part, to: keyof Stages, k: string) => {
+  const addLine = (line: Line | null, at: Part, to: keyof Stages, k: string, counted = 0) => {
     if (!line) return;
     const min = line[0], w = TRUST.queue * line[1];
     const here = quiet[at] + (at === to ? min * (1 + QUEUE_BOOTHS) : min), next = quiet[to] + min * QUEUE_BOOTHS;
-    add(at, here, w);
+    add(at, here - Math.min(min, counted), w);
     if (at !== to) add(to, next, w);
     seen(k);
     queueVote.push(at === to ? here / usual[at] : (here + next) / (usual[at] + usual[to]));
   };
-  addLine(before, first, first, 'flow');
+  addLine(before, first, first, 'flow', ltaOver);
   addLine(onBridge, 'bridge', second, 'flow');
   addLine(onCam, 'bridge', second, 'cams');
   if (queueVote.length) vote(queueVote.reduce((a, b) => a + b, 0) / queueVote.length, 1);

@@ -13,7 +13,7 @@ import { driveKeys, easable, smoothEstimate } from '../lib/smooth';
 import { confText, isLive, shownLive } from '../lib/live';
 import { recentNotices } from '../lib/notices';
 import { freshItems, type FreshKey } from '../lib/fresh';
-import { freshTrip, roadPartsFor } from '../lib/roads';
+import { freshTrip, queueNow, roadPartsFor } from '../lib/roads';
 import { BoardRoad, BothCrossings, RoadChangeLine, levelBg, levelInk, useRoadNow } from './RoadParts';
 import { bayWait, CONF_OF, crowdOf, leadsWithRange, modeRange, spreadOf } from '../lib/sure';
 import { busCrossing, WALK_MIN } from '../lib/bus';
@@ -228,7 +228,7 @@ export type Answer = {
   /** bus: minutes between the two checkpoint queues now (bay wait + ride over), and left out of the door-to-door trip */
   bus?: { between: number; outside: number };  /** v1.6.0: whether the card leads with the range (unsure) or one number, and the shared checkpoint times behind it */
   /** car and motorbike (v1.6.0): the queue standing on the bridge or the road into the SG checkpoint, in km */
-  queue?: { where: 'bridge' | 'road'; km: number } | null;
+  queue?: { where: 'bridge' | 'road' | 'all' | 'least'; km: number } | null;
   /** v1.6.0: when each source behind this time was read (epoch ms), for "LTA 2 min ago · cameras 1 min ago" */
   srcs?: { k: FreshKey; at: number | null }[];
   lead?: 'range' | 'number';
@@ -259,7 +259,9 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
     const parts = { to: drive.road, first: out ? st.sg : st.jb, bridge: st.bridge, second: out ? st.jb : st.sg, onward: 0 };
     const spread = spreadOf(snapshot?.zones, Object.keys(h?.ciq_typical ?? {}));
     const [lo, hi] = modeRange(m, { conf: drive.conf, ckpt: st.sg + st.jb, spread, waitMax: null }); // the bridge is ranged on confidence
-    const queue = queueLine(direction, direction === 'sg_to_jb' ? slowLocalKm(advisories, c, now) : null, bridgeKmNow(advisories, c, direction, now));
+    // one length on the card: the whole queue from the maps where it is known (v1.8.0), as in "Queue to JB now"; else LTA's
+    const all = queueNow(snapshot, c, direction, now, mode);
+    const queue = all ? (all.km >= 0.3 ? { where: all.open ? 'least' as const : 'all' as const, km: all.km } : null) : queueLine(direction, direction === 'sg_to_jb' ? slowLocalKm(advisories, c, now) : null, bridgeKmNow(advisories, c, direction, now));
     const roadAt = (k: string) => (snapshot?.road?.[k] ? snapshot.road[k]![2] * 1000 : null);
     const q = cameras?.queues?.[`${c}_${direction}`];
     const ltaAt = Math.max(roadAt(ROAD[c][0]) ?? 0, c === 'causeway' ? roadAt(BRIDGE[direction]) ?? 0 : 0, advisories?.bridges ? Date.parse(advisories.bridges.at) || 0 : 0) || null;

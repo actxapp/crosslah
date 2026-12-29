@@ -142,6 +142,8 @@ Since v1.7.1 what people share is weighed before it counts, because anyone who p
 - **The Worker.** `/session` answers only our own pages, 10 a minute per IP; `/hello` 10 a minute; an IPv6 address counts by its network. Script tools are refused by name on every route that counts or stores; `/data` also refuses a "new Chrome" that does not behave like one.
 - **What stays possible.** A determined person can copy the published numbers. With 5 or more solved bot checks someone can still shift a time a little, down as well as up, within those limits, or make up a "last bus left".
 
+Since v1.8.0 the app can say how long the queue is, in km. `queue_km()` adds up the slow and jammed road on the three stretches of each trip (before the first checkpoint, the bridge, before the second), and the road further back when the first stretch is full. While `app_config` key `queue_km` is `"on"`, the trip details show "Queue to JB now" for both crossings (a bus: the bridge alone), and Trends the usual length by hour. It starts off, and turning it on or off needs no release. `road_queue(true)` uses the same readings for the car and motorbike time on every trip, Causeway to JB included; the Worker logs that time each hour as `answer_trial.with_all`, and visitors get it only once `road_queue` in `app_config` has `"all": true`. The dashboard's migration `20270103120000_admin_road_timeline.sql` must be applied first. Design: `docs/superpowers/specs/2026-12-30-queue-every-trip-design.md`.
+
 ## Brand assets
 
 The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
@@ -154,7 +156,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.7.1**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.8.0**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

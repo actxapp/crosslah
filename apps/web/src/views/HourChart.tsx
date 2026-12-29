@@ -9,7 +9,7 @@ import { useApp } from '../lib/store';
  *  ("usual", "forecast"): after its minutes, and a ~ before them */
 export type HourBar = { h: number; m: number | null; level: Level; est?: boolean; past?: boolean; say?: string };
 
-export function HourChart({ bars, now, label, above, onPick, what, rest, spans }: {
+export function HourChart({ bars, now, label, above, onPick, what, rest, spans, fmt, step: grid = 10 }: {
   bars: HourBar[];
   /** the current hour, marked "Now"; null on another day */
   now: number | null;
@@ -25,12 +25,16 @@ export function HourChart({ bars, now, label, above, onPick, what, rest, spans }
   rest?: number | null;
   /** names under the axis for stretches of bars, in order: [name, number of bars] */
   spans?: [string, number][];
+  /** a value in words, when it is not minutes; and what the top of the scale is rounded up to */
+  fmt?: (m: number) => string;
+  step?: number;
 }) {
   const { t, lang } = useApp();
+  const say = fmt ?? ((m: number) => `${Math.round(m)} ${t.min}`);
   const [sel, setSel] = useState<number | null>(null);
   useEffect(() => setSel(null), [what]);
   const vals = bars.flatMap((b) => (b.m == null ? [] : [b.m]));
-  const top = Math.max(10, Math.ceil(Math.max(...vals, 0) / 10) * 10);
+  const top = Math.max(grid, Math.ceil(Math.max(...vals, 0) / grid) * grid);
   const pick = (i: number | null) => { setSel(i); onPick?.(i == null ? null : bars[i]!.h); };
   const at = (e: PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -54,23 +58,23 @@ export function HourChart({ bars, now, label, above, onPick, what, rest, spans }
     <div className="hour-chart">
       <p className="hour-read" aria-live="polite">
         {read ? (
-          <><strong>{hourLabel(read.h, lang)}</strong> {read.m == null ? t.noData : <><b>{read.say ? '~' : ''}{Math.round(read.m)}</b> {t.min}{read.level && !read.past ? <> · {t.level[read.level]}</> : null}</>}{read.say && read.m != null ? <span className="muted"> · {read.say}</span> : null}</>
+          <><strong>{hourLabel(read.h, lang)}</strong> {read.m == null ? t.noData : <>{fmt ? <b>{read.say && read.m ? '~' : ''}{fmt(read.m)}</b> : <><b>{read.say ? '~' : ''}{Math.round(read.m)}</b> {t.min}</>}{read.level && !read.past ? <> · {t.level[read.level]}</> : null}</>}{read.say && read.m != null ? <span className="muted"> · {read.say}</span> : null}</>
         ) : peak && quick ? (
-          <>{t.peakAt} <strong>{hourLabel(peak.h, lang)}</strong> <span className="muted">~{Math.round(peak.m!)} {t.min}</span> &nbsp; {t.quickAt} <strong>{hourLabel(quick.h, lang)}</strong> <span className="muted">~{Math.round(quick.m!)} {t.min}</span></>
+          <>{t.peakAt} <strong>{hourLabel(peak.h, lang)}</strong> <span className="muted">~{say(peak.m!)}</span> &nbsp; {t.quickAt} <strong>{hourLabel(quick.h, lang)}</strong> <span className="muted">~{say(quick.m!)}</span></>
         ) : <span className="muted">{t.noDayData}</span>}
       </p>
       {above}
       <div className="hour-bars" role="slider" tabIndex={0} aria-label={label}
         aria-valuemin={bars[0]?.h ?? 0} aria-valuemax={bars[bars.length - 1]?.h ?? 23} aria-valuenow={read?.h ?? now ?? bars[0]?.h ?? 0}
-        aria-valuetext={read ? `${hourLabel(read.h, lang)}: ${read.m == null ? t.noData : `${Math.round(read.m)} ${t.min}`}${read.say ? `, ${read.say}` : ''}` : t.tapBar}
+        aria-valuetext={read ? `${hourLabel(read.h, lang)}: ${read.m == null ? t.noData : say(read.m)}${read.say ? `, ${read.say}` : ''}` : t.tapBar}
         onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); pick(at(e)); }}
         onPointerMove={(e) => { if (e.buttons) pick(at(e)); }}
         onKeyDown={key}>
-        <span className="hour-top" aria-hidden="true">{top} {t.min}</span>
+        <span className="hour-top" aria-hidden="true">{say(top)}</span>
         {bars.map((b, i) => (
           <span key={b.h} aria-hidden="true"
             className={`hb ${b.m == null ? 'none' : b.past ? 'past' : `s${b.level}`}${b.est ? ' est' : ''}${sel === i ? ' sel' : ''}`}
-            style={{ height: `${b.m == null ? 4 : Math.max(6, (b.m / top) * 100)}%`, animationDelay: `${i * 20}ms` }} />
+            style={{ height: `${b.m == null ? 4 : Math.max(b.m > 0 || !fmt ? 6 : 2, (b.m / top) * 100)}%`, animationDelay: `${i * 20}ms` }} />
         ))}
         {nowIdx >= 0 ? <span className="seek now" aria-hidden="true" style={{ left: `calc(${(nowIdx / bars.length) * 100}% - 3px)`, width: `calc(${100 / bars.length}% + 6px)` }}><b>{t.nowTag}</b></span> : null}
       </div>

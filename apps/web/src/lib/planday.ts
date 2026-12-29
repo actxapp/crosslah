@@ -163,6 +163,26 @@ const COL: Record<RoadPart, 2 | 3 | 4> = { 1: 2, 3: 3, 4: 4 };
 export const kindCells = (cells: KindCell[] | null | undefined, kind: DayKind) => (cells ?? []).filter((x) => KINDS[x[0]] === kind);
 export const partLevel = (x: KindCell | undefined, p: RoadPart): RoadLevel | null => x?.[COL[p]] ?? null;
 
+/** v1.8.0: the usual queue in km by hour of a kind of day, the stretches added up and rounded to 0.1 (under 0.2: none, as in
+ *  roads.ts); an hour is null when one of them has too few days. Null: no lengths at all (the server's switch is off). */
+export function usualKm(cells: KindCell[] | null | undefined, kind: DayKind, parts: readonly RoadPart[]): Series | null {
+  const AT = { 1: 6, 3: 7, 4: 8 } as const, by = new Map(kindCells(cells, kind).map((x) => [x[1], x]));
+  const s = Array.from({ length: 24 }, (_, h): number | null => {
+    const km = parts.map((p) => by.get(h)?.[AT[p]] ?? null);
+    if (!km.length || km.some((x) => x == null)) return null;
+    const sum = Math.round(km.reduce<number>((a, b) => a + b!, 0) * 10) / 10;
+    return sum < 0.2 ? 0 : sum;
+  });
+  return s.some((x) => x != null) ? s : null;
+}
+/** The hour with the longest usual queue, from 5 am; 'none': no queue at any hour; null: an hour is not known yet, and it
+ *  could be the longest. */
+export function longestKm(s: Series): { hr: number; km: number } | 'none' | null {
+  let best: { hr: number; km: number } | null = null;
+  for (let hr = FIRST_HR; hr < 24; hr++) { const km = s[hr]; if (km == null) return null; if (!best || km > best.km) best = { hr, km }; }
+  return best && best.km === 0 ? 'none' : best;
+}
+
 /** One sentence for a kind of day: the part that is Slow or worse for most hours, and its longest such stretch (`to` is
  *  the hour it ends). 'light': slowing at most; 'clear': nothing at all; null: no hours kept. */
 export function queueSpan(cells: KindCell[] | null | undefined, kind: DayKind, parts: readonly RoadPart[]): { part: RoadPart; from: number; to: number } | 'clear' | 'light' | null {

@@ -649,11 +649,12 @@ async function logForecasts(env: Env) {
 }
 
 /** Hourly (v1.6.6): the trial. The car and motorbike times as they are, and beside them with the road readings' factors
- *  and with the measured queue, whatever the switches say (answers.ts trialRows). */
+ *  and with the measured queue, as it was and on every trip (v1.8.0), whatever the switches say (answers.ts trialRows). */
 async function logTrial(env: Env) {
-  const read = (fn: string) => rpc(env, fn).then((r) => r.json()).catch((e) => { console.error(`${fn}:`, e instanceof Error ? e.name : 'error'); return null; });
-  const [{ docs, history }, flow, queue] = await Promise.all([ltaDocs(env), read('road_flow'), read('road_queue')]);
-  const trial = trialRows(docs as never, history as never, flow as never, queue as never, Date.now());
+  const read = (fn: string, args?: unknown) => rpc(env, fn, args).then((r) => r.json()).catch((e) => { console.error(`${fn}:`, e instanceof Error ? e.name : 'error'); return null; });
+  const [{ docs, history }, flow, queue, all] = await Promise.all([
+    ltaDocs(env), read('road_flow'), read('road_queue', { p_all: false }), read('road_queue', { p_all: true })]);
+  const trial = trialRows(docs as never, history as never, flow as never, queue as never, Date.now(), all as never);
   if (trial.length) await rpc(env, 'log_answer_trial', { p: trial });
 }
 

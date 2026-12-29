@@ -80,6 +80,10 @@ describe('privacy', () => {
     await db.query('begin');
     try { await db.query(readFileSync(new URL('./road-queue.sql', import.meta.url), 'utf8')); } finally { await db.query('rollback'); }
   });
+  it('the queue on every trip and its km: nothing new without the switches, a stretch not read is not clear (v1.8.0)', async () => {
+    await db.query('begin');
+    try { await db.query(readFileSync(new URL('./queue-every-trip.sql', import.meta.url), 'utf8')); } finally { await db.query('rollback'); }
+  });
   it('made-up shared crossings cannot move the published times far', async () => {
     await db.query('begin');
     try { await db.query(readFileSync(new URL('./shared-data-safety.sql', import.meta.url), 'utf8')); } finally { await db.query('rollback'); }

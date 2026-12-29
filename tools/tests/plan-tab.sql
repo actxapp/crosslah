@@ -18,8 +18,8 @@ begin
   if not found then insert into app_config values ('road_parts', '"on"'); end if;
   delete from admin_road_reads; delete from forecast_hourly;
   -- 28 whole days at 1.5 (slow), the bridge clear, the second checkpoint unread; today and the skipped day jammed all over
-  insert into admin_road_reads (trip, at, parts)
-  select 'causeway_jb_to_sg', g at time zone 'Asia/Singapore', case when g::date >= y then array[3, 3, 3, 3, 3]::real[] else array[1.5, 3, 0.1, 'NaN', 3]::real[] end
+  insert into admin_road_reads (trip, at, mix, parts)
+  select 'causeway_jb_to_sg', g at time zone 'Asia/Singapore', array_fill(-1::smallint, array[20]), case when g::date >= y then array[3, 3, 3, 3, 3]::real[] else array[1.5, 3, 0.1, 'NaN', 3]::real[] end
   from generate_series((y - 28)::timestamp, sg_now(), interval '30 minutes') g;
   select doc into d from road_kind_usuals(array['causeway_jb_to_sg', 'second_link_jb_to_sg']);
   if (select count(*) from road_kind_usuals(array['causeway_jb_to_sg', 'second_link_jb_to_sg'])) <> 1 then raise exception 'a trip without readings has a row'; end if;

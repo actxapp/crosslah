@@ -86,6 +86,7 @@ describe('the road part by part (v1.6.7)', async () => {
       expect(t.roadLvlIn).toHaveLength(4);
       for (const w of [...t.roadLvl, ...t.roadLvlIn, t.bridgeSubj, t.bridgeWhere, t.worseH, t.easingH,
         t.boardRoadClear, t.bothH, t.bothSame, t.srcMaps, ...Object.values(t.ckShort), t.roadIn('x'), t.beforeSg, t.beforeJb,
+        t.queueToJb, t.queueToSg, t.queueNone, t.queueSame, t.queueNoneBoth, t.jbShort, t.queueKmLen('1.2'), t.queueAbout('1.2'), t.queueBefore('x'), t.queueWas(true, 'x'), t.queueWas(false, 'x'), t.queueShorter('x'), t.queueKm(1.2, 'all'), t.queueKm(1.2, 'least'), t.queueLeast('1.2'), t.queueBridge, t.queueBridgeSame, t.queueBridgeNone, t.queueBridgeShorter('x'),
         t.roadToSubj('x'), t.roadToWhere('x'), t.roadToShort('x'), t.changeBody('a', 'b', 'c', 5), t.boardRoad('a', 'b'), t.bothClearer('x')]) {
         expect(w.trim().length, lang).toBeGreaterThan(0);
         expect(w).not.toMatch(/Crosslah/);
@@ -105,10 +106,10 @@ describe('the road part by part (v1.6.7)', async () => {
     expect(t.roadIn('Clear')).toBe('Road in: Clear');
   });
   it('How says the trip card shows the road part by part', () => {
-    expect(HOW.en.sections[1]!.p).toContain('crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is, and shows the road part by part in the trip card.');
+    expect(HOW.en.sections[1]!.p).toContain('crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is, and shows the road part by part, or the km of queue before the booths, in the trip card.');
   });
   it('Credits no longer says the maps are not shown, and says only crosslah!\'s own words are', () => {
-    expect(flat(credits())).toContain("crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is. The maps themselves are never shown: the app shows crosslah!'s own word for each part of a trip (clear, slowing, slow or jammed), and the driving times use how much slower or quicker than usual each part is.");
+    expect(flat(credits())).toContain("crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is. The maps themselves are never shown: the app shows crosslah!'s own word for each part of a trip (clear, slowing, slow or jammed) or how many km of queue crosslah! works out from them, and the driving times use how much slower or quicker than usual each part is.");
     expect(flat(credits())).not.toContain('The maps are not shown in the app');
   });
 });

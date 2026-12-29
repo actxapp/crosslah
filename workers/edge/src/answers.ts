@@ -37,10 +37,11 @@ export const LOG_AT = { forecast: 31, answers: 41, trial: 49 } as const;
 
 /** The car and motorbike time as before, and beside it with the road readings' factors (v1.6.6) and with the measured
  *  queue (v1.6.14), for the owner to compare before a switch is turned on. `flow` and `queue` come straight from
- *  road_flow() and road_queue(), whatever the switches say. null: nothing fresh was read for that trip. */
-export type TrialRow = { trip: string; mode: 'car' | 'moto'; hour: string; without: number; with_flow: number | null; with_queue: number | null };
+ *  road_flow() and road_queue(), whatever the switches say; `all` is road_queue() with every trip and the road further
+ *  back (v1.8.0). null: nothing fresh was read for that trip. */
+export type TrialRow = { trip: string; mode: 'car' | 'moto'; hour: string; without: number; with_flow: number | null; with_queue: number | null; with_all: number | null };
 
-export function trialRows(docs: Omit<LtaDocs, 'history'>, history: Record<string, LtaDocs['history']>, flow: Snapshot['flow'], queue: Snapshot['queue'], now: number): TrialRow[] {
+export function trialRows(docs: Omit<LtaDocs, 'history'>, history: Record<string, LtaDocs['history']>, flow: Snapshot['flow'], queue: Snapshot['queue'], now: number, all: Snapshot['queue'] = null): TrialRow[] {
   const hour = new Date(Math.floor(now / 3600_000) * 3600_000).toISOString();
   if (!docs.snapshot) return [];
   const base: Snapshot = { ...docs.snapshot, flow: null, queue: null };
@@ -49,13 +50,15 @@ export function trialRows(docs: Omit<LtaDocs, 'history'>, history: Record<string
     const trip = `${c}_${d}`;
     const at = (extra: Partial<Snapshot>): LtaDocs => ({ ...docs, snapshot: { ...base, ...extra }, history: history[trip] ?? null });
     const hasFlow = Object.keys(flow?.trips?.[trip] ?? {}).length > 0;
-    const measured = !!queue && hasQueue(driveInputs(at({ queue }), c, d, 'car', now));
-    if (!hasFlow && !measured) continue;
+    const measured = (q: Snapshot['queue']) => !!q && hasQueue(driveInputs(at({ queue: q }), c, d, 'car', now));
+    const hasBase = measured(queue), hasAll = measured(all);
+    if (!hasFlow && !hasBase && !hasAll) continue;
     for (const mode of ['car', 'moto'] as const) {
       const without = ltaMinutes(at({}), c, d, mode, now);
       const with_flow = hasFlow ? ltaMinutes(at({ flow }), c, d, mode, now) : null;
-      const with_queue = measured ? ltaMinutes(at({ queue }), c, d, mode, now) : null;
-      if (without != null && (with_flow != null || with_queue != null)) out.push({ trip, mode, hour, without, with_flow, with_queue });
+      const with_queue = hasBase ? ltaMinutes(at({ queue }), c, d, mode, now) : null;
+      const with_all = hasAll ? ltaMinutes(at({ queue: all }), c, d, mode, now) : null;
+      if (without != null && (with_flow != null || with_queue != null || with_all != null)) out.push({ trip, mode, hour, without, with_flow, with_queue, with_all });
     }
   }
   return out;

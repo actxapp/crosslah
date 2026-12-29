@@ -151,7 +151,7 @@ const en = {
   fbTick: 'One more step: tick the box at the bottom of the screen to send it.', fbErr: "Couldn't send. Check your connection and try again.", fbTooMany: 'Please wait a minute before sending again.', fbNeed: 'Pick a face or write a message.',
 
   shareImage: 'Share as image', storyTip: 'In Instagram, add a link sticker to crosslah.app',
-  driveEst: (lo: number, hi: number) => `${lo}–${hi}`, driveEstTag: 'estimate', worstNow: (hi: number) => `If it gets worse: up to ${hi} min`, savesMin: (n: number) => `Saves ${n} min`, rushEve: 'The evening before a holiday is usually the busiest.', rushReturn: 'The last afternoon of a holiday is usually the busiest coming back.', srcLta: 'LTA', srcCams: 'cameras', srcCrowd: 'shared times', agoMin: (n: number) => (n < 1 ? 'just now' : `${n} min ago`), queueKm: (km: number, where: 'bridge' | 'road') => `Queue about ${km} km ${where === 'bridge' ? 'on the bridge' : 'on the road to the checkpoint'}`, crowdSpread: (n: number) => `${n} people shared their time, leaving at different times`, crowdTogether: (n: number) => `${n} people shared their time, mostly leaving together`,
+  driveEst: (lo: number, hi: number) => `${lo}–${hi}`, driveEstTag: 'estimate', worstNow: (hi: number) => `If it gets worse: up to ${hi} min`, savesMin: (n: number) => `Saves ${n} min`, rushEve: 'The evening before a holiday is usually the busiest.', rushReturn: 'The last afternoon of a holiday is usually the busiest coming back.', srcLta: 'LTA', srcCams: 'cameras', srcCrowd: 'shared times', agoMin: (n: number) => (n < 1 ? 'just now' : `${n} min ago`), queueKm: (km: number, where: 'bridge' | 'road' | 'all' | 'least') => `Queue ${where === 'least' ? 'at least' : 'about'} ${km} km ${where === 'all' || where === 'least' ? 'in all' : where === 'bridge' ? 'on the bridge' : 'on the road to the checkpoint'}`, crowdSpread: (n: number) => `${n} people shared their time, leaving at different times`, crowdTogether: (n: number) => `${n} people shared their time, mostly leaving together`,
   driveEstSub: 'Rough time to clear both checkpoints',
   driveBasis: (live: boolean): string => (live ? 'Based on the usual weekly pattern and live expressway traffic.' : 'Based on the usual weekly pattern only. No live traffic reading for this direction right now.'),
   driveNote: 'There is no live queue data for cars inside the checkpoints, so this is a rough guide. Check the cameras before you set off.',
@@ -183,6 +183,12 @@ const en = {
   boardRoad: (lvl: string, where: string) => `Road: ${lvl} ${where}`, boardRoadClear: 'Road: clear all the way',
   boardBridgeClear: 'Bridge: clear', bothBridgeH: 'Both bridges now', bothBridgeClearer: (c: string) => `The ${c} bridge is clearer right now`,
   bothBridgeSame: 'Both bridges look about the same right now',
+  // v1.8.0: the queue in km. "No queue" is about the road: the maps do not tell the booths apart
+  queueToJb: 'Queue to JB now', queueToSg: 'Queue to Singapore now', jbShort: 'JB', queueBefore: (n: string) => `Before ${n}`,
+  queueKmLen: (km: string) => `${km} km`, queueAbout: (km: string) => `about ${km} km`, queueLeast: (km: string) => `at least ${km} km`, queueNone: 'no queue',
+  queueWas: (more: boolean, was: string) => `${more ? 'Growing' : 'Shrinking'}: ${was} half an hour ago`,
+  queueShorter: (c: string) => `The ${c} has the shorter queue right now`, queueSame: 'Both queues are about the same right now', queueNoneBoth: 'No queue on either road right now',
+  queueBridge: 'Queue on the bridge now', queueBridgeShorter: (c: string) => `The ${c} bridge has the shorter queue right now`, queueBridgeSame: 'Both bridges have about the same queue right now', queueBridgeNone: 'No queue on either bridge right now',
   bothH: 'Both crossings now', beforeSg: 'Before SG checkpoint', beforeJb: 'Before JB checkpoint', bothClearer: (c: string) => `${c}'s road is clearer right now`, bothSame: 'Both roads look about the same right now',
   srcMaps: 'road maps',
 };
@@ -330,7 +336,7 @@ const ms: Dict = {
   fbTick: 'Satu langkah lagi: tandakan kotak di bahagian bawah skrin untuk menghantarnya.', fbErr: 'Tidak dapat dihantar. Semak sambungan anda dan cuba lagi.', fbTooMany: 'Sila tunggu seminit sebelum menghantar lagi.', fbNeed: 'Pilih wajah atau tulis mesej.',
 
   shareImage: 'Kongsi sebagai gambar', storyTip: 'Di Instagram, tambah pelekat pautan ke crosslah.app',
-  driveEstTag: 'anggaran', worstNow: (hi: number) => `Jika bertambah teruk: sehingga ${hi} min`, savesMin: (n: number) => `Jimat ${n} min`, rushEve: 'Petang sebelum cuti biasanya paling sesak.', rushReturn: 'Petang hari terakhir cuti biasanya paling sesak untuk pulang.', srcLta: 'LTA', srcCams: 'kamera', srcCrowd: 'masa dikongsi', agoMin: (n: number) => (n < 1 ? 'baru sahaja' : `${n} min lalu`), queueKm: (km: number, where: 'bridge' | 'road') => `Barisan kira-kira ${km} km ${where === 'bridge' ? 'di atas jambatan' : 'di jalan ke pusat pemeriksaan'}`, crowdSpread: (n: number) => `${n} orang berkongsi masa mereka, keluar pada masa berbeza`, crowdTogether: (n: number) => `${n} orang berkongsi masa mereka, kebanyakannya keluar bersama`, driveEstSub: 'Anggaran masa melepasi kedua-dua pusat pemeriksaan',
+  driveEstTag: 'anggaran', worstNow: (hi: number) => `Jika bertambah teruk: sehingga ${hi} min`, savesMin: (n: number) => `Jimat ${n} min`, rushEve: 'Petang sebelum cuti biasanya paling sesak.', rushReturn: 'Petang hari terakhir cuti biasanya paling sesak untuk pulang.', srcLta: 'LTA', srcCams: 'kamera', srcCrowd: 'masa dikongsi', agoMin: (n: number) => (n < 1 ? 'baru sahaja' : `${n} min lalu`), queueKm: (km: number, where: 'bridge' | 'road' | 'all' | 'least') => `Barisan ${where === 'least' ? 'sekurang-kurangnya' : 'kira-kira'} ${km} km ${where === 'all' || where === 'least' ? 'semuanya' : where === 'bridge' ? 'di atas jambatan' : 'di jalan ke pusat pemeriksaan'}`, crowdSpread: (n: number) => `${n} orang berkongsi masa mereka, keluar pada masa berbeza`, crowdTogether: (n: number) => `${n} orang berkongsi masa mereka, kebanyakannya keluar bersama`, driveEstSub: 'Anggaran masa melepasi kedua-dua pusat pemeriksaan',
   driveBasis: (live) => (live ? 'Berdasarkan corak mingguan biasa dan trafik lebuh raya langsung.' : 'Berdasarkan corak mingguan biasa sahaja. Tiada bacaan trafik langsung untuk arah ini sekarang.'),
   driveNote: 'Tiada data barisan langsung untuk kereta di dalam pusat pemeriksaan, jadi ini panduan kasar. Semak kamera sebelum bertolak.',
   motoNote: 'Motosikal menggunakan lorong sendiri yang biasanya lebih cepat. Anggaran ini mengambil kira perkara itu.',
@@ -361,6 +367,11 @@ const ms: Dict = {
   boardRoad: (lvl: string, where: string) => `Jalan: ${lvl} ${where}`, boardRoadClear: 'Jalan: lancar sepanjang jalan',
   boardBridgeClear: 'Jambatan: lancar', bothBridgeH: 'Kedua-dua jambatan sekarang', bothBridgeClearer: (c: string) => `Jambatan ${c} lebih lancar sekarang`,
   bothBridgeSame: 'Kedua-dua jambatan lebih kurang sama sekarang',
+  queueToJb: 'Barisan ke JB sekarang', queueToSg: 'Barisan ke Singapura sekarang', jbShort: 'JB', queueBefore: (n: string) => `Sebelum ${n}`,
+  queueKmLen: (km: string) => `${km} km`, queueAbout: (km: string) => `kira-kira ${km} km`, queueLeast: (km: string) => `sekurang-kurangnya ${km} km`, queueNone: 'tiada barisan',
+  queueWas: (more: boolean, was: string) => `${more ? 'Bertambah' : 'Berkurang'}: ${was} setengah jam lalu`,
+  queueShorter: (c: string) => `Barisan di ${c} lebih pendek sekarang`, queueSame: 'Kedua-dua barisan lebih kurang sama sekarang', queueNoneBoth: 'Tiada barisan di kedua-dua jalan sekarang',
+  queueBridge: 'Barisan di atas jambatan sekarang', queueBridgeShorter: (c: string) => `Barisan di jambatan ${c} lebih pendek sekarang`, queueBridgeSame: 'Barisan di kedua-dua jambatan lebih kurang sama sekarang', queueBridgeNone: 'Tiada barisan di kedua-dua jambatan sekarang',
   beforeSg: 'Sebelum pemeriksaan SG', beforeJb: 'Sebelum pemeriksaan JB', bothH: 'Kedua-dua laluan sekarang', bothClearer: (c: string) => `Jalan ${c} lebih lancar sekarang`, bothSame: 'Kedua-dua jalan lebih kurang sama sekarang',
   srcMaps: 'peta jalan',
 };
@@ -508,7 +519,7 @@ const zh: Dict = {
   fbTick: '还差一步：请勾选屏幕下方的方框即可发送。', fbErr: '发送失败。请检查网络后再试。', fbTooMany: '请等一分钟再发送。', fbNeed: '请选一个表情或写留言。',
 
   shareImage: '分享为图片', storyTip: '在 Instagram 中加入指向 crosslah.app 的链接贴纸',
-  driveEstTag: '估计', worstNow: (hi: number) => `如果更堵：最多 ${hi} 分钟`, savesMin: (n: number) => `快 ${n} 分钟`, rushEve: '假期前一晚通常最拥挤。', rushReturn: '假期最后一天下午，回程通常最拥挤。', srcLta: 'LTA', srcCams: '摄像头', srcCrowd: '分享的时间', agoMin: (n: number) => (n < 1 ? '刚刚' : `${n} 分钟前`), queueKm: (km: number, where: 'bridge' | 'road') => `${where === 'bridge' ? '桥上' : '通往关卡的路上'}排队约 ${km} 公里`, crowdSpread: (n: number) => `${n} 人分享了时间，离开的时间各不相同`, crowdTogether: (n: number) => `${n} 人分享了时间，大多同时离开`, driveEstSub: '通过两个关卡的大约时间',
+  driveEstTag: '估计', worstNow: (hi: number) => `如果更堵：最多 ${hi} 分钟`, savesMin: (n: number) => `快 ${n} 分钟`, rushEve: '假期前一晚通常最拥挤。', rushReturn: '假期最后一天下午，回程通常最拥挤。', srcLta: 'LTA', srcCams: '摄像头', srcCrowd: '分享的时间', agoMin: (n: number) => (n < 1 ? '刚刚' : `${n} 分钟前`), queueKm: (km: number, where: 'bridge' | 'road' | 'all' | 'least') => `${where === 'all' || where === 'least' ? '总共' : where === 'bridge' ? '桥上' : '通往关卡的路上'}排队${where === 'least' ? '至少' : '约'} ${km} 公里`, crowdSpread: (n: number) => `${n} 人分享了时间，离开的时间各不相同`, crowdTogether: (n: number) => `${n} 人分享了时间，大多同时离开`, driveEstSub: '通过两个关卡的大约时间',
   driveBasis: (live) => (live ? '根据平常每周规律及实时高速公路交通。' : '仅根据平常每周规律。此方向目前没有实时交通数据。'),
   driveNote: '关卡内没有汽车排队的实时数据，因此仅供粗略参考。出发前请查看摄像头。',
   motoNote: '摩托车使用专用车道，通常较快。此估计已考虑这一点。',
@@ -539,6 +550,11 @@ const zh: Dict = {
   boardRoad: (lvl: string, where: string) => `道路：${where}${lvl}`, boardRoadClear: '道路：全程畅通',
   boardBridgeClear: '桥上：畅通', bothBridgeH: '两座桥现况', bothBridgeClearer: (c: string) => `${c}桥上目前较顺畅`,
   bothBridgeSame: '两座桥目前差不多',
+  queueToJb: '往新山排队现况', queueToSg: '往新加坡排队现况', jbShort: '新山', queueBefore: (n: string) => `${n}关卡前`,
+  queueKmLen: (km: string) => `${km} 公里`, queueAbout: (km: string) => `约 ${km} 公里`, queueLeast: (km: string) => `至少 ${km} 公里`, queueNone: '无排队',
+  queueWas: (more: boolean, was: string) => `${more ? '变长' : '变短'}：半小时前${was}`,
+  queueShorter: (c: string) => `${c}目前排队较短`, queueSame: '两边排队目前差不多', queueNoneBoth: '两边道路目前都没有排队',
+  queueBridge: '桥上排队现况', queueBridgeShorter: (c: string) => `${c}桥上目前排队较短`, queueBridgeSame: '两座桥上排队目前差不多', queueBridgeNone: '两座桥上目前都没有排队',
   beforeSg: '新加坡关卡前', beforeJb: '新山关卡前', bothH: '两个关卡现况', bothClearer: (c: string) => `${c}的道路目前较顺畅`, bothSame: '两边道路目前差不多',
   srcMaps: '路况地图',
 };
@@ -691,7 +707,7 @@ const ta: Dict = {
   fbTick: 'இன்னும் ஒரு படி: அனுப்ப, திரையின் கீழே உள்ள பெட்டியில் டிக் செய்யுங்கள்.', fbErr: 'அனுப்ப முடியவில்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயலுங்கள்.', fbTooMany: 'மீண்டும் அனுப்ப ஒரு நிமிடம் காத்திருங்கள்.', fbNeed: 'ஒரு முகத்தைத் தேர்ந்தெடுங்கள் அல்லது செய்தி எழுதுங்கள்.',
 
   shareImage: 'படமாகப் பகிர்', storyTip: 'Instagram-இல் crosslah.app-க்கு இணைப்பு ஸ்டிக்கரைச் சேர்க்கவும்',
-  driveEstTag: 'மதிப்பீடு', worstNow: (hi: number) => `மேலும் மோசமானால்: ${hi} நிமி வரை`, savesMin: (n: number) => `${n} நிமி மிச்சம்`, rushEve: 'விடுமுறைக்கு முந்தைய மாலை பொதுவாக மிகவும் நெரிசலாக இருக்கும்.', rushReturn: 'விடுமுறையின் கடைசி மதியம் திரும்பி வருவது பொதுவாக மிகவும் நெரிசலாக இருக்கும்.', srcLta: 'LTA', srcCams: 'கேமராக்கள்', srcCrowd: 'பகிர்ந்த நேரங்கள்', agoMin: (n: number) => (n < 1 ? 'இப்போது' : `${n} நிமி முன்`), queueKm: (km: number, where: 'bridge' | 'road') => `${where === 'bridge' ? 'பாலத்தில்' : 'சோதனைச் சாவடிக்குச் செல்லும் சாலையில்'} சுமார் ${km} கி.மீ வரிசை`, crowdSpread: (n: number) => `${n} பேர் தங்கள் நேரத்தைப் பகிர்ந்தனர், வெவ்வேறு நேரங்களில் வெளியேறினர்`, crowdTogether: (n: number) => `${n} பேர் தங்கள் நேரத்தைப் பகிர்ந்தனர், பெரும்பாலும் ஒன்றாக வெளியேறினர்`, driveEstSub: 'இரு சோதனைச் சாவடிகளையும் கடக்க தோராயமான நேரம்',
+  driveEstTag: 'மதிப்பீடு', worstNow: (hi: number) => `மேலும் மோசமானால்: ${hi} நிமி வரை`, savesMin: (n: number) => `${n} நிமி மிச்சம்`, rushEve: 'விடுமுறைக்கு முந்தைய மாலை பொதுவாக மிகவும் நெரிசலாக இருக்கும்.', rushReturn: 'விடுமுறையின் கடைசி மதியம் திரும்பி வருவது பொதுவாக மிகவும் நெரிசலாக இருக்கும்.', srcLta: 'LTA', srcCams: 'கேமராக்கள்', srcCrowd: 'பகிர்ந்த நேரங்கள்', agoMin: (n: number) => (n < 1 ? 'இப்போது' : `${n} நிமி முன்`), queueKm: (km: number, where: 'bridge' | 'road' | 'all' | 'least') => `${where === 'all' || where === 'least' ? 'மொத்தம்' : where === 'bridge' ? 'பாலத்தில்' : 'சோதனைச் சாவடிக்குச் செல்லும் சாலையில்'} ${where === 'least' ? 'குறைந்தது' : 'சுமார்'} ${km} கி.மீ வரிசை`, crowdSpread: (n: number) => `${n} பேர் தங்கள் நேரத்தைப் பகிர்ந்தனர், வெவ்வேறு நேரங்களில் வெளியேறினர்`, crowdTogether: (n: number) => `${n} பேர் தங்கள் நேரத்தைப் பகிர்ந்தனர், பெரும்பாலும் ஒன்றாக வெளியேறினர்`, driveEstSub: 'இரு சோதனைச் சாவடிகளையும் கடக்க தோராயமான நேரம்',
   driveBasis: (live: boolean) => (live ? 'வழக்கமான வார முறை மற்றும் நேரடி விரைவுச்சாலை போக்குவரத்தின் அடிப்படையில்.' : 'வழக்கமான வார முறையின் அடிப்படையில் மட்டும். இந்தத் திசைக்கு இப்போது நேரடி போக்குவரத்துத் தரவு இல்லை.'),
   driveNote: 'சோதனைச் சாவடிகளுக்குள் கார்களுக்கான நேரடி வரிசைத் தரவு இல்லை, எனவே இது தோராயமான வழிகாட்டி மட்டுமே. புறப்படும் முன் கேமராக்களைப் பாருங்கள்.',
   motoNote: 'மோட்டார் சைக்கிள்கள் தனிப் பாதைகளைப் பயன்படுத்துகின்றன, அவை வழக்கமாக விரைவானவை. இந்த மதிப்பீடு அதைக் கணக்கில் கொள்கிறது.',
@@ -722,6 +738,11 @@ const ta: Dict = {
   boardRoad: (lvl: string, where: string) => `சாலை: ${where} ${lvl}`, boardRoadClear: 'சாலை: முழுவதும் சீராக',
   boardBridgeClear: 'பாலம்: சீராக', bothBridgeH: 'இரு பாலங்களும் இப்போது', bothBridgeClearer: (c: string) => `${c} பாலம் இப்போது மற்றதை விட சீராக உள்ளது`,
   bothBridgeSame: 'இரு பாலங்களும் இப்போது ஏறக்குறைய ஒரே மாதிரி',
+  queueToJb: 'JB நோக்கிய வரிசை இப்போது', queueToSg: 'சிங்கப்பூர் நோக்கிய வரிசை இப்போது', jbShort: 'JB', queueBefore: (n: string) => `${n} சாவடிக்கு முன்`,
+  queueKmLen: (km: string) => `${km} கி.மீ`, queueAbout: (km: string) => `சுமார் ${km} கி.மீ`, queueLeast: (km: string) => `குறைந்தது ${km} கி.மீ`, queueNone: 'வரிசை இல்லை',
+  queueWas: (more: boolean, was: string) => `${more ? 'அதிகரிக்கிறது' : 'குறைகிறது'}: அரை மணி நேரம் முன் ${was}`,
+  queueShorter: (c: string) => `${c} வரிசை இப்போது மற்றதை விடக் குறைவு`, queueSame: 'இரு வரிசைகளும் இப்போது ஏறக்குறைய ஒரே அளவு', queueNoneBoth: 'இரு சாலைகளிலும் இப்போது வரிசை இல்லை',
+  queueBridge: 'பாலத்தில் வரிசை இப்போது', queueBridgeShorter: (c: string) => `${c} பாலத்தில் வரிசை இப்போது மற்றதை விடக் குறைவு`, queueBridgeSame: 'இரு பாலங்களிலும் வரிசை இப்போது ஏறக்குறைய ஒரே அளவு', queueBridgeNone: 'இரு பாலங்களிலும் இப்போது வரிசை இல்லை',
   beforeSg: 'SG சாவடிக்கு முன்', beforeJb: 'JB சாவடிக்கு முன்', bothH: 'இரு சோதனைச் சாவடிகளும் இப்போது', bothClearer: (c: string) => `${c} சாலை இப்போது மற்றதை விட சீராக உள்ளது`, bothSame: 'இரு சாலைகளும் இப்போது ஏறக்குறைய ஒரே மாதிரி',
   srcMaps: 'சாலை வரைபடங்கள்',
 };

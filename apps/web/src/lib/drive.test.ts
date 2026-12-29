@@ -802,6 +802,35 @@ describe('queue length from the camera and the traffic maps (v1.6.14)', () => {
     expect(out.stages.jb).toBeGreaterThan(q2.stages.jb);
     expect(out.stages.sg).toBeCloseTo(q2.stages.sg, 5);
   });
+  it('v1.8.0: before the SG checkpoint LTA and the maps see one queue, so the longer counts, not both', () => {
+    // twice LTA's free-flow time of 9: the road already runs 10 minutes over its quiet 10
+    const lta = { ...base, roadNow: 18 }, over = 10;
+    const sg = (i: DriveInputs, before: number) => estimateDrive({ ...i, queue: { before } }).stages.sg - estimateDrive({ ...i, queue: { before: 0 } }).stages.sg;
+    // only what LTA does not have, and the checkpoint's own fifth on top of the whole queue
+    expect(sg(lta, over)).toBeCloseTo(over * 0.2 * 3 / 4, 5);
+    expect(sg(lta, 24)).toBeCloseTo((24 * 1.2 - over) * 3 / 4, 5);
+    expect(sg(base, 24)).toBeCloseTo(24 * 1.2 * 3 / 4, 5); // a free road takes nothing off
+    expect(sg({ ...base, roadNow: null, slowKmLocal: null }, 24)).toBeCloseTo(24 * 1.2 * 3 / 4, 5);
+    // LTA's reading 15 minutes old is half as sure, and takes half off
+    expect(sg({ ...lta, ages: { road: 15 } }, 24)).toBeCloseTo((24 * 1.2 - over / 2) * 3 / 4, 5);
+    // slow local roads into the checkpoint are the same queue too
+    expect(sg({ ...base, slowKmLocal: 1 }, 24)).toBeCloseTo((24 * 1.2 - 6) * 3 / 4, 5);
+  });
+  it('v1.8.0: more delay on LTA\'s road never makes the trip shorter either', () => {
+    for (const mode of ['car', 'moto'] as const) for (const before of [5, 24, 30]) for (const F of [1, 3]) {
+      let last = 0;
+      for (const roadNow of [9, 12, 18, 27, 36]) { const x = sum({ ...base, mode, F, roadNow, queue: { before, bridge: 10 } }); expect(x, `${mode} ${before} ${roadNow}`).toBeGreaterThanOrEqual(last - 1e-9); last = x; }
+      last = 0;
+      for (const slowKmLocal of [0, 0.5, 1, 2, 3]) { const x = sum({ ...base, mode, F, slowKmLocal, queue: { before, bridge: 10 } }); expect(x).toBeGreaterThanOrEqual(last - 1e-9); last = x; }
+    }
+  });
+  it('v1.8.0: longer queues never make the trip shorter, and coming to Singapore nothing is taken off', () => {
+    for (const roadNow of [9, 14, 20, 45]) {
+      let last = 0;
+      for (const before of [0, 5, 10, 20, 30]) { const x = sum({ ...base, roadNow, F: 2, jams: { sg: 2, jb: 0 }, queue: { before, bridge: 5 } }); expect(x).toBeGreaterThanOrEqual(last - 1e-9); last = x; }
+    }
+    expect(estimateDrive({ ...back, jbKmh: [4, 14], queue: { before: 10 } }).stages.jb).toBeGreaterThan(estimateDrive({ ...back, jbKmh: [4, 14], queue: { before: 0 } }).stages.jb + 5);
+  });
   it('an empty road pulls down an hour that is usually busy for buses', () => {
     const night = { ...back, F: 4 };
     expect(sum({ ...night, queue: { before: 0, bridge: 0 }, camQueue: 0 })).toBeLessThan(0.7 * sum(night));

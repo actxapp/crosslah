@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advice, besideNow, blendUsual, busOutside, dayLevel, easing, runs, dayExtremes, fade, forecastAhead, forecastRange, fullDays, kindRoad, liveTime, pullDay, queueSpan, dayAdvice } from './planday';
+import { advice, besideNow, blendUsual, busOutside, dayLevel, easing, runs, dayExtremes, fade, forecastAhead, forecastRange, fullDays, kindRoad, liveTime, usualKm, longestKm, pullDay, queueSpan, dayAdvice } from './planday';
 import type { KindCell } from './types';
 
 const flat = (m: number) => Array(24).fill(m) as number[];
@@ -110,6 +110,33 @@ describe('dayAdvice and dayExtremes: another day', () => {
     expect(dayAdvice([s, s])).toEqual({ slow: 9, quick: 23 });
     expect(dayAdvice([flat(30), flat(33)])).toBe('flat');
     expect(dayAdvice([Array(24).fill(null)])).toBeNull();
+  });
+});
+
+describe('usualKm: the usual queue in km by hour (v1.8.0)', () => {
+  const cell = (h: number, ...km: (number | null)[]): KindCell => [0, h, 3, 3, 3, 3, ...km] as KindCell;
+  it('adds the stretches of the way of travelling, to one decimal', () => {
+    const c = [cell(8, 1.12, 0.24, 0.31), cell(9, 0.04, 0.04, 0), cell(18, 1.8, 0.5, 0.61)];
+    expect(usualKm(c, 'work', [1, 3, 4])).toEqual(expect.objectContaining({ 8: 1.7, 9: 0, 18: 2.9 }));
+    expect(usualKm(c, 'work', [3])![8]).toBe(0.2);
+    expect(usualKm(c, 'work', [1, 3, 4])![10]).toBeNull(); // no days kept for that hour
+  });
+  it('a stretch with too few days makes the hour unknown, never shorter', () => {
+    expect(usualKm([cell(8, 1.12, null, 0.31), cell(9, 1, 1, 1)], 'work', [1, 3, 4])![8]).toBeNull();
+    expect(usualKm([cell(8, 1.12, null, 0.31), cell(9, 1, 1, 1)], 'work', [3])![9]).toBe(1);
+  });
+  it('null without lengths (the switch is off), or for a kind of day not kept', () => {
+    expect(usualKm([[0, 8, 3, 3, 3, 3]], 'work', [1, 3, 4])).toBeNull();
+    expect(usualKm([cell(8, 1, 1, 1)], 'last', [1, 3, 4])).toBeNull();
+    expect(usualKm(undefined, 'work', [1])).toBeNull();
+  });
+  it('the longest hour, from 5 am; none when it stays under 0.2 km', () => {
+    const day = (f: (h: number) => number | null) => usualKm(Array.from({ length: 24 }, (_, h) => cell(h, f(h), 0, 0)), 'work', [1, 3, 4])!;
+    expect(longestKm(day((h) => (h === 1 ? 3 : h === 18 ? 2 : 1)))).toEqual({ hr: 18, km: 2 });
+    expect(longestKm(day(() => 0.1))).toBe('none');
+    // an hour not known yet could be the longest: wait for it. Before 5 am it does not matter
+    expect(longestKm(day((h) => (h === 8 ? null : 1)))).toBeNull();
+    expect(longestKm(day((h) => (h === 3 ? null : 1)))).toEqual({ hr: 5, km: 1 });
   });
 });
 
