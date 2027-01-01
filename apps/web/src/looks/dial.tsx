@@ -5,18 +5,19 @@ import '@fontsource/hanken-grotesk/latin-400.css';
 import '@fontsource/hanken-grotesk/latin-500.css';
 import '@fontsource/hanken-grotesk/latin-600.css';
 import './dial.css';
-import type { CSSProperties } from 'react';
-import { arcPath, clockBar, hourAt, minuteArc, REST, SPANS, spot, wedge } from '../lib/clock';
+import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { arcPath, clockBar, hourAt, minuteArc, REST, ringAt, ringPick, ringPull, ringTurns, SPANS, spot, turnAt, wedge } from '../lib/clock';
 import { slowHour } from '../lib/dayparts';
-import { CLOCKS } from '../lib/dialwords';
-import { hourLabel } from '../lib/i18n';
+import { CLOCKS, TURN } from '../lib/dialwords';
+import { fmtTime, hourLabel } from '../lib/i18n';
+import { FRAME_SIZE } from '../lib/near';
 import { LOOK_WORDS } from '../lib/i18n-looks';
 import type { Level } from '../lib/levels';
 import { useApp } from '../lib/store';
 import { WxIcon } from '../views/Home';
 import { BoardRoad } from '../views/RoadParts';
 import { canGo, CROSSINGS, Headline, ModeIco, modeLabels, MODES, NoWalk, StageRest, TimeButton } from './stageParts';
-import type { HourPlotProps, Pieces, StageProps, StepsProps, WeekPlotProps } from './types';
+import type { CamProps, HourPlotProps, Pieces, StageProps, StepsProps, WeekPlotProps } from './types';
 
 // ---------- the dials ----------
 const TICKS = Array.from({ length: 41 }, (_, i) => `M${spot(163, 163, 151, 200 - i * 5.5)}L${spot(163, 163, i % 4 ? 145 : 140, 200 - i * 5.5)}`);
@@ -139,8 +140,52 @@ function Steps({ steps, clock }: StepsProps) {
   );
 }
 
+// ---------- Cameras: one round picture, the last hour on the ring round it ----------
+const RIM = 152;
+function Cam({ name, about, frames, live, open, onOpen }: CamProps) {
+  const { t, lang } = useApp();
+  // the picture turned back to, by its own address: new pictures come in while it is looked at. null: now
+  const [back, setBack] = useState<string | null>(null), [bad, setBad] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null), drag = useRef<number | null>(null), warm = useRef(false);
+  const last = frames.length - 1, i = back == null ? last : Math.max(0, frames.findIndex((f) => f.image === back)), f = frames[i];
+  const turns = ringTurns(frames.map((x) => x.at)), turn = turns[i] ?? 360, past = i < last;
+  const go = (k: number) => setBack(k >= last ? null : frames[k]!.image);
+  // the hour's pictures are fetched on the first touch of the ring, not before
+  const ready = () => { if (!warm.current) { warm.current = true; frames.forEach((x) => { new Image().src = x.image; }); } };
+  const at = (e: { clientX: number; clientY: number }) => { const r = box.current!.getBoundingClientRect(); return turnAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height); };
+  const move = (e: PointerEvent) => { if (drag.current == null) return; drag.current = ringPull(drag.current, at(e)); const k = ringAt(turns, drag.current); if (k !== i) go(k); };
+  const [x, y] = spot(165, 165, RIM, 90 - turn).split(' '), knob: CSSProperties = { left: `${(+x! / 330) * 100}%`, top: `${(+y! / 330) * 100}%` };
+  const when = f?.at ? fmtTime(f.at, lang) : null;
+  return (
+    <figure className="cam-own">
+      <div className="di-look" ref={box}>
+        <svg viewBox="0 0 330 330" aria-hidden="true">
+          <circle cx="165" cy="165" r={RIM} className="di-rim" />
+          {last > 0 ? <path d={arcPath(165, 165, RIM, 90, 90 - Math.min(359.9, turn))} className="di-turn" /> : null}
+          {last > 0 ? <circle cx="165" cy="165" r={RIM} className="di-grip" onClick={(e) => { ready(); go(ringPick(turns, at(e))); }} /> : null}
+        </svg>
+        <button type="button" className="cam-open" onClick={onOpen} aria-label={open}>
+          {/* the live picture stays loaded under an older one, so coming back to now is at once */}
+          {live}
+          {past ? bad === f!.image ? <span className="di-old cam-ph">{t.noData}</span> : <img {...FRAME_SIZE} className="di-old" src={f!.image} alt="" referrerPolicy="no-referrer" onError={() => setBad(f!.image)} /> : null}
+        </button>
+        {last > 0 ? (
+          <>
+            {/* the same ring for keys and screen readers */}
+            <input type="range" className="di-range" min={0} max={last} value={i} aria-label={t.replay} aria-valuetext={`${past ? '' : `${t.camLive}, `}${when ?? ''}`} onFocus={ready} onChange={(e) => go(Number(e.target.value))} />
+            <span className="di-knob" aria-hidden="true" style={knob}
+              onPointerDown={(e) => { ready(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = ringPull(turn, at(e)); }} onPointerMove={move}
+              onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
+          </>
+        ) : null}
+      </div>
+      <figcaption><strong>{name}</strong><span>{about}{when ? <> · <time dateTime={f!.at}>{when}</time></> : null}</span><span className="muted small">{last > 0 ? TURN[lang] : t.replayNone}</span></figcaption>
+    </figure>
+  );
+}
+
 const dial: Pieces = {
-  Stage, Steps,
+  Stage, Steps, Cam,
   HourPlot: Object.assign(HourPlot, { at: clockBar }),
   WeekPlot: Object.assign(WeekPlot, {
     // the middle of a small clock means that day's slowest hour

@@ -34,6 +34,26 @@ export function minuteArc(at: number, min: number): [number, number] {
   return [from, from - Math.min(59.5, min) * 6];
 }
 
+// ---------- the ring of the last hour (Cameras, v2.0.1), in turns from the top, clockwise ----------
+const HOUR_AGO = 30;
+/** where each picture sits, oldest first: the newest is a full ring; an hour before it (or the oldest picture, when that is
+ *  older still) is 30 degrees, so the two ends never meet */
+export function ringTurns(at: (string | null)[]): number[] {
+  const end = Date.parse(at[at.length - 1] ?? ''), n = at.length - 1, span = Math.max(3600_000, end - Date.parse(at[0] ?? '') || 0);
+  return at.map((x, i) => {
+    const ago = (end - Date.parse(x ?? '')) / span, part = Number.isFinite(ago) ? 1 - ago : i / n;
+    return i === n ? 360 : HOUR_AGO + (360 - HOUR_AGO) * Math.min(1, Math.max(0, part));
+  });
+}
+/** a point of a w × h box as a turn */
+export const turnAt = (x: number, y: number, w: number, h: number) => ((Math.atan2(x - w / 2, h / 2 - y) * 180) / Math.PI + 360) % 360;
+const nearest = (turns: number[], far: (a: number) => number) => turns.reduce((a, b, k) => (far(b) <= far(turns[a]!) ? k : a), 0);
+/** a tap: the picture nearest to a turn, over the top too; of two in one place the newer */
+export const ringPick = (turns: number[], turn: number) => nearest(turns, (a) => { const d = Math.abs(a - turn) % 360; return Math.min(d, 360 - d); });
+/** a drag: where the finger has come to, from where it was. Past the top it goes on counting, so the ring stops at its ends */
+export const ringPull = (was: number, turn: number) => was + ((((turn - was) % 360) + 540) % 360) - 180;
+export const ringAt = (turns: number[], at: number) => { const a = Math.min(360, Math.max(HOUR_AGO, at)); return nearest(turns, (x) => Math.abs(x - a)); };
+
 type Box = { left: number; top: number; width: number; height: number };
 /** the box whose middle is nearest to a point; -1 when there is none. Rows that share a middle line are told apart by height alone */
 export const nearestBox = (boxes: Box[], x: number, y: number) => {

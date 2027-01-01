@@ -5,12 +5,12 @@ import { Pills, Updated, useClosing, PageTitle } from '../ui';
 import { camerasFor, facing, savedFrame } from '../lib/cameras';
 import { FRAME_SIZE } from '../lib/near';
 import { LiveFrame } from './LiveFrame';
+import type { CamerasDoc } from '../lib/types';
 
 export { camerasFor };
 
 /** Frames to step through: the last hour (permanent links), ending with the latest frame. */
-function useFrames(id: string) {
-  const { cameras } = useApp();
+function framesOf(cameras: CamerasDoc | null, id: string) {
   const hist = cameras?.history?.[id] ?? [];
   const latest = cameras?.frames.find((f) => f.id === id);
   const out = hist.map(([image, at]) => ({ image, at }));
@@ -27,7 +27,7 @@ export function CamViewer({ id, onClose }: { id: string; onClose: () => void }) 
   const k = Math.max(0, ids.indexOf(cur));
   const cam = network?.cameras.find((c) => c.id === cur);
   const latest = cameras?.frames.find((f) => f.id === cur);
-  const frames = useFrames(cur);
+  const frames = framesOf(cameras, cur);
   const [mode, setMode] = useState<'live' | 'replay'>('live');
   const [i, setI] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -114,7 +114,7 @@ export function CamViewer({ id, onClose }: { id: string; onClose: () => void }) 
 }
 
 export default function Cameras() {
-  const { cameras, network, dataDown, t, n, direction } = useApp();
+  const { cameras, network, dataDown, t, n, direction, pieces: { Cam } } = useApp();
   const [open, setOpen] = useState<string | null>(null);
   const { list, first } = camerasFor(network?.cameras, direction);
   const frame = new Map(cameras?.frames.map((f) => [f.id, f]) ?? []);
@@ -132,18 +132,21 @@ export default function Cameras() {
             <h2 id={`cg-${x}`} className="section-h">{t[x]}</h2>
             <div className="cams">
               {waiting ? [0, 1, 2].map((k) => (
-                <div key={k} className="cam" aria-hidden="true">
+                <div key={k} className={Cam && !k && x === 'causeway' ? 'cam-own' : 'cam'} aria-hidden="true">
                   <div className="cam-ph" />
                   <div className="cam-cap"><strong>&nbsp;</strong><span className="cam-facing">&nbsp;</span></div>
                 </div>
               )) : null}
               {group.map((c) => {
                 const f = frame.get(c.id);
-                const way = facing(c);
+                const way = facing(c), live = <LiveFrame src={f?.image} at={f?.captured_at} fallback={savedFrame(cameras, c.id)} />;
+                const say = `${t.camOpen}: ${n(c.name)}, ${t.camFacing[way]}`;
+                // the first one at the Causeway, drawn the look's own way (Dial: round, with the last hour on a ring)
+                if (Cam && x === 'causeway' && c === group[0]) return <Cam key={c.id} name={n(c.name)} about={`${first.has(c.id) ? `${t.checkFirst} · ` : ''}${t.camFacing[way]}`} frames={framesOf(cameras, c.id)} live={live} open={say} onOpen={() => setOpen(c.id)} />;
                 return (
                   <figure key={c.id} className={`cam${first.has(c.id) ? ' first' : ''}`}>
-                    <button type="button" className="cam-open" onClick={() => setOpen(c.id)} aria-label={`${t.camOpen}: ${n(c.name)}, ${t.camFacing[way]}`}>
-                      <LiveFrame src={f?.image} at={f?.captured_at} fallback={savedFrame(cameras, c.id)} />
+                    <button type="button" className="cam-open" onClick={() => setOpen(c.id)} aria-label={say}>
+                      {live}
                       {first.has(c.id) ? <span className="cam-badge">{t.checkFirst}</span> : null}
                     </button>
                     <figcaption>

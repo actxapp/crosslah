@@ -1,4 +1,4 @@
-// The four pieces a look may draw in its own way (v2.0.0). Each gets today's ready-made values: a look never works out a time.
+// The pieces a look may draw in its own way (v2.0.0; the camera v2.0.1). Each gets today's ready-made values: a look never works out a time.
 // A piece a look leaves out is Classic's.
 import type { ComponentType, ReactNode } from 'react';
 import type { Crossing, Mode } from '../lib/types';
@@ -20,6 +20,10 @@ export type WeekPlotProps = { name: string; top: number; levels: Level[]; mins: 
 export type TripStep = { k: string; cls: string; side: 'sg' | 'sea' | 'jb'; at: number; min: number; title: ReactNode; sub?: ReactNode; chip?: ReactNode };
 export type StepsProps = { steps: TripStep[]; clock: (at: number) => string };
 
+/** The camera to check first at the Causeway. live: the picture of now, which keeps itself fresh. frames: the last hour, oldest
+ *  first, the newest last. onOpen: the large view */
+export type CamProps = { name: string; about: string; frames: { image: string; at: string }[]; live: ReactNode; open: string; onOpen: () => void };
+
 export interface Pieces {
   Stage?: ComponentType<StageProps>;
   HourPlot?: ComponentType<HourPlotProps> & { /** which bar a tap at (x, y) of a w × h box means; without it, by left to right */ at?: (x: number, y: number, w: number, h: number, n: number) => number | null };
@@ -32,6 +36,7 @@ export interface Pieces {
     note?: (lang: Lang) => string;
   };
   Steps?: ComponentType<StepsProps>;
+  Cam?: ComponentType<CamProps>;
   /** page headings as sentences (Answer only) */
   titles?: (lang: Lang) => Record<'cams' | 'set' | 'alerts' | 'how', string>;
 }

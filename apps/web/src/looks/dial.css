@@ -63,6 +63,15 @@ html[data-look='dial'] {
 
   .stage-nums div dd:not(.rlvl) { font-weight: 400; letter-spacing: -0.03em; } .plan-table td b { font-weight: 500; letter-spacing: -0.02em; } .stage-bar .seg:first-child { border-radius: 6px 0 0 6px; } .stage-bar .seg:last-child { border-radius: 0 6px 6px 0; }
   .cam, .strip-cam { border-radius: 20px; } .status-legend i { border-radius: 50%; }
+
+  /* Cameras: the first one round, the last hour on the ring; the others small under it, two by two */
+  .cams { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } .cam-own { grid-column: 1 / -1; width: 100%; max-width: 330px; margin: 4px auto 8px; text-align: center; } .cams:not(:has(.cam-own)) > .cam:first-child { grid-column: 1 / -1; }
+  @media (max-width: 350px) { &:lang(ta) .cams { grid-template-columns: minmax(0, 1fr); } } @media (min-width: 640px) { .cam-own { grid-column: 1; grid-row: span 2; } .cams:not(:has(.cam-own)) { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cams:not(:has(.cam-own)) > .cam:first-child { grid-column: auto; } }
+  .di-look, .cam-own > .cam-ph { position: relative; width: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--surface); box-shadow: var(--raise); } .di-look > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .di-rim, .di-turn, .di-grip { fill: none; stroke-width: 10; } .di-rim { stroke: var(--track); } .di-turn { stroke: var(--accent); } .di-grip { stroke: transparent; stroke-width: 44; pointer-events: stroke; cursor: pointer; }
+  .di-look .cam-open { position: absolute; inset: 7.6%; width: auto; border-radius: 50%; overflow: hidden; } .di-look :is(.live-frame, .live-frame > img, .cam-ph), .di-old { width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; } .di-look .live-frame { position: absolute; inset: 0; } .di-old { position: absolute; inset: 0; } .di-look .live-tag { right: auto; left: 50%; bottom: 7%; transform: translateX(-50%); white-space: nowrap; }
+  .di-range { position: absolute; left: calc(50% - 22px); bottom: -8px; width: 44px; height: 44px; margin: 0; opacity: 0; pointer-events: none; } .di-range:focus-visible + .di-knob::before { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .di-look .di-knob { touch-action: none; } .cam-own figcaption, .cam-own .cam-cap { display: grid; gap: 2px; padding: 14px 0 0; font-size: 1rem; } .cam-own strong { font-size: 1.25rem; font-weight: 600; } .cam-own .muted { font-size: 0.875rem; }
 }
 @media (prefers-reduced-motion: reduce) { html[data-look='dial'] :is(.di-needle, .di-arc) { transition: none; } }
 @media (forced-colors: active) { html[data-look='dial'] :is(.di-ring, .di-face svg, .di-mini svg, .di-hour, .di-knob, .on-board li) { forced-color-adjust: none; } }

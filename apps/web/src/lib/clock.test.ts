@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arcPath, clockBar, hourAt, minuteArc, nearestBox, SPANS } from './clock';
+import { arcPath, clockBar, hourAt, minuteArc, nearestBox, SPANS, ringAt, ringPick, ringPull, ringTurns, turnAt } from './clock';
 
 describe('a day round a clock, midnight at the top', () => {
   it('a tap means the hour it lands on', () => {
@@ -49,5 +49,47 @@ describe('the arcs', () => {
     expect(minuteArc(at(0), 15)).toEqual([90, 0]);
     expect(minuteArc(at(30), 10)).toEqual([-90, -150]);
     expect(minuteArc(at(0), 200)[0] - minuteArc(at(0), 200)[1]).toBeCloseTo(357);
+  });
+});
+
+describe('the ring of the last hour (Cameras)', () => {
+  const at = (min: number) => new Date(Date.parse('2027-01-01T15:00:00+08:00') + min * 60_000).toISOString();
+  it('the newest picture is a full ring; older ones turn back towards an hour ago, which never meets it', () => {
+    expect(ringTurns([at(0), at(30), at(60)])).toEqual([30, 195, 360]);
+    expect(ringTurns([at(45), at(60)])).toEqual([277.5, 360]);
+  });
+  it('pictures from just over an hour: the ring starts at the oldest, so no two share a place', () => {
+    expect(ringTurns([at(-20), at(0), at(60)])).toEqual([30, 112.5, 360]);
+  });
+  it('a picture without a time takes its place in the row', () => {
+    expect(ringTurns(['', at(30), at(60)])).toEqual([30, 195, 360]);
+    expect(ringTurns([at(0)])).toEqual([360]);
+    expect(ringTurns([])).toEqual([]);
+  });
+  it('a point on the ring as a turn from the top, clockwise', () => {
+    expect(turnAt(50, 0, 100, 100)).toBe(0);
+    expect(turnAt(100, 50, 100, 100)).toBe(90);
+    expect(turnAt(0, 50, 100, 100)).toBe(270);
+  });
+  it('a tap takes the nearest picture, over the top too', () => {
+    const r = [30, 195, 360];
+    expect(ringPick(r, 180)).toBe(1);
+    expect(ringPick(r, 5)).toBe(2);
+    expect(ringPick(r, 24)).toBe(0);
+  });
+  it('two pictures in one place (the same minute from two feeds): the newer one', () => {
+    expect(ringPick([30, 360, 360], 359)).toBe(2);
+  });
+  it('a drag follows the finger and stops at the ends: it never jumps from now to an hour ago, or back', () => {
+    const r = [30, 120, 240, 360], drag = (from: number, ...to: number[]) => ringAt(r, to.reduce(ringPull, r[from]!));
+    expect(drag(3, 300, 250)).toBe(2);
+    expect(drag(3, 10, 40, 90)).toBe(3);
+    expect(drag(3, 40, 350, 250)).toBe(2);
+    expect(drag(0, 10, 350, 300)).toBe(0);
+    expect(drag(0, 60, 110)).toBe(1);
+  });
+  it('a long gap between two pictures can be dragged across', () => {
+    const r = [30, 360], turns = [330, 290, 250, 210, 180, 150];
+    expect(ringAt(r, turns.reduce(ringPull, 360))).toBe(0);
   });
 });

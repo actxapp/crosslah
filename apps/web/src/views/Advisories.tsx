@@ -63,6 +63,8 @@ export function Notices() {
 /** Buses on the Causeway right now (LTA bus positions), with LTA's estimate of minutes to the far checkpoint. */
 /** Buses on the Causeway heading your way: [service, minutes to the far bay, load], soonest first. */
 export function busesOnBridge(stops: StopsDoc | null, direction: Direction, now: number) {
+  // the copy kept for when there is no connection says nothing about now
+  if (!stops || now - Date.parse(stops.generated_at) > 15 * 60_000) return [];
   const stop = direction === 'jb_to_sg' ? 'st_wdl_bay_sg' : 'st_bsi_bay_jb';
   const live = liveBuses(stops);
   return Object.entries(stops?.next?.[stop]?.[direction] ?? {})

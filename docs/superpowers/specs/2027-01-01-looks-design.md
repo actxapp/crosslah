@@ -54,6 +54,17 @@ The wordmark keeps Plus Jakarta Sans everywhere. Chinese and Tamil use the phone
 
 Everything else on each page is the same content in the look's own colours, type and corners. Where the table says bars, strips or list, today's version is used.
 
+### Only in one look (v2.0.1)
+Both were in the approved drawings and were left out of v2.0.0. They show what the app already knows in one more place, and work out nothing new.
+
+- **Shophouse, small tiles on Now.** "Go later?" (the quickest hour left today by either crossing, the same number as Plan's chart, or "Go now" when no hour is
+  at least 5 minutes quicker than the time on the page; by bus only hours with a bus), rain, the next seven days at their busiest hour (the usual pattern of Trends), live buses on the bridge, and the other way.
+  A tile never disappears for want of data: it says so. **Move my tiles** gives each tile two buttons, earlier and later, for a finger, a key or a screen
+  reader alike. The order is kept on the phone (`bp.tiles`), the Privacy Notice says so, and a small tile left alone in a row takes the whole row.
+- **Dial, the first Causeway camera.** A round picture with the last hour on a ring. The newest picture is a full ring; drag the knob, tap the ring or use the
+  arrow keys to go back. It never jumps over the top from now to an hour ago. The older pictures are fetched on the first touch of the ring, not before.
+  A tap on the picture opens the large view, as in every look.
+
 ### Small differences from the drawings
 - Only Answer turns page headings into sentences. The others use today's headings, so the words stay the same in four languages.
 - Newsreader, B612 Mono, Baloo Thambi 2 and Mukta Malar are left out. The phone's own serif, fixed-width and Tamil fonts take their place, to keep downloads small.
@@ -81,7 +92,7 @@ The choices are kept on the phone, like language and theme today. The tab style 
 - `<html>` carries `data-look`, `data-theme` and `data-tabs`. All three are set before the first paint, so there is no flash.
 - `lib/looks.ts` is the one list of looks: id, page colours for first paint, own tab style, and how to load it. The build writes the first-paint part into
   `index.html`, so the two can't drift apart. `DEFAULT_LOOK` lives there.
-- `looks/<id>.css` holds a look's variables and shapes, limited to `[data-look='<id>']`. `looks/<id>.tsx` holds its own versions of the four pieces. A piece
+- `looks/<id>.css` holds a look's variables and shapes, limited to `[data-look='<id>']`. `looks/<id>.tsx` holds its own versions of the four pieces (and, since v2.0.1, of the first camera). A piece
   a look does not have falls back to Classic's.
 - The pieces take the same inputs as today's `Board`, `HourChart`, `HeatDays` and `Steps`. A look never works out a time by itself.
 - `styles.css` has colours written directly in places. They become variables first, with Classic looking exactly as before.

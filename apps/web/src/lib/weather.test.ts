@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { wxAt, wxKind, wxNow } from './weather';
+import { wxAt, wxKind, wxNow, wxPicture } from './weather';
 
 const sg = (iso: string) => Date.parse(`${iso}+08:00`);
 const W = {
@@ -92,5 +92,21 @@ describe('wxNow', () => {
       sg24: [{ start: '2026-12-18T22:00:00Z', end: '2026-12-19T04:00:00Z', causeway: 'Showers', second_link: 'Showers' }],
     };
     expect(wxNow(w, null, 'causeway', late).later).toBeNull();
+  });
+});
+
+describe('the picture beside the weather line', () => {
+  const dry = { raining: false, fc: 'cloud' as const, sky: 'cloud' as const, likely: null, later: null };
+  it('rain now or on the way: the rain or thunder cloud', () => {
+    expect(wxPicture({ ...dry, raining: true }, true)).toBe('rain');
+    expect(wxPicture({ ...dry, raining: true, fc: 'thunder' }, true)).toBe('thunder');
+    expect(wxPicture({ ...dry, likely: { kind: 'rain' } }, true)).toBe('rain');
+    expect(wxPicture({ ...dry, later: { kind: 'thunder' } }, true)).toBe('thunder');
+  });
+  it('no rain in sight: never a rain cloud', () => {
+    expect(wxPicture(dry, true)).toBe('cloud');
+    expect(wxPicture({ ...dry, sky: 'fair' }, true)).toBe('fair');
+    expect(wxPicture({ ...dry, sky: 'fair' }, false)).toBe('night');
+    expect(wxPicture({ ...dry, sky: null }, true)).toBe('cloud');
   });
 });

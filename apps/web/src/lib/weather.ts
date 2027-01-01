@@ -66,3 +66,9 @@ export function wxNow(w: Weather | null | undefined, rain: RainNow | null | unde
   }
   return { sky: wet(k2) ? ('cloud' as WxKind) : k2, fc: k2, temp: t == null ? null : Math.round(t), raining, likely, later };
 }
+
+/** The picture beside it: rain now or on the way first, then the sky. */
+export function wxPicture(w: { raining: boolean | null; fc: WxKind | null; sky: WxKind | null; likely: { kind: WxKind } | null; later: { kind: WxKind } | null }, day: boolean): WxKind | 'night' {
+  if (w.raining) return w.fc === 'thunder' ? 'thunder' : 'rain';
+  return w.likely?.kind ?? w.later?.kind ?? (w.sky === 'fair' ? (day ? 'fair' : 'night') : 'cloud');
+}

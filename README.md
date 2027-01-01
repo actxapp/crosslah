@@ -160,12 +160,15 @@ Since v1.9.0 the app goes on after the checkpoint ("After you cross"): the next 
 Since v2.0.0 the app has seven looks (Settings > Appearance): Strait, which everyone sees first, Gantry, Answer, Passport, Shophouse, Dial, and Classic, the
 design up to v1.9 (`docs/superpowers/specs/2027-01-01-looks-design.md`). Every look shows the same pages, words and numbers.
 
-- **What a look is.** Variables and shapes in `apps/web/src/looks/<name>.css`, on top of `base.css` (what the six new ones share), and up to four pieces
-  in `<name>.tsx`: the top of the Now page, the bars of a day, the cells of a week and the steps of a crossing. A missing piece is Classic's. Names and defaults are in
+- **What a look is.** Variables and shapes in `apps/web/src/looks/<name>.css`, on top of `base.css` (what the six new ones share), and up to five pieces
+  in `<name>.tsx`: the top of the Now page, the bars of a day, the cells of a week, the steps of a crossing and the first camera. A missing piece is Classic's. Names and defaults are in
   `apps/web/src/lib/looks.ts`.
 - **Loading.** Strait and Classic come with the app; the others, with their fonts, when chosen. If a file fails on a change, the old look stays and one
   line says so. If it has not come 2 seconds into opening, Classic is shown for that visit and the choice is kept.
 - **Tab style** (bar, floating, words, round) is a choice of its own in `tabs.css`; "Same as the look" follows the look.
+- **Only in one look** (v2.0.1). Shophouse has small tiles on Now: Go later?, rain, the week ahead at its busiest hour, live buses and the other way. "Move my tiles" puts
+  them in the person's own order, kept on the phone (`bp.tiles`). They repeat what Plan, Trends and the Map say (`lib/tiles.ts`) and never work out a time of their own.
+  Dial draws the first Causeway camera round, with the last hour's pictures on a ring to turn back.
 - **A new screen or button** has to be looked at in all seven, light and dark. `npx vitest run src/looks` checks each look's contrast and that the five traffic colours can be told apart with colour blindness.
 - **Counting.** The once-a-day visitor count says which look is on (`set_look`), as daily totals only.
 - **Fonts** come from `@fontsource` packages and are served from our own site.
@@ -182,7 +185,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **2.0.0**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **2.0.1**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

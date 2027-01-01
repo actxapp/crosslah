@@ -19,7 +19,7 @@ import { bayWait, CONF_OF, crowdOf, leadsWithRange, modeRange, spreadOf } from '
 import { busCrossing, WALK_MIN } from '../lib/bus';
 import { BRIDGE, busCore, driveInputs, ROAD, walkCore, type LtaDocs } from '../lib/ltaanswer';
 import { usualTotal } from '../lib/journey';
-import { wxNow } from '../lib/weather';
+import { wxNow, wxPicture } from '../lib/weather';
 import { effectiveDow, holidayRush } from '../lib/holidays';
 import { fmtTime, hourLabel } from '../lib/i18n';
 import { TT_FRESH_MS, useTomTom, type TomTom } from '../lib/tomtom';
@@ -358,13 +358,16 @@ function WhyChips({ reasons }: { reasons: Reason[] }) {
 const WX_ICON: Record<string, string> = {
   thunder: 'M7 15a4 4 0 1 1 .9-7.9A5.5 5.5 0 0 1 18.5 9 3.5 3.5 0 0 1 18 16M12 13l-2 4h3l-2 4',
   rain: 'M7 15a4 4 0 1 1 .9-7.9A5.5 5.5 0 0 1 18.5 9 3.5 3.5 0 0 1 18 16M9 18l-1 2M13 18l-1 2M17 18l-1 2',
+  cloud: 'M7 17a4 4 0 1 1 .9-7.9A5.5 5.5 0 0 1 18.5 11 3.1 3.1 0 0 1 18 17Z',
+  fair: 'M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4',
+  night: 'M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z',
 };
 export const WxIcon = ({ kind }: { kind: string }) => (
   <svg className={`wx-i ${kind}`} viewBox="0 0 24 24" aria-hidden="true"><path d={WX_ICON[kind] ?? WX_ICON.rain} /></svg>
 );
 
 /** Weather that matters for the trip: NEA's 2-hour forecast at the checkpoint, then MET Malaysia for JB later today. */
-function WeatherLine({ c }: { c: Crossing }) {
+export function useWeather(c: Crossing) {
   const { advisories, t, lang, now } = useApp();
   const w = wxNow(advisories?.weather, advisories?.rain, c, now);
   const place = c === 'causeway' ? 'Woodlands' : 'Tuas';
@@ -376,10 +379,12 @@ function WeatherLine({ c }: { c: Crossing }) {
   if (w.raining != null) bits.push(w.raining ? t.wxWet(place) : t.wxDry(place));
   if (w.likely) bits.push(t.wxLikely(t.wx[w.likely.kind], fmtTime(w.likely.until, lang)));
   else if (w.later) bits.push(t.wxLater(t.wx[w.later.kind], fmtTime(w.later.from, lang)));
-  if (!bits.length) return null;
-  const icon = w.raining ? (w.fc === 'thunder' ? 'thunder' : 'rain') : w.sky === 'fair' ? (day ? 'fair' : 'cloud') : (w.sky ?? 'cloud');
   const line = bits.join(' · ');
-  return <p className="wx-line"><WxIcon kind={icon} /><span>{line.charAt(0).toUpperCase() + line.slice(1)}</span></p>;
+  return { w, icon: wxPicture(w, day), line: line.charAt(0).toUpperCase() + line.slice(1) };
+}
+function WeatherLine({ c }: { c: Crossing }) {
+  const { icon, line } = useWeather(c);
+  return line ? <p className="wx-line"><WxIcon kind={icon} /><span>{line}</span></p> : null;
 }
 
 /** Car / Motorbike / Bus / Walk with a marker that slides to the choice. */
@@ -684,20 +689,21 @@ function RushLine() {
   return <p className="rush-line" role="note">{rush === 'eve' ? t.rushEve : t.rushReturn}</p>;
 }
 
-/** One quiet line: the other direction right now by the way of travelling picked (LTA data), with a tap to switch to it. */
-function OtherWay() {
+/** One quiet line: the other direction right now by the way of travelling picked (LTA data), with a tap to switch to it.
+ *  `wait`: what to say without a time (a tile of its own: Shophouse); without it the line is simply not there. */
+export function OtherWay({ wait }: { wait?: string }) {
   const { t, direction, setDirection, mode, dataDown } = useApp();
   const other: Direction = direction === 'sg_to_jb' ? 'jb_to_sg' : 'sg_to_jb';
   const cw = useAnswer('causeway', mode, null, false, other), sl = useAnswer('second_link', mode, null, false, other);
   // a time with no level is a first guess made before the history loads
   const times = [cw, sl].filter((a) => a.m != null && a.level > 0);
   if (dataDown) return null;
-  if (!times.length) return <div className="board-other" aria-hidden="true" />; // its room is kept, so nothing moves when it comes
+  if (!times.length && !wait) return <div className="board-other" aria-hidden="true" />; // its room is kept, so nothing moves when it comes
   return (
     <div className="board-other">
       <p>
         <span className="bo-h">{t.otherWay} · {t[other]}</span>
-        <span className="bo-v">{modeLabels(t)[mode]}: {times.map((a, i) => <span key={a.c}>{t[a.c]} {a.m} {t.min}{i < times.length - 1 ? ' · ' : ''}</span>)}</span>
+        <span className="bo-v">{modeLabels(t)[mode]}: {times.map((a, i) => <span key={a.c}>{t[a.c]} {a.m}{'\u00a0'}{t.min}{i < times.length - 1 ? <span className="bo-dot"> · </span> : null}</span>)}{times.length ? null : <span>{wait}</span>}</span>
       </p>
       <button type="button" className="bo-switch" onClick={() => setDirection(other)}>{t.switchDir}</button>
     </div>
