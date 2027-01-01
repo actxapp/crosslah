@@ -6,8 +6,8 @@ const THEMES = ['system', 'light', 'dark'];
 /** the looks of v2.0.0 (apps/web/src/lib/looks.ts) */
 const LOOKS = ['strait', 'gantry', 'answer', 'passport', 'shophouse', 'dial', 'classic'];
 const PLATFORMS = ['ios', 'android', 'desktop'];
-/** how a visitor arrived: our own share links carry ?s=<channel>; search engines by referrer; else direct */
-const REFS = ['whatsapp', 'telegram', 'messenger', 'x', 'facebook', 'share', 'story', 'search', 'direct'];
+/** how a visitor arrived: our own share links and guide pages carry ?s=<channel>; AI assistants and search engines by referrer; else direct */
+const REFS = ['whatsapp', 'telegram', 'messenger', 'x', 'facebook', 'share', 'story', 'guide', 'ai', 'search', 'direct'];
 const EVENTS = ['share_on', 'share_off', 'share_denied'];
 const TOPICS = ['times', 'broken', 'idea', 'praise', 'other'];
 const SCREENS = ['now', 'plan', 'map', 'cameras', 'settings', 'how', 'other'];

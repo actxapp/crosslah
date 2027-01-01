@@ -3,6 +3,8 @@ import type { HowDoc } from '../src/lib/i18n-how';
 
 /** the dictionary with the How text beside it (v1.6.8: How lives in its own on-demand file) */
 export type SeoDict = Dict & { how: HowDoc };
+import { GUIDE_LANGS, GUIDES, guidePath } from '../src/guides/pages';
+import { WORDS } from '../src/guides/words';
 import { HOW_PATH } from '../src/lib/pages';
 
 /**
@@ -102,6 +104,7 @@ export function sitemapXml(site: string): string {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${url('/')}
 ${url(HOW_PATH)}
+${GUIDE_LANGS.flatMap((l) => GUIDES.map((g) => url(guidePath(g, l)))).join('\n')}
 </urlset>
 `;
 }
@@ -126,6 +129,12 @@ ${d.notAffiliated}
 
 - [crosslah!](${s}/): live crossing times, checkpoint cameras, official notices and a trip planner
 - [${d.how.title}](${s}${HOW_PATH}): where every number comes from, how the signs are combined, and the limits
+
+## Guides
+
+Each has the usual minutes for every hour of the day, and all but the last have the latest estimate. Renewed every hour.
+
+${GUIDES.map((g) => `- [${WORDS.en.pages[g].title}](${s}${guidePath(g, 'en')}): ${WORDS.en.pages[g].desc}`).join('\n')}
 `;
 }
 

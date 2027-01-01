@@ -12,7 +12,8 @@ import { docVersion, listVersions, reread, versioned } from './lists';
 import { handleFeedback, handleHello } from './usage';
 import { checkTurnstile, type Action } from './turnstile';
 import { jpegSize, newFrames, packPoints, vehiclePoints, type Detection } from './vision';
-import { LOG_AT, answerRows, forecastRows, trialRows } from './answers';
+import { GUIDES_AT, LOG_AT, answerRows, forecastRows, trialRows } from './answers';
+import { serveGuide } from './guides';
 import { compareTrips } from './admintraffic';
 import { dataGuard, netKey, scripted } from './guard';
 import { jamChecks } from './jamcheck';
@@ -91,9 +92,10 @@ async function publish(env: Env, key: string, body: string, maxAge: number, sign
 
 /** Reads one of our published files. The bucket is private (v1.6.2): only the Worker (and the admin dashboard)
  *  read it, with the service key; visitors get the files through /data on crosslah.app. */
-function readData(env: Env, key: string): Promise<Response> {
+function readData(env: Env, key: string, signal?: AbortSignal): Promise<Response> {
   return fetch(`${env.SUPABASE_URL}/storage/v1/object/authenticated/data/${key}`, {
     headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` },
+    signal,
   });
 }
 
@@ -742,6 +744,7 @@ async function runCron(env: Env, when: Date, force = false) {
   if (m % 5 === 2) jobs.push(logJamChecks(env).catch((e) => console.error(String(e)))); // watch-only (jamcheck.ts)
   if (m === LOG_AT.forecast) jobs.push(logForecasts(env).catch((e) => console.error(String(e)))); // what Plan shows and says is next
   if (m === LOG_AT.answers) jobs.push(logAnswers(env).catch((e) => console.error(String(e)))); // past weeks (answers.ts)
+  if (force || m === GUIDES_AT) jobs.push(copy(env, 'build_guides', 'guides.json', 600)); // the guide pages' figures (guides.ts)
   if (force || ONWARD_AT.sw.includes(m)) jobs.push(pullTimetables(env, force || m === ONWARD_AT.file)); // the switch and the timetables (onward.ts)
   if (m === LOG_AT.trial) jobs.push(logTrial(env).catch((e) => console.error(String(e))));
   if (force || m % 10 === 3) jobs.push(pollMrt(env, force || (when.getUTCHours() === 16 && m === 23))); // forecast daily ~00:23 SGT
@@ -967,6 +970,8 @@ export default {
     if (url.pathname === '/traffic/pass' && req.method === 'POST') {
       try { return await trafficPass(req, env); } catch { return new Response(null, { status: 503 }); }
     }
+    const guide = await serveGuide(req, url, ctx, (signal) => readData(env, 'guides.json', signal));
+    if (guide) return guide;
     // whatever else is sent here first (see run_worker_first) is not a page, like a GET on /hello: the asset handler errors on it
     if (/^\/((traffic|data)\/|(session|hello|feedback|__publish|__vision|__scheduled)$)/.test(url.pathname)) return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
     return env.ASSETS.fetch(req);

@@ -30,6 +30,7 @@ import { NextBuses } from './NextBuses';
 import { IcaPosts } from './IcaPosts';
 import { CausewayBuses, Notices, QueueLine, TaxiLine } from './Advisories';
 import { canGo, CROSSINGS, modeLabels, MODES, NoWalk, StageRest, TimeButton, useStageParts, type StagePart } from '../looks/stageParts';
+import { GuideLinks } from './GuideLinks';
 import type { Answers, StageProps } from '../looks/types';
 import { driveParts, partLevel, quietCell } from '../lib/partlevel';
 import { phone } from '../lib/phone';
@@ -739,7 +740,7 @@ function BeforeGo() {
 }
 
 export default function Home({ sharing = false, onShare = () => {}, tripsVersion = 0, live = null }: { sharing?: boolean; onShare?: () => void; tripsVersion?: number; live?: LiveTrip | null }) {
-  const { snapshot, t, favs, network, routes, n, dataDown, mode, setMode, direction, crossing, pickCrossing, pieces } = useApp();
+  const { snapshot, t, lang, favs, network, routes, n, dataDown, mode, setMode, direction, crossing, pickCrossing, pieces } = useApp();
   const Stage = pieces.Stage ?? Board;
   const trips = useMemo(hasTrips, [tripsVersion]);
   const loading = (!network || !snapshot) && !dataDown, onward = !loading && (mode === 'bus' || mode === 'walk');
@@ -802,6 +803,7 @@ export default function Home({ sharing = false, onShare = () => {}, tripsVersion
       {sheet ? <Suspense fallback={null}><ShareSheet pick={sheet} live={live} tripsVersion={tripsVersion} onClose={closeSheet} /></Suspense> : null}
       <footer className="disclaimer">
         <p className="muted small">{t.notAffiliated} <a href="#/how">{t.howLink}</a></p>
+        <GuideLinks lang={lang} />
       </footer>
     </div>
   );

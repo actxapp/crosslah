@@ -1,14 +1,17 @@
 // Usage counts: one small, anonymous "the app was opened" a visit, with a few plain details once a day.
 // No ID, no IP stored (see workers/edge/src/usage.ts); the phone only remembers the date it last sent the details.
 
-const SHARE: Record<string, string> = { whatsapp: 'whatsapp', wa: 'whatsapp', telegram: 'telegram', tg: 'telegram', messenger: 'messenger', x: 'x', facebook: 'facebook', fb: 'facebook', share: 'share', story: 'story' };
+const SHARE: Record<string, string> = { whatsapp: 'whatsapp', wa: 'whatsapp', telegram: 'telegram', tg: 'telegram', messenger: 'messenger', x: 'x', facebook: 'facebook', fb: 'facebook', share: 'share', story: 'story', guide: 'guide' };
+/** the sites of the AI assistants; ChatGPT also marks its links with utm_source */
+const AI = /^https?:\/\/([a-z0-9-]+\.)*(chatgpt\.com|chat\.openai\.com|perplexity\.ai|copilot\.microsoft\.com|gemini\.google\.com|claude\.ai)(\/|$)/i;
 
 export const platformOf = (ua: string) => (/iPhone|iPad|iPod/i.test(ua) ? 'ios' : /Android/i.test(ua) ? 'android' : 'desktop');
 
-/** How this visit arrived: our share links carry ?s=<channel>; else a search engine or Facebook by referrer; else direct. */
+/** How this visit arrived: our share links and guide pages carry ?s=<channel>; else an AI assistant, a search engine or Facebook by referrer; else direct. */
 export function refOf(search: string, referrer: string): string {
-  const s = new URLSearchParams(search).get('s');
+  const q = new URLSearchParams(search), s = q.get('s');
   if (s) return SHARE[s.toLowerCase()] ?? 'direct';
+  if (AI.test(referrer) || q.get('utm_source') === 'chatgpt.com') return 'ai';
   if (/\b(google|bing|duckduckgo|yahoo|baidu|ecosia)\./i.test(referrer)) return 'search';
   if (/facebook\.com|messenger\.com/i.test(referrer)) return 'facebook';
   return 'direct';

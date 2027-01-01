@@ -1,3 +1,5 @@
+import type { GuideId } from '../guides/pages';
+
 export type Lang = 'en' | 'ms' | 'zh' | 'ta';
 export type Named = { en: string; ms: string; zh: string };
 
@@ -173,6 +175,7 @@ const en = {
   fxAmount: 'Amount', fxSwap: 'Swap currencies',
   howLink: 'How we estimate',
   howPage: 'Open this as a web page you can share',
+  guidesH: 'Guides', inEnglish: '', guides: { causeway: 'Causeway', 'second-link': 'Second Link', drive: 'Driving', motorbike: 'Motorbike', walk: 'Walking', bus: 'Bus', 'best-time': 'Best time to cross' } as Record<GuideId, string>,
   notAffiliated: 'crosslah! is independent and not affiliated with ICA, LTA, JPJ, the Immigration Department of Malaysia or any bus operator. Times are estimates for reference only. Always follow officers and official signs at the checkpoint.',
   // v1.6.7 road part by part
   ckShort: { wdl: 'Woodlands', tuas: 'Tuas', bsi: 'BSI', ksab: 'KSAB' } as Record<'wdl' | 'tuas' | 'bsi' | 'ksab', string>,
@@ -357,6 +360,7 @@ const ms: Dict = {
   fxAmount: 'Jumlah', fxSwap: 'Tukar mata wang',
   howLink: 'Cara kami menganggar',
   howPage: 'Buka sebagai halaman web untuk dikongsi (Bahasa Inggeris)',
+  guidesH: 'Panduan', inEnglish: '(Inggeris)', guides: { causeway: 'Tambak', 'second-link': 'Laluan Kedua', drive: 'Memandu', motorbike: 'Motosikal', walk: 'Berjalan kaki', bus: 'Bas', 'best-time': 'Waktu terbaik' },
   notAffiliated: 'crosslah! adalah bebas dan tidak bergabung dengan ICA, LTA, JPJ, Jabatan Imigresen Malaysia atau mana-mana pengendali bas. Masa ialah anggaran untuk rujukan sahaja. Sentiasa ikut arahan pegawai dan papan tanda rasmi di pusat pemeriksaan.',
   // v1.6.7 road part by part
   ckShort: { wdl: 'Woodlands', tuas: 'Tuas', bsi: 'BSI', ksab: 'KSAB' },
@@ -540,6 +544,7 @@ const zh: Dict = {
   fxAmount: '金额', fxSwap: '交换货币',
   howLink: '我们如何估算',
   howPage: '以可分享的网页打开（英文）',
+  guidesH: '指南', inEnglish: '（英文）', guides: { causeway: '长堤', 'second-link': '第二通道', drive: '开车', motorbike: '摩托车', walk: '步行', bus: '巴士', 'best-time': '最佳过关时间' },
   notAffiliated: 'crosslah! 是独立服务，与 ICA、LTA、JPJ、马来西亚移民局或任何巴士营运商均无关联。时间仅为估计，仅供参考。请始终遵从关卡官员和官方指示。',
   // v1.6.7 road part by part
   ckShort: { wdl: '兀兰', tuas: '大士', bsi: 'BSI', ksab: 'KSAB' },
@@ -728,6 +733,7 @@ const ta: Dict = {
   fxAmount: 'தொகை', fxSwap: 'நாணயங்களை மாற்று',
   howLink: 'நாங்கள் எவ்வாறு மதிப்பிடுகிறோம்',
   howPage: 'பகிரக்கூடிய இணையப் பக்கமாகத் திறக்கவும் (ஆங்கிலம்)',
+  guidesH: 'வழிகாட்டிகள்', inEnglish: '(ஆங்கிலம்)', guides: { causeway: 'காஸ்வே', 'second-link': 'இரண்டாவது இணைப்பு', drive: 'கார்', motorbike: 'மோட்டார் சைக்கிள்', walk: 'நடை', bus: 'பேருந்து', 'best-time': 'கடக்க சிறந்த நேரம்' },
   notAffiliated: 'crosslah! ஒரு சுயாதீன சேவை; ICA, LTA, JPJ, மலேசிய குடிவரவுத் துறை அல்லது எந்தப் பேருந்து இயக்குநருடனும் தொடர்புடையது அல்ல. நேரங்கள் குறிப்புக்கான மதிப்பீடுகள் மட்டுமே. சோதனைச் சாவடியில் எப்போதும் அதிகாரிகளையும் அதிகாரப்பூர்வ அறிவிப்புகளையும் பின்பற்றவும்.',
   // v1.6.7 road part by part
   ckShort: { wdl: 'உட்லண்ட்ஸ்', tuas: 'துவாஸ்', bsi: 'BSI', ksab: 'KSAB' },

@@ -23,6 +23,18 @@ describe('refOf', () => {
     expect(refOf('', 'https://l.facebook.com/')).toBe('facebook');
     expect(refOf('', '')).toBe('direct');
   });
+  it('a tap on a guide page', () => expect(refOf('?s=guide', 'https://crosslah.app/drive/')).toBe('guide'));
+  it('AI assistants, by the page they come from or the mark ChatGPT adds', () => {
+    for (const from of ['https://chatgpt.com/', 'https://chat.openai.com/', 'https://www.perplexity.ai/search/x', 'https://copilot.microsoft.com/', 'https://gemini.google.com/app', 'https://claude.ai/'])
+      expect([from, refOf('', from)]).toEqual([from, 'ai']);
+    expect(refOf('?utm_source=chatgpt.com', '')).toBe('ai');
+    expect(refOf('?utm_source=newsletter', '')).toBe('direct');
+  });
+  it('a site that only has such a name inside its own', () => {
+    expect(refOf('', 'https://notclaude.ai.example.com/')).toBe('direct');
+    expect(refOf('', 'https://notclaude.ai/')).toBe('direct');
+    expect(refOf('', 'https://example.com/?from=https://claude.ai/')).toBe('direct');
+  });
 });
 
 describe('sgDay', () => {

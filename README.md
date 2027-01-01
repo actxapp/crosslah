@@ -173,6 +173,21 @@ design up to v1.9 (`docs/superpowers/specs/2027-01-01-looks-design.md`). Every l
 - **Counting.** The once-a-day visitor count says which look is on (`set_look`), as daily totals only.
 - **Fonts** come from `@fontsource` packages and are served from our own site.
 
+## Guide pages
+
+Since v2.1.0 seven pages answer what people ask a search engine or an AI assistant: `/causeway/`, `/second-link/`, `/drive/`, `/motorbike/`, `/walk/`, `/bus/` and
+`/best-time/` (`docs/superpowers/specs/2027-01-01-guide-pages-design.md`). They are not part of the app: plain HTML with no script of ours.
+
+- **Who draws them.** The Worker, when they are asked for (`workers/edge/src/guides.ts` calls `apps/web/src/guides/page.ts`). `build_guides()` makes the latest estimate and the usual
+  minutes for every hour from `answer_hourly`; the cron saves it as `guides.json` at minute 43. No file, a broken one, or one that takes over 3 seconds: the page comes without figures.
+  The latest estimate is left out when it is over 3 hours old.
+- **Words** are in `guides/words.ts`. Sentences with hours and minutes are made from the figures (`guides/say.ts`), so they cannot disagree with the bars.
+- **Switching on a language.** English is on. Malay, Chinese and Tamil open at `/ms/…`, `/zh/…` and `/ta/…` for checking, and search engines are told not to list them. After a person
+  who reads the language well has checked its seven pages, add it to `GUIDE_LANGS` in `guides/pages.ts`.
+- **A new page** needs its name in `GUIDES` and its address, with and without the last slash, in `run_worker_first` of `wrangler.jsonc` (a test checks this).
+- **The front page** has real text under the opening picture (`build/front.ts`), for search engines and people without JavaScript. A wrong address gets `404.html`, with code 404.
+- **Counting.** A tap from a guide page into the app counts as `guide`, a visit from an AI assistant as `ai`, in the same daily totals as before.
+
 ## Brand assets
 
 The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
@@ -185,7 +200,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **2.0.1**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **2.1.0**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

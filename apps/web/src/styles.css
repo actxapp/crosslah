@@ -414,6 +414,8 @@ select { min-height: 44px; padding: 9px 10px; border-radius: var(--r-btn); borde
 .fx-conv output { font-weight: 700; }
 .disclaimer { margin: 18px 2px 8px; }
 .disclaimer p { margin: 0; }
+.guide-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-top: 8px; }
+.guide-links a { display: inline-flex; align-items: center; min-height: 40px; }
 /* Tamil words run long: let the segmented controls wrap instead of overflowing */
 
 /* live arrivals (LTA-run routes): minutes + a load pip, colour = seats / standing / full */

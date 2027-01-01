@@ -1,8 +1,10 @@
 import { execSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { pickCommit } from './src/lib/commit';
+import { notFoundPage, withFront } from './build/front';
 import { csp, withSecurityHeaders } from './build/headers';
 import { versionImage } from './build/og';
 import { HOW_PATH, howPage, llmsTxt, metaDescription, robotsTxt, sitemapXml, webAppJsonLd } from './build/seo';
@@ -72,6 +74,22 @@ const seoFiles = (url: string): Plugin => ({
   },
 });
 
+/** The front page's words (build/front.ts), the page for a wrong address, and the fonts of the guide pages (src/guides/page.ts):
+ *  the Worker draws those pages, so their fonts need names that stay the same from build to build. */
+const frontHead = (): Plugin => ({ name: 'front', transformIndexHtml: { order: 'pre', handler: withFront } });
+const FONTS = { 'instrument-sans-400': 'instrument-sans/files/instrument-sans-latin-400-normal', 'instrument-sans-600': 'instrument-sans/files/instrument-sans-latin-600-normal',
+  'instrument-sans-700': 'instrument-sans/files/instrument-sans-latin-700-normal', 'plus-jakarta-sans-800': 'plus-jakarta-sans/files/plus-jakarta-sans-latin-800-normal' };
+const guideFiles = (url: string): Plugin => ({
+  name: 'guide-files',
+  apply: 'build',
+  closeBundle() {
+    const out = (f: string) => fileURLToPath(new URL(`./dist/${f}`, import.meta.url));
+    writeFileSync(out('404.html'), notFoundPage(url));
+    mkdirSync(out('fonts'), { recursive: true });
+    for (const [name, file] of Object.entries(FONTS)) copyFileSync(createRequire(import.meta.url).resolve(`@fontsource/${file}.woff2`), out(`fonts/${name}.woff2`));
+  },
+});
+
 /** The safety headers (build/headers.ts), from the built pages. Goes after seoFiles, which writes the How page. */
 const securityHeaders = (connect: (string | undefined)[]): Plugin => ({
   name: 'security-headers',
@@ -109,7 +127,7 @@ const CONNECT = (mode: string) => {
 // In dev, /session and /data/* are proxied to `wrangler dev` (port 8787).
 export default defineConfig(({ mode }) => ({
   define: { __APP_VERSION__: JSON.stringify(VERSION), __APP_COMMIT__: JSON.stringify(COMMIT) },
-  plugins: [react(), lookHead(), buildStamp(), chunkBudget(), siteUrl(SITE(mode)), seoHead(SITE(mode)), seoFiles(SITE(mode)), securityHeaders(CONNECT(mode))],
+  plugins: [react(), lookHead(), frontHead(), buildStamp(), chunkBudget(), siteUrl(SITE(mode)), seoHead(SITE(mode)), seoFiles(SITE(mode)), guideFiles(SITE(mode)), securityHeaders(CONNECT(mode))],
   build: { chunkSizeWarningLimit: 1200 },
   server: {
     proxy: {

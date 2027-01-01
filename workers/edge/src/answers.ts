@@ -34,6 +34,8 @@ export function answerRows(docs: Omit<LtaDocs, 'history'>, history: Record<strin
  *  advisories still run in these minutes, as in every odd one; the even ones have the buses. Both stay within minutes 25
  *  to 50, which the dashboard compares with the maps. */
 export const LOG_AT = { forecast: 31, answers: 41, trial: 49 } as const;
+/** The guide pages' figures (guides.ts), from the answers kept two minutes earlier. */
+export const GUIDES_AT = 43;
 
 /** The car and motorbike time as before, and beside it with the road readings' factors (v1.6.6) and with the measured
  *  queue (v1.6.14), for the owner to compare before a switch is turned on. `flow` and `queue` come straight from
