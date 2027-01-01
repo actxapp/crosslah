@@ -17,7 +17,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Get the code   # not actions/checkout: it cannot read this repo's 64-character (SHA-256) commit ids
+        run: git clone -q --depth 1 --branch "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Last good file

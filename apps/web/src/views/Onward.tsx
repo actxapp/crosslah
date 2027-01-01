@@ -10,7 +10,7 @@ import { PLAN_WORDS } from '../lib/i18n-plan';
 import { clockAt } from '../lib/crossing';
 import { acrossMidnight, forecastAhead } from '../lib/planday';
 import { HUBS, PICK, closeThrough, jbPlaces, pickIn, placeChips, placeOf, stationIn, throughNow, usualWaits, whenOf, type Through } from '../lib/onwardPicks';
-import { WALK_HUB, boardRows, busBase, feedState, feedUp, goOn, isTrain, lastBack, low, noChange, planBack, planHome, planOut, stationIndex, tripRuns, walkBase, type Base, type Go, type HomeGo, type OnwardDoc, type Plan, type Step, type Trouble, type Way } from '../lib/onward';
+import { WALK_HUB, boardRows, busBase, feedState, feedUp, goOn, isTrain, lastBack, low, noChange, planBack, planHome, planOut, stationIndex, startsLater, tripRuns, walkBase, type Base, type Go, type HomeGo, type OnwardDoc, type Plan, type Step, type Trouble, type Way } from '../lib/onward';
 import { boxFor, mrtTrouble, slowLines } from '../lib/trouble';
 import { lsGet, lsSet, useApp } from '../lib/store';
 import { loadTrips } from '../tracker/trip';
@@ -160,10 +160,10 @@ export function PlanOnward({ doc, pick }: { doc: OnwardDoc; pick: FromPick }) {
   const to = out ? pickIn(saved, ids) : null, station = out ? null : stationIn(doc, home);
   const start = o.now + h * 3600_000;
 
+  const hours = (id: string) => routes?.routes.find((r) => r.id === id)?.hours;
   const plans = useMemo((): Plan[] => {
     // running now, and by its first and last bus also when you get to it
-    const hours = (id: string) => routes?.routes.find((r) => r.id === id)?.hours;
-    const running = (x: (typeof options)[number]): Base[] => { const j = snapshot?.journeys[x.id]; return j?.[0] == null || !tripRuns(x, j[3], hours, start) ? [] : [busBase(x, j[3], extra[x.crossing])].filter((b): b is Base => !!b); };
+    const running = (x: (typeof options)[number]): Base[] => { const j = snapshot?.journeys[x.id]; return j?.[0] == null || !tripRuns(x, j[3], hours, start, extra[x.crossing]) ? [] : [busBase(x, j[3], extra[x.crossing])].filter((b): b is Base => !!b); };
     const mine = walk ? [] : options.filter((x) => x.from === f);
     const foot = walk && parts ? [walkBase(parts, direction, extra.causeway)] : [];
     if (!out) return station ? planBack({ doc, station, bases: walk ? foot : mine.filter((x) => x.crossing === 'causeway').flatMap(running), bays, waits, start, now: o.now }) : [];
@@ -171,7 +171,9 @@ export function PlanOnward({ doc, pick }: { doc: OnwardDoc; pick: FromPick }) {
     return planOut({ doc, live: o.live, bases: walk ? foot : mine.filter((x) => x.to === 'my_jb_city' && x.crossing === 'causeway').flatMap(running), direct: walk && to === 'jb' ? foot : direct, place: to ?? '', start, now: o.now, troubleOf: o.worst });
   }, [o, options, routes, snapshot, f, to, station, walk, out, parts, bays, waits, start, extra.causeway, extra.second_link]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const goes = plans.flatMap((p) => p.go ?? []);
+  const goes = plans.flatMap((p) => p.go ?? []), area = placeOf(to ?? '')?.area;
+  const unknown = h > 0 && !walk && !plans.length && startsLater(options.filter((x) => x.from === f && ((x.crossing === 'causeway' && (!out || x.to === 'my_jb_city')) || (out && x.to === area))),
+    Object.fromEntries(Object.entries(snapshot?.journeys ?? {}).map(([id, j]) => [id, j?.[0]])), hours, start);
   const fromName = walk ? (out ? t.stSgCiq : t.stJbCiq) : areas.find((a) => a.id === f)?.name ?? '';
   const loading = !network || !snapshot;
   return (
@@ -198,7 +200,7 @@ export function PlanOnward({ doc, pick }: { doc: OnwardDoc; pick: FromPick }) {
         ) : null}
       </section>
       {loading || (!out && !station) ? null : plans[0] ? <TripCard o={o} p={plans[0]} to={to} station={station} start={start} goes={goes} />
-        : <section className="best"><p>{out ? (h ? w.noBusThen : w.noBus)(place(to ?? '')) : doc.sgOld ? w.askFirstSub : w.noHome}</p>{out ? <AllLink /> : null}</section>}
+        : <section className="best"><p>{!out && doc.sgOld ? w.askFirstSub : unknown ? w.notYetKnown : out ? (h ? w.noBusThen : w.noBus)(place(to ?? '')) : w.noHome}</p>{out ? <AllLink /> : null}</section>}
       {plans.length > 1 ? <OtherWays plans={plans.slice(1)} title={to ? w.otherH(place(to)) : w.otherHome} walk={walk} /> : null}
     </>
   );
@@ -217,7 +219,7 @@ function TripCard({ o, p, to, station, start, goes }: { o: Onward; p: Plan; to: 
         <h2 id="trip-h">{bad === 3 ? w.noneNow(name) : p.arrive == null ? w.askFirst(name) : w.by(name, when(up5(p.arrive)))}</h2>
         {bad === 3 ? null : <p className="muted">{p.total == null ? w.askFirstSub : w.wholeTrip(p.total)}</p>}
       </div>
-      {p.go?.ride && !bad && whenOf(p.go.ride.leave, now) !== 'time' && p.go.later ? <p className="on-warn">{w.noMore(name, when(p.go.ride.leave))}</p> : null}
+      {p.go?.ride && !bad && p.go.later ? <p className="on-warn">{w.noMore(name, when(p.go.ride.leave))}</p> : null}
       {p.steps.length ? <Steps o={o} p={p} name={name} /> : null}
       {p.go?.ticket && !bad ? <p className="on-note">{w.ticket}</p> : null}
       {p.go && bad === 1 ? <p className="on-warn">{w.unseen(p.go.way.svc)}</p> : null}
@@ -248,9 +250,9 @@ function Steps({ o, p, name }: { o: Onward; p: Plan; name: string }) {
     switch (s.k) {
       case 'bus': return { title: zoneName(s.z), sub: waiting(s), chips: p.base.routes.slice(0, 1) }; // a second one is the next bus, not a choice
       case 'ciq': return { title: s.z?.startsWith('sg_') ? t.stSgCiq : t.stJbCiq, sub: w.about(Math.max(1, s.min)) };
-      case 'bridge': return { title: p.base.option?.crossing === 'second_link' ? w.overLink : w.over, sub: s.wait ? w.overWait(Math.max(1, s.min)) : w.about(Math.max(1, s.min)) };
+      case 'bridge': return { title: p.base.option?.crossing === 'second_link' ? w.overLink : w.over, sub: s.wait ? w.overWait(Math.max(1, s.min)) : w.about(Math.max(1, s.min)), chips: p.steps.some((x) => x.k === 'bus') ? undefined : p.base.routes.slice(0, 1) }; // on foot to the checkpoint: the bus starts here
       case 'over': return { title: w.walkOver, sub: w.about(s.min) };
-      case 'walk': return { title: w.walkTo(HUBS.jbs.name.en), sub: s.spare != null && s.spare > 0 && s.spare < 180 ? w.spare(s.min, s.spare) : w.walkMin(s.min) };
+      case 'walk': return { title: w.walkTo(s.z ? (s.z.startsWith('sg_') ? t.stSgCiq : t.stJbCiq) : HUBS.jbs.name.en), sub: s.spare != null && s.spare > 0 && s.spare < 180 ? w.spare(s.min, s.spare) : w.walkMin(s.min) };
       case 'ride': return s.entry ? { title: w.busMrt(stationName(o.doc, s.entry)), sub: <>{waiting(s)} <Src live={!!p.home?.live} text={p.home?.live ? undefined : w.usual} /></>, chips: [s.svc!] } : { title: w.onTo(zoneName(s.z)), sub: waiting(s), chips: p.base.routes.slice(1) };
       case 'go': return { title: w.to(name), sub: <>{isTrain(s.svc!) ? w.aboard(s.min) : w.aboutAboard(s.min)} <Src live={!!p.go?.live} /></>, chips: [s.svc!] };
       case 'mrt': return { title: w.mrtTo(name), sub: w.mrtMin(s.min) };
@@ -489,7 +491,7 @@ function NextJb({ doc, to }: { doc: OnwardDoc; to: string }) {
   return (
     <>
       <TroubleBox o={o} goes={list} />
-      {list[0]!.later && !low(list[0]!) && whenOf(list[0]!.ride!.leave, o.now) !== 'time' ? <p className="on-warn">{w.noMore(place(to), when(list[0]!.ride!.leave))}</p> : null}
+      {list[0]!.later && !low(list[0]!) ? <p className="on-warn">{w.noMore(place(to), when(list[0]!.ride!.leave))}</p> : null}
       <ol className="on-list">{list.map((g, i) => <GoRow key={g.way.id} g={g} now={o.now} first={i === 0} best={best} />)}</ol>
       <SlowLines o={o} goes={list} />
       {feedUp(o.live, o.now) ? null : <p className="muted small">{w.noLive}</p>}

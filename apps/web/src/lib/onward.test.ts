@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardRows, busBase, dueLastHour, feedState, goOn, inDate, lastBack, lastMrt, lastRun, nextRuns, noChange, planBack, planHome, planOut, runsAt, tripRuns, walkBase, type Feed, type Mrt, type OnwardDoc, type OnwardLive, type Run, type Way } from './onward';
+import { boardRows, busBase, dueLastHour, feedState, goOn, inDate, lastBack, lastMrt, nextRuns, noChange, planBack, planHome, planOut, runsAt, startsLater, tripRuns, walkBase, type Feed, type Mrt, type OnwardDoc, type OnwardLive, type Run, type Way } from './onward';
 import type { JourneyOption, Leg } from './types';
 import { troubleFinder } from './trouble';
 
@@ -31,16 +31,6 @@ describe('nextRuns', () => {
   });
   it('is empty outside the timetable’s dates', () => {
     expect(nextRuns([daily([[700, 723]], { until: '20270105' })], at('2027-01-06T00:00'), 3)).toEqual([]);
-  });
-});
-
-describe('lastRun', () => {
-  it('the last one of the service day, also after midnight', () => {
-    const r = [daily([[298, 337], [1141, 1182], [1434, 1455]])];
-    expect(hm(lastRun(r, at('2027-01-01T13:00'))!.leave)).toBe('01-01T23:54');
-    const late = [daily([[360, 400], [1455, 1524]])];
-    expect(hm(lastRun(late, at('2027-01-02T00:05'))!.leave)).toBe('01-02T00:15'); // still last night’s last one
-    expect(hm(lastRun(late, at('2027-01-02T00:20'))!.leave)).toBe('01-03T00:15');
   });
 });
 
@@ -288,13 +278,51 @@ describe('first and last bus of a route', () => {
   it('a trip with two buses in a row needs both: each at the time you get to it', () => {
     const two = opt({ routes: ['CW4', 'FC1'], legs: [{ t: 'wait', z: 'a', route: 'CW4', q: null, hw }, { t: 'ride', min: 20 }, { t: 'ciq', z: 'b' }, { t: 'wait', z: 'c', route: 'CW4', q: null, hw }, { t: 'ride', min: 10 }, { t: 'wait', z: 'd', route: 'FC1', q: null, hw }, { t: 'ride', min: 30 }] });
     const hours: Record<string, [string, string]> = { CW4: ['05:30', '23:00'], FC1: ['06:00', '22:00'] };
-    const go = (s: string, x = two, h = hours) => tripRuns(x, [10, 20, 20, 5, 10, 15, 30], (r) => h[r], at(`2027-01-05T${s}`)); // the FC1 stop after 65 min
-    expect([go('20:50'), go('21:30'), go('22:30')]).toEqual([true, false, false]);
+    const go = (s: string, x = two, h = hours, extra = 0) => tripRuns(x, [10, 20, 20, 5, 10, 15, 30], (r) => h[r], at(`2027-01-05T${s}`), extra); // on the FC1 after 80 min
+    expect([go('20:40'), go('20:41'), go('21:30'), go('22:30')]).toEqual([true, false, false, false]); // the wait counts too
+    expect([go('20:10', two, hours, 25), go('20:10', two, hours, 40)]).toEqual([true, false]); // and so does a slower checkpoint later on
+    expect([go('05:00'), go('05:20')]).toEqual([false, true]); // the first one comes while you wait
+    const one = { ...two, routes: ['CW4'], legs: two.legs.slice(0, 5) }, onFoot = { ...one, legs: [{ t: 'walk' as const, min: 6 }, { t: 'ciq' as const, z: 'a' }, ...two.legs.slice(0, 2)] };
+    expect([go('22:55', one), go('23:01', one)]).toEqual([true, false]); // at the first stop before the last bus: it is still to come
+    const walk = (s: string) => tripRuns(onFoot, [6, 20, 10, 20], (r) => hours[r], at(`2027-01-05T${s}`));
+    expect([walk('22:24'), walk('22:30')]).toEqual([true, false]); // but never through the checkpoint to a bus that may be gone
     expect(go('22:50', { ...two, routes: ['CW4'], legs: two.legs.slice(0, 5) })).toBe(true); // the same bus picks you up again after its last start: still the last bus
   });
 });
 
+describe('leaving later, before the buses start', () => {
+  it('says the times are not known yet, not that there is no bus', () => {
+    const hours = (r: string): [string, string] | undefined => ({ '170X': ['05:30', '23:45'] as [string, string] })[r];
+    const go = (s: string, v: number | null) => startsLater([opt()], { 'a|170X': v }, hours, at(`2027-01-05T${s}`));
+    expect([go('05:40', null), go('05:00', null), go('05:40', 50)]).toEqual([true, false, false]); // runs then but not now; not then either; runs now
+    expect(startsLater([], {}, hours, NOW)).toBe(false);
+  });
+});
+
+describe('over from JB city', () => {
+  it('starts with the walk to the checkpoint: the bus comes after it', () => {
+    const legs = [{ t: 'walk', min: 6 }, { t: 'ciq', z: 'my_bsi_dep' }, { t: 'wait', z: 'my_bsi_dep', route: '170', q: null, hw }, { t: 'bridge', z: 'causeway_jb_sg', min: 9 }, { t: 'ride', min: 2 }, { t: 'ciq', z: 'sg_woodlands_arr' }] as JourneyOption['legs'];
+    const b = busBase(opt({ routes: ['170'], dir: 'jb_to_sg', from: 'my_jb_city', to: 'sg_city', board: 'st_bsi_bay_sg', alight: 'st_newton', legs }), [6, 21, 8, 9, 2, 21])!;
+    expect(b.steps.map((x) => [x.k, x.z, x.min])).toEqual([['walk', 'my_bsi_dep', 6], ['ciq', 'my_bsi_dep', 21], ['bridge', undefined, 19], ['ciq', 'sg_woodlands_arr', 21]]);
+  });
+});
+
+describe('nothing more today', () => {
+  const doc = { ...DOC, ways: [W('J30-kulai', [[360, 420], [1290, 1350], [1450, 1510]])] }; // 06:00, 21:30, 00:10
+  const go = (ready: string, now: string) => goOn(doc, LIVE, 'kulai', at(ready), at(now))[0]!.later;
+  it('also when you only get there after midnight', () => {
+    expect(go('2027-01-03T00:20', '2027-01-02T23:30')).toBe(true); // the next one at 06:00
+    expect(go('2027-01-02T22:30', '2027-01-02T22:00')).toBe(false); // the one at 00:10 is still tonight's
+  });
+});
+
 describe('the last one back', () => {
+  it('just after midnight: one from last night that still goes', () => {
+    const J30 = W('J30-kulai', [], {}, [[1200, 1260], [1470, 1530]]), J31 = W('J31-kulai', [], {}, [[1380, 1440]]), two = { ...DOC, ways: [J30, J31] }; // 00:30 and 23:00
+    const r = (t: string) => { const x = lastBack(two, 'kulai', at(t), at(t))!; return [x.way.svc, hm(x.ride.leave).slice(6)]; };
+    expect(r('2027-01-03T00:10')).toEqual(['J30', '00:30']);
+    expect(r('2027-01-03T00:40')).toEqual(['J30', '00:30']); // gone: the next night's
+  });
   const J = W('J30-kulai', [], {}, [[1200, 1260], [1290, 1350]]), T = W('SS-kulai', [], { feed: 'ktm' }, [[1081, 1122], [1320, 1362]]), doc = { ...DOC, ways: [T, J, W('ETS-kulai', [], { feed: 'ktm' }, [[1380, 1400]])] };
   it('is the latest without a ticket', () => {
     const r = lastBack(doc, 'kulai', NOW, NOW)!;

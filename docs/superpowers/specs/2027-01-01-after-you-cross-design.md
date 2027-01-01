@@ -131,8 +131,8 @@ the RTS Link until it opens (the place list leaves room for it).
 - **The question has two buttons,** "I'm in JB" and "I'm in Singapore": the app's direction flips by itself once the phone is across.
 - **From nobody picked** is Woodlands / Kranji (from JB: JB city) once the feature is on, because those trips pass the places served.
 - **After shows the yellow box for anything at that hub,** not only its row: otherwise a notice's text and link would show nowhere there.
-- **Nothing more today:** when the next one leaves on another day and over 3 hours from now, the app says "Nothing more goes there today".
-- **Leaving later** offers only what also runs now, up to 3 hours ahead. Each bus of a trip must still run, by its first and last bus, when you get to it.
+- **Nothing more today:** when the next one leaves on the next day's timetable (a night lasts until 4 am) and 3 hours or more after you are there, the app says "Nothing more goes there today".
+- **Leaving later** offers only what also runs now, up to 3 hours ahead. Each bus of a trip must still run, by its first and last bus, when you get on it after the wait (at the very first stop: when you get there), with the checkpoints as slow as expected by then. Before the first buses of the day it says the times for later are not known yet.
 - **No bus from Woodlands at night:** the usual wait counts only between LTA's first and last bus at that stop, per kind of day.
 - **Singapore's part too old** (45 days without a check): the app plans no train home and says the timetable is too old; the live buses at the stop stay.
 - **MRT:** 3 minutes from the bus stop to the platform, no train before 5.30 am, and on a Singapore public holiday the earlier of the two last trains.

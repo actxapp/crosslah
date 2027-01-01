@@ -40,7 +40,7 @@ export type OnwardLive = {
 export type Trouble = { kind: 'off' | 'slow' | 'unseen' | 'old'; by: 'owner' | 'lta' | 'met' | 'bus' | 'file'; text?: string; text_ms?: string; url?: string | null; until?: number; /** an MRT line */ line?: string; /** whose timetable is old */ feed?: Way['feed'] };
 export type Ride = { leave: number; arrive: number; /** service day */ day: string };
 
-const MIN = 60_000, DAY = 86_400_000, SGT = 8 * 3600_000;
+const MIN = 60_000, DAY = 86_400_000, SGT = 8 * 3600_000, /** the night belongs to the day before until 4 am */ NEW_DAY = 4 * 3600_000;
 /** the service day `n` days after the one that holds `t`, as YYYYMMDD, and the moment it starts */
 const day = (t: number, n = 0) => {
   const start = Math.floor((t + SGT) / DAY) * DAY + n * DAY;
@@ -62,15 +62,8 @@ export function nextRuns(runs: Run[], from: number, n: number): Ride[] {
   return out.slice(0, n);
 }
 
-/** The last ride of the service day going on at `now`: last night's while one of it is still to come. */
-export function lastRun(runs: Run[], now: number): Ride | null {
-  for (const d of [-1, 0]) {
-    const last = ridesOn(runs, day(now, d)).sort((a, b) => b.leave - a.leave)[0];
-    if (last && (d === 0 || last.leave >= now)) return last;
-  }
-  return null;
-}
-
+/** the last ride of the service day `d` days after the one that holds `now` */
+const lastOn = (runs: Run[], now: number, d: number): Ride | undefined => ridesOn(runs, day(now, d)).sort((a, b) => b.leave - a.leave)[0];
 /** Past its end, or not checked for 3 days (MRT and LTA's buses: 45 days). Exact times are not shown then. */
 export function feedState(id: FeedId, f: Feed | undefined, now: number): 'ok' | 'old' {
   if (!f || (f.until && day(now).id > f.until)) return 'old';
@@ -88,18 +81,31 @@ export function runsAt(hours: [string, string] | undefined, t: number): boolean 
   const [first, last] = hours, tod = new Date(t + SGT).toISOString().slice(11, 16);
   return first <= last ? first <= tod && tod <= last : tod >= first || tod <= last;
 }
-/** Does every bus of a trip still run when you first wait for it? Two routes are two buses in a row, not a choice. */
-export function tripRuns(option: JourneyOption, mins: (number | null)[], hours: (route: string) => [string, string] | undefined, start: number): boolean {
+/** The minutes of each part when the checkpoints take `extra` longer (or shorter) than now: it goes to them and the wait
+ *  between them, which never shrink below 40%. */
+function legMins(option: JourneyOption, mins: (number | null)[], extra: number): number[] {
+  const first = option.legs.findIndex((l) => l.t === 'ciq'), last = option.legs.map((l) => l.t).lastIndexOf('ciq');
+  const queue = option.legs.map((l, i) => l.t === 'ciq' || (l.t === 'wait' && i > first && i < last));
+  const sum = mins.reduce<number>((a, m, i) => a + (queue[i] ? m ?? 0 : 0), 0), by = sum > 0 ? Math.max(0.4, (sum + extra) / sum) : 1;
+  return option.legs.map((_, i) => (mins[i] ?? 0) * (queue[i] ? by : 1));
+}
+/** Does every bus of a trip still run when you first get on it, after the wait? Two routes are two buses in a row, not a
+ *  choice. At the very first stop it is enough to be there before the last one. `extra` as for busBase. */
+export function tripRuns(option: JourneyOption, mins: (number | null)[], hours: (route: string) => [string, string] | undefined, start: number, extra = 0): boolean {
   let at = start;
-  const met = new Set<string>();
+  const met = new Set<string>(), took = legMins(option, mins, extra);
   return option.legs.every((l, i) => {
-    const t = at;
-    at += (mins[i] ?? 0) * MIN;
+    const there = at;
+    at += took[i]! * MIN;
     if (l.t !== 'wait' || met.has(l.route)) return true;
     met.add(l.route);
-    return runsAt(hours(l.route), t);
+    return runsAt(hours(l.route), at) || (i === 0 && runsAt(hours(l.route), there));
   });
 }
+
+/** Are there buses at `start` that do not run now? Nobody knows their minutes yet. `now`: minutes of each trip, null = not running. */
+export const startsLater = (options: JourneyOption[], now: Record<string, number | null | undefined>, hours: (route: string) => [string, string] | undefined, start: number): boolean =>
+  options.some((o) => now[o.id] == null && o.routes.every((r) => runsAt(hours(r), start)));
 
 // ---------- what to take next ----------
 /** the walk from the JB checkpoint to JB Sentral's buses and trains, and the time to get on board */
@@ -114,11 +120,10 @@ export type Go = {
   /** null when the timetable is too old to show times */
   ride: Ride | null; next: Ride | null; arrive: number | null; min: number | null;
   live: boolean; ticket: boolean;
-  /** it leaves on another day */
+  /** nothing more goes tonight: it leaves hours from then, on the next day's timetable */
   later: boolean; trouble: Trouble | null;
 };
 type TroubleOf = (way: Way, ride: Ride | null) => Trouble | null;
-const sgDayOf = (t: number) => day(t).id;
 
 function goOf(doc: OnwardDoc, live: OnwardLive | null | undefined, way: Way, ready: number, now: number, troubleOf?: TroubleOf): Go | null {
   const ticket = way.svc === 'ETS', none = { ride: null, next: null, arrive: null, min: null, live: false, later: false };
@@ -130,7 +135,7 @@ function goOf(doc: OnwardDoc, live: OnwardLive | null | undefined, way: Way, rea
   // a bus that stands there leaves with the first departure after it came (2 minutes late still counts); one parked for the
   // night says nothing about a departure hours later
   const there = feedUp(live, now) && ride.leave - now <= 30 * MIN && doc.live_ok?.includes(key) ? live!.hub[key] ?? [] : [];
-  return { way, state: 'ok', ride, next, arrive: ride.leave + min * MIN, min, ticket, later: sgDayOf(ride.leave) !== sgDayOf(ready),
+  return { way, state: 'ok', ride, next, arrive: ride.leave + min * MIN, min, ticket, later: ride.leave - ready >= 3 * 3600_000 && day(ride.leave - NEW_DAY).id !== day(ready - NEW_DAY).id,
     live: there.some((came) => nextRuns(way.out, (came - BOARD * 60) * 1000, 1)[0]?.leave === ride.leave), trouble: troubleOf?.(way, ride) ?? null };
 }
 /** not running, not seen or without times: below the others */
@@ -145,9 +150,14 @@ function rank(list: Go[]): Go[] {
 /** The last way back from a place without a ticket, for someone who gets there at `arrive` (it may have left before); never
  *  one that is not running then. */
 export function lastBack(doc: OnwardDoc, place: string, arrive: number, now: number, troubleOf?: TroubleOf): { way: Way; ride: Ride } | null {
-  return doc.ways.filter((w) => w.hub === 'jbs' && w.place === place && w.svc !== 'ETS' && feedState(w.feed, doc.feeds[w.feed], now) === 'ok')
-    .flatMap((way) => { const ride = lastRun(way.back, arrive); return ride && troubleOf?.(way, ride)?.kind !== 'off' ? [{ way, ride }] : []; })
-    .sort((a, b) => b.ride.leave - a.ride.leave)[0] ?? null;
+  const ways = doc.ways.filter((w) => w.hub === 'jbs' && w.place === place && w.svc !== 'ETS' && feedState(w.feed, doc.feeds[w.feed], now) === 'ok');
+  // all of them on the same night: after midnight, last night's as long as one of those still goes
+  for (const d of [-1, 0]) {
+    const last = ways.flatMap((way) => { const ride = lastOn(way.back, arrive, d); return ride && troubleOf?.(way, ride)?.kind !== 'off' ? [{ way, ride }] : []; })
+      .sort((a, b) => b.ride.leave - a.ride.leave)[0];
+    if (last && (d === 0 || last.ride.leave >= arrive)) return last;
+  }
+  return null;
 }
 
 /** The ways on from JB Sentral to a place for someone who can be there at `ready`, best first. */
@@ -184,17 +194,15 @@ export type Plan = { id: string; routes: string[]; base: Base; go: Go | null; ho
 export const noChange = (p: Plan) => !p.go && !p.home?.mrt && p.base.routes.length < 2 && (!p.home || p.base.routes.includes(p.home.svc));
 
 /** One bus over the border as steps, from its minutes now. `extra`: how much longer (or shorter) the checkpoints are
- *  expected to take later; it goes to the checkpoints and the wait between them, which never shrink below 40%. */
+ *  expected to take later (legMins). */
 export function busBase(option: JourneyOption, mins: (number | null)[] | undefined, extra = 0): Base | null {
   if (!mins?.length || mins.length !== option.legs.length) return null;
   const first = option.legs.findIndex((l) => l.t === 'ciq'), last = option.legs.map((l) => l.t).lastIndexOf('ciq');
-  const queue = option.legs.map((l, i) => l.t === 'ciq' || (l.t === 'wait' && i > first && i < last));
-  const sum = mins.reduce<number>((a, m, i) => a + (queue[i] ? m ?? 0 : 0), 0), by = sum > 0 ? Math.max(0.4, (sum + extra) / sum) : 1;
-  const steps: Part[] = [];
+  const took = legMins(option, mins, extra), steps: Part[] = [], walk = first === 1 && option.legs[0]!.t === 'walk'; // from JB city: on foot to the checkpoint
   option.legs.forEach((l, i) => {
-    const m = (mins[i] ?? 0) * (queue[i] ? by : 1), k = l.t === 'ciq' ? 'ciq' : i < first ? 'bus' : i < last ? 'bridge' : 'ride';
+    const m = took[i]!, k = l.t === 'ciq' ? 'ciq' : i < first ? (walk ? 'walk' : 'bus') : i < last ? 'bridge' : 'ride';
     let s = steps.at(-1);
-    if (!s || k === 'ciq' || s.k !== k) steps.push(s = { k, min: 0, ...(l.t === 'ciq' ? { z: l.z } : {}), ...(k === 'bus' ? { z: option.board } : k === 'ride' ? { z: option.alight } : {}) });
+    if (!s || k === 'ciq' || s.k !== k) steps.push(s = { k, min: 0, ...(l.t === 'ciq' ? { z: l.z } : {}), ...(k === 'bus' ? { z: option.board } : k === 'walk' ? { z: (option.legs[1] as { z: string }).z } : k === 'ride' ? { z: option.alight } : {}) });
     s.min += m;
     if (l.t === 'wait') s.wait = (s.wait ?? 0) + m;
   });
@@ -246,7 +254,7 @@ export function planOut(i: { doc: OnwardDoc; live: OnwardLive | null | undefined
 export const ALIGHT: Record<string, string> = { st_kranji_mrt: 'NS7', st_marsiling: 'NS8', st_woodlands_int: 'NS9', st_yishun_int: 'NS13', st_newton: 'NS21', st_queen_st: 'EW12', st_jth_int: 'NS1' };
 /** from the bus stop to the platform */
 const PLATFORM = 3;
-const FIRST_TRAIN = 5.5 * 60, NEW_DAY = 4 * 3600_000;
+const FIRST_TRAIN = 5.5 * 60;
 export const stationIndex = (mrt: Mrt | undefined, code: string) => mrt?.stations.findIndex((s) => s[0].split('/').includes(code)) ?? -1;
 
 /** The MRT from an entry station at `t`: usual minutes with the wait, the last start that still gets there, and whether it has
