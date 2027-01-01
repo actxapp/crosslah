@@ -1,50 +1,43 @@
+import { applyFrame, readTabs, type LookId, type TabPref } from './looks';
+import type { LookNow } from '../looks';
+import { switcher } from '../looks/load';
+import type { Pieces } from '../looks/types';
 import { keptList, listPath, listStale, oneTimer } from './lists';
 import { shared } from './once';
 import { withPlainName } from './places';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DICTS, type Lang, type Named, type T } from './i18n';
+import { phone } from './phone';
 import { BUILD_ID } from './update';
 import type { AdvisoriesDoc, CamerasDoc, CommunityDoc, Crossing, Direction, FxDoc, HistoryDoc, Mode, Network, RoutesDoc, Snapshot, StopsDoc, ZoneProps } from './types';
 
 export const DATA_BASE = (import.meta.env.VITE_DATA_BASE as string | undefined) ?? '/data';
 
-// ---------- safe localStorage ----------
+// ---------- kept on the phone (lib/phone.ts never throws) ----------
 export function lsGet<V>(k: string, d: V): V {
   try {
-    const v = localStorage.getItem(k);
+    const v = phone.getItem(k);
     return v === null ? d : (JSON.parse(v) as V);
   } catch {
     return d;
   }
 }
-export function lsSet(k: string, v: unknown) {
-  try {
-    localStorage.setItem(k, JSON.stringify(v));
-  } catch { /* private mode / quota */ }
-}
-
-function lsDrop(k: string) {
-  try { localStorage.removeItem(k); } catch { /* private mode */ }
-}
+export const lsSet = (k: string, v: unknown) => phone.setItem(k, JSON.stringify(v));
+const lsDrop = (k: string) => phone.removeItem(k);
 
 // ---------- theme ----------
 export type ThemePref = 'light' | 'dark' | 'system';
 function readThemePref(): ThemePref {
-  try {
-    const v = localStorage.getItem('bp.theme');
-    return v === 'light' || v === 'dark' ? v : 'system';
-  } catch {
-    return 'system';
-  }
+  const v = phone.getItem('bp.theme');
+  return v === 'light' || v === 'dark' ? v : 'system';
 }
 function resolveTheme(p: ThemePref): 'light' | 'dark' {
   if (p !== 'system') return p;
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
-function applyTheme(t: 'light' | 'dark') {
-  document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'dark' ? '#0f1722' : '#f6f8fb');
-}
+
+/** saved as plain text, like the theme: index.html's script reads them before the app is there */
+const rawGet = phone.getItem, rawSet = phone.setItem;
 
 // ---------- polling while visible ----------
 export async function getJson<V>(path: string): Promise<V> {
@@ -159,6 +152,15 @@ interface Ctx {
   themePref: ThemePref;
   setThemePref: (p: ThemePref) => void;
   theme: 'light' | 'dark';
+  /** v2.0.0: the look on screen, its own pieces, and the tab style chosen */
+  look: LookId;
+  pieces: Pieces;
+  setLook: (id: LookId) => void;
+  /** the look whose file is on its way, and the one that would not load */
+  lookBusy: LookId | null;
+  lookFailed: LookId | null;
+  tabs: TabPref;
+  setTabs: (p: TabPref) => void;
   direction: Direction;
   /** 'manual' (the default: a tap) holds that choice for 3 h against the automatic pick; 'auto' doesn't */
   setDirection: (d: Direction, how?: 'manual' | 'auto') => void;
@@ -194,7 +196,8 @@ interface Ctx {
 const AppCtx = createContext<Ctx | null>(null);
 export const useApp = () => useContext(AppCtx)!;
 
-export function AppProvider({ children }: { children: ReactNode }) {
+/** `start`: the look this visit opens with; `loadLook`: fetches another one's file (given by main.tsx, so the looks can use this store) */
+export function AppProvider({ start, loadLook, children }: { start: LookNow; loadLook: (id: LookId) => Promise<Pieces>; children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => {
     const saved = lsGet<Lang | null>('bp.lang', null);
     if (saved) return saved;
@@ -203,6 +206,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   const [themePref, setThemePrefState] = useState<ThemePref>(readThemePref);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => resolveTheme(readThemePref()));
+  const [shown, setShown] = useState<LookNow>(start);
+  const [tabs, setTabsState] = useState<TabPref>(() => readTabs(rawGet('bp.tabs')));
+  const [lookBusy, setLookBusy] = useState<LookId | null>(null);
+  const [lookFailed, setLookFailed] = useState<LookId | null>(null);
+  const [setLook] = useState(() => switcher<Pieces>(loadLook, {
+    busy: (id) => { setLookBusy(id); if (id) setLookFailed(null); },
+    apply: (look, pieces) => { rawSet('bp.look', look); setShown({ look, pieces }); },
+    fail: setLookFailed,
+  }));
+  // before the browser paints: the new look's pieces never show in the old look's colours
+  useLayoutEffect(() => applyFrame({ look: shown.look, theme, tabs }, document.documentElement, document.querySelector('meta[name=theme-color]')), [shown.look, theme, tabs]);
   const [direction, setDirState] = useState<Direction>(() => lsGet<Direction>('bp.dir', 'sg_to_jb'));
   const [dirKnown, setDirKnown] = useState(() => lsGet<Direction | null>('bp.dir', null) !== null);
   const [autoDir, setAutoDirState] = useState(() => lsGet('bp.autoDir', true));
@@ -219,11 +233,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // live theme: follows the OS while on "system"
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
-    const update = () => {
-      const r = resolveTheme(themePref);
-      setTheme(r);
-      applyTheme(r);
-    };
+    const update = () => setTheme(resolveTheme(themePref));
     update();
     mq?.addEventListener('change', update);
     return () => mq?.removeEventListener('change', update);
@@ -262,11 +272,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     themePref,
     setThemePref: (p) => {
       setThemePrefState(p);
-      try {
-        localStorage.setItem('bp.theme', p);
-      } catch { /* ignore */ }
+      rawSet('bp.theme', p);
     },
     theme,
+    look: shown.look,
+    pieces: shown.pieces,
+    setLook,
+    lookBusy,
+    lookFailed,
+    tabs,
+    setTabs: (p) => { setTabsState(p); rawSet('bp.tabs', p); },
     direction,
     setDirection: (d, how = 'manual') => {
       setDirState(d);

@@ -1,10 +1,14 @@
 // Settings tab: location sharing (a real switch), appearance, help and feedback, and the about pages.
 import { LANG_OPTIONS } from './DirHint';
-import { useState } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Lang } from '../lib/i18n';
 import { useApp, type ThemePref } from '../lib/store';
 import { CROSSING_WORDS } from '../lib/i18n-crossing';
-import { Pills, Switch } from '../ui';
+import { LOOK_WORDS } from '../lib/i18n-looks';
+import { LOOK_IDS, TAB_PREFS, type LookId, type TabPref } from '../lib/looks';
+import { LookPic, TabPic } from '../looks/pictures';
+import { Ico } from './QuickButtons';
+import { Pills, Switch, PageTitle } from '../ui';
 import { APP_COMMIT, APP_VERSION } from '../lib/update';
 import type { ShareStatus } from '../tracker/sharing';
 
@@ -14,9 +18,31 @@ function Row({ href, children }: { href: string; children: string }) {
   return <li><a className="set-link" href={href}>{children}{CHEV}</a></li>;
 }
 
+/** one choice out of a few, each with a picture: arrow keys move through them, a tick marks the one that is on */
+function Picks<V extends string>({ label, value, options, onPick, className, busy }: { label: string; value: V; options: { v: V; name: string; pic?: ReactNode }[]; onPick: (v: V) => void; className: string; busy?: V | null }) {
+  const keys = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const all = [...e.currentTarget.querySelectorAll('button')], k = (all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length;
+    all[k].focus();
+    onPick(options[k].v);
+  };
+  return (
+    <div className={`picks ${className}`} role="radiogroup" aria-label={label} onKeyDown={keys}>
+      {options.map((o) => (
+        <button key={o.v} type="button" role="radio" className={`pick-${o.v}`} aria-checked={o.v === value} aria-busy={o.v === busy || undefined} tabIndex={o.v === value ? 0 : -1} onClick={() => onPick(o.v)}>
+          {o.pic}
+          <span>{o.v === value ? <Ico k="check" /> : null}{o.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function Settings({ share, onShare, onPause, onRenewId, onInstall }: { share: ShareStatus; onShare: () => void; onPause: () => void; onRenewId: () => Promise<boolean>; onInstall: (() => void) | null }) {
-  const { t, themePref, setThemePref, lang, setLang, autoDir, setAutoDir } = useApp();
-  const cw = CROSSING_WORDS[lang];
+  const { t, themePref, setThemePref, lang, setLang, autoDir, setAutoDir, look, setLook, lookBusy, lookFailed, tabs, setTabs } = useApp();
+  const cw = CROSSING_WORDS[lang], lw = LOOK_WORDS[lang];
   const [renew, setRenew] = useState<'idle' | 'busy' | 'done' | 'fail'>('idle');
   const doRenew = async () => {
     setRenew('busy');
@@ -28,20 +54,29 @@ export default function Settings({ share, onShare, onPause, onRenewId, onInstall
 
   return (
     <div className="view settings">
-      <h1 className="view-h">{t.settings}</h1>
+      <PageTitle k="set">{t.settings}</PageTitle>
 
       <section aria-labelledby="set-look">
         <h2 id="set-look" className="set-h">{t.appearanceH}</h2>
         <div className="set-card">
           <div className="set-field">
-            <span id="set-theme">{t.theme}</span>
-            <Pills<ThemePref> label={t.theme} value={themePref} onChange={setThemePref}
+            <span>{lw.lookH}</span>
+            <Picks<LookId> className="looks" label={lw.lookH} value={look} busy={lookBusy} onPick={setLook} options={LOOK_IDS.map((v) => ({ v, name: lw.looks[v], pic: <LookPic id={v} /> }))} />
+            <p className="small look-say" role="status">{lookBusy ? `${lw.loading}: ${lw.looks[lookBusy]}` : lookFailed ? lw.fail : ''}</p>
+          </div>
+          <div className="set-field">
+            <span id="set-theme">{lw.modeH}</span>
+            <Pills<ThemePref> label={lw.modeH} value={themePref} onChange={setThemePref}
               options={[{ v: 'system', label: t.themeSystem }, { v: 'light', label: t.themeLight }, { v: 'dark', label: t.themeDark }]} />
           </div>
           <div className="set-field">
             <span id="set-lang">{t.language}</span>
             <Pills<Lang> label={t.language} value={lang} onChange={setLang}
               options={LANG_OPTIONS} />
+          </div>
+          <div className="set-field">
+            <span>{lw.tabsH}</span>
+            <Picks<TabPref> className="tab-picks" label={lw.tabsH} value={tabs} onPick={setTabs} options={TAB_PREFS.map((v) => ({ v, name: lw.tabs[v], pic: v === 'look' ? null : <TabPic id={v} /> }))} />
           </div>
         </div>
       </section>

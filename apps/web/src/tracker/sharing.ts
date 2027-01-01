@@ -7,6 +7,7 @@ import type { Side } from '../lib/side';
 import type { ZoneProps } from '../lib/types';
 import { VisitQueue, liveAnon, peekAnon, rpcSender } from './visits';
 import { withTimeout } from '../lib/once';
+import { phone } from '../lib/phone';
 
 export type ShareState = 'off' | 'verifying' | 'on' | 'paused' | 'denied' | 'unsupported' | 'error';
 /** Sharing did not start: the switch goes back to off, with why. */
@@ -130,7 +131,7 @@ export class Sharing {
       if (this.unproven) this.backOff();
       void this.renewSession(anon);
     });
-    this.queue = new VisitQueue(localStorage, async (batch) => {
+    this.queue = new VisitQueue(phone, async (batch) => {
       const r = await send(batch);
       if (r === 'ok') { this.unproven = false; this.wait = RECHECK_MS; }
       return r;
@@ -160,7 +161,7 @@ export class Sharing {
   get tripOpen() { this.tickTrip(Date.now()); return this.trips?.open ?? false; }
   private keep(t: Trip | null, now: number) {
     if (!t || !this.tripLib) return;
-    this.onTrip(t, this.tripLib.saveTrip(localStorage, t, now));
+    this.onTrip(t, this.tripLib.saveTrip(phone, t, now));
   }
   private tickTrip(now: number) { this.keep(this.trips?.tick(now) ?? null, now); }
   private track(evs: ZoneEvent[], ts: number, now: number) {
@@ -227,7 +228,7 @@ export class Sharing {
     this.fixed = false;
     const turn = ++this.turn;
     this.emit({ state: 'verifying' });
-    const ready = (await this.loadGeo()) && (await this.ensureSession(liveAnon(localStorage, Date.now())));
+    const ready = (await this.loadGeo()) && (await this.ensureSession(liveAnon(phone, Date.now())));
     if (turn !== this.turn) return; // paused or started again meanwhile: the latest action decides
     if (!ready) { this.wanted = false; this.unwatch(); return this.emit({ state: 'error' }); }
     this.emit({ state: 'on' });
@@ -248,7 +249,7 @@ export class Sharing {
    * and ends this session so the next ID can't be linked to the old one. A fresh ID is made on the next visit.
    */
   async renewId(): Promise<boolean> {
-    const old = peekAnon(localStorage);
+    const old = peekAnon(phone);
     const resume = this.wanted;
     if (old) {
       const session = await getSession();
@@ -262,7 +263,7 @@ export class Sharing {
     }
     this.geo?.abandon();
     this.trips?.drop();
-    try { localStorage.removeItem(TRIPS_KEY); } catch { /* ignore */ } // your crossings go too; the count stays
+    phone.removeItem(TRIPS_KEY); // your crossings go too; the count stays
     this.queue.clear(); // drops queued items under the old ID and the ID itself
     try { localStorage.removeItem(SKEY); } catch { /* ignore */ }
     this.session = null;

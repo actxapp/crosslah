@@ -58,7 +58,7 @@ export const credits = (): LegalDoc => ({
       'Malaysia-side traffic links open jalanow.com, an independent site that crosslah! is not affiliated with.',
     ] },
     { h: 'Open-source software', p: [
-      'crosslah! is built with React, MapLibre GL JS (BSD-3-Clause), Turf (MIT), Vite and the Archivo and Plus Jakarta Sans typefaces (SIL Open Font License 1.1). The full licence texts are in /third-party-licenses.txt.',
+      'crosslah! is built with React, MapLibre GL JS (BSD-3-Clause), Turf (MIT), Vite and the typefaces Archivo, Baloo 2, Barlow, Bricolage Grotesque, Hanken Grotesk, Instrument Sans, Mukta, Overpass, Plus Jakarta Sans and Zilla Slab (SIL Open Font License 1.1). The full licence texts are in /third-party-licenses.txt.',
     ] },
   ],
 });

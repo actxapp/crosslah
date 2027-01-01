@@ -1,7 +1,7 @@
 {
   "name": "@crosslah/web",
   "private": true,
-  "version": "1.9.2",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173",
@@ -10,7 +10,15 @@
   },
   "dependencies": {
     "@fontsource/archivo": "^5.3.1",
+    "@fontsource/baloo-2": "6.0.2",
+    "@fontsource/barlow": "6.0.2",
+    "@fontsource/bricolage-grotesque": "6.0.3",
+    "@fontsource/hanken-grotesk": "6.0.2",
+    "@fontsource/instrument-sans": "6.0.1",
+    "@fontsource/mukta": "6.0.0",
+    "@fontsource/overpass": "6.0.2",
     "@fontsource/plus-jakarta-sans": "^5.3.1",
+    "@fontsource/zilla-slab": "6.0.0",
     "@turf/area": "^7.2.0",
     "@turf/boolean-point-in-polygon": "^7.2.0",
     "@turf/distance": "^7.2.0",

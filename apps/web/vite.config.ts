@@ -8,6 +8,7 @@ import { versionImage } from './build/og';
 import { HOW_PATH, howPage, llmsTxt, metaDescription, robotsTxt, sitemapXml, webAppJsonLd } from './build/seo';
 import { DICTS } from './src/lib/i18n';
 import { HOW } from './src/lib/i18n-how';
+import { firstPaint } from './src/lib/looks';
 import { MAP_STYLE } from './src/lib/mapstyle';
 import { wordmark } from '../../tools/brand/logo.mjs';
 import react from '@vitejs/plugin-react';
@@ -19,6 +20,12 @@ const siteUrl = (url: string): Plugin => ({
   name: 'site-url',
   transformIndexHtml: (html) =>
     versionImage(html.replaceAll('__SITE_URL__', url.replace(/\/$/, '')), '/og.png', readFileSync(new URL('./public/og.png', import.meta.url))),
+});
+
+/** index.html's first-paint script, from the one list of looks (src/lib/looks.ts). */
+const lookHead = (): Plugin => ({
+  name: 'look-head',
+  transformIndexHtml: { order: 'pre', handler: (html) => { if (!html.includes('/*looks*/')) throw new Error('index.html has lost its /*looks*/ mark'); return html.replace('/*looks*/', () => firstPaint()); } },
 });
 
 // Version stamp: semver from package.json + the git commit the build comes from.
@@ -102,7 +109,7 @@ const CONNECT = (mode: string) => {
 // In dev, /session and /data/* are proxied to `wrangler dev` (port 8787).
 export default defineConfig(({ mode }) => ({
   define: { __APP_VERSION__: JSON.stringify(VERSION), __APP_COMMIT__: JSON.stringify(COMMIT) },
-  plugins: [react(), buildStamp(), chunkBudget(), siteUrl(SITE(mode)), seoHead(SITE(mode)), seoFiles(SITE(mode)), securityHeaders(CONNECT(mode))],
+  plugins: [react(), lookHead(), buildStamp(), chunkBudget(), siteUrl(SITE(mode)), seoHead(SITE(mode)), seoFiles(SITE(mode)), securityHeaders(CONNECT(mode))],
   build: { chunkSizeWarningLimit: 1200 },
   server: {
     proxy: {

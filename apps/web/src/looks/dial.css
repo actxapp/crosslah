@@ -1,0 +1,68 @@
+/* Dial: every rule is under [data-look='dial'] (looks/tokens.test.ts) */
+html[data-look='dial'] {
+  --font: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans Tamil', 'Tamil Sangam MN', 'Latha', sans-serif;
+  --bg: #dcdedd; --surface: #f8f8f7; --surface-2: #ecedec; --ink: #1a1c1d; --ink-2: #54595b; --line: #cfd2d1; --accent: #1f5fbf; --accent-ink: #ffffff; --grid: #cfd2d1;
+  --l0: #878c8e; --l1-ink: #17694a; --l2-ink: #3d6a1c; --l3-ink: #7d5900; --l4-ink: #9c3d06; --l5-ink: #a11717; --ok-ink: #17694a; --chart-1: #1f5fbf;
+  --rim: #c3c6c5; --tick: #6d7375; --track: #d5d8d7; --key: #ecedec; --raise: inset 0 1px 0 #ffffff, 0 10px 22px rgba(26, 28, 29, 0.16); --raise-s: inset 0 1px 0 #ffffff, 0 2px 7px rgba(26, 28, 29, 0.18); --well: inset 0 2px 5px rgba(26, 28, 29, 0.22);
+  --r-hero: 24px; --r-card: 24px; --r-box: 18px; --r-btn: 26px; --r-in: 18px; --r-in2: 14px; --r-pill: 22px; --r-chip: 22px; --card-sh: var(--raise); --chip: var(--key); --chip-sh: var(--raise-s);
+  --hd-btn: var(--key); --hd-btn-edge: transparent; --hd-btn-sh: var(--raise-s); --sk-a: #cccfce; --sk-b: #d6d9d8;
+  --tab-bg: var(--bg); --tab-ink: var(--ink); --tab-edge: 1px solid var(--rim); --tab-key: var(--key); --tab-key-sh: var(--raise-s); --tab-on-sh: var(--well); --tab-r: 20px; --tab-ring: var(--rim);
+}
+html[data-look='dial'][data-theme='dark'] {
+  --bg: #101316; --surface: #191d21; --surface-2: #23292e; --ink: #eef1f2; --ink-2: #a7b0b5; --line: #2f363c; --accent: #78aaff; --accent-ink: #06182f; --grid: #2f363c;
+  --l0: #6c777d; --l1-ink: #3fc489; --l2-ink: #9bd25a; --l3-ink: #f2c94c; --l4-ink: #ff9a4a; --l5-ink: #ff7b7b; --ok-ink: #3fc489; --chart-1: #78aaff;
+  --rim: #2c3238; --tick: #7d878d; --track: #2c3238; --key: #23292e; --raise: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 22px rgba(0, 0, 0, 0.5); --raise-s: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 7px rgba(0, 0, 0, 0.4); --well: inset 0 2px 6px rgba(0, 0, 0, 0.6);
+  --sk-a: #1c2125; --sk-b: #262c31;
+}
+html[data-look='dial'] {
+  h1, h2, h3, .view-h, .section-h { font-weight: 600; letter-spacing: -0.005em; } .view-h { font-size: 1.95rem; font-weight: 300; letter-spacing: -0.02em; line-height: 1.1; } .section-h, .hero h2, .best h2, .live-strip h2 { font-size: 1.125rem; } .set-h { color: var(--ink); font-size: 1.0625rem; font-weight: 600; }
+  .pills button, .chips button, .mode-switch button, .btn, .kinds button, .dir-pill, .bo-switch, .comm-links :is(a, button), .route-pick, .picks button { font-weight: 600; }
+  &:is([data-tabs='round'], [data-tabs='bar']) .tabs a { font-weight: 600; } .hd-pop { --key: var(--surface-2); }
+
+  /* a choice: a track sunk into the page, the chosen one raised out of it */
+  .pills, .mode-switch { gap: 0; padding: 4px; border-radius: 26px; background: var(--track); box-shadow: var(--well); }
+  :is(.pills, .mode-switch) button { background: transparent; color: var(--ink); box-shadow: none; }
+  .pills button:is([aria-checked='true'], [aria-pressed='true']), .mode-switch button[aria-pressed='true'] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25), inset 0 0 0 2px var(--accent); }
+  .map-filters .pills button { padding-left: 10px; padding-right: 10px; }
+  .kinds button[aria-pressed='true'], .chips button[aria-pressed='true'], .route-pick.on { box-shadow: var(--well); } .kinds button { border-radius: 22px; }
+
+  /* the big dial */
+  .di { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; } .di p { margin: 0; }
+  .di-face { position: relative; width: calc(100% - 12px); max-width: 326px; aspect-ratio: 1; margin: 12px auto 4px; border-radius: 50%; background: var(--surface); box-shadow: var(--raise), 0 0 0 6px var(--rim); container-type: inline-size; } .di-face svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .di-tick { stroke: var(--tick); stroke-width: 1.4; } .di-arc { fill: none; stroke: var(--lv); transition: stroke-width 0.3s var(--ease); } .di-arc.v0 { stroke: var(--track); } .di-needle { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; transform-origin: 163px 163px; transition: transform 0.6s var(--ease); }
+  .di-read { position: absolute; left: 20%; right: 20%; top: 26%; display: grid; justify-items: center; text-align: center; } .di-num { font-size: 33cqi; font-weight: 300; line-height: 0.95; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; } .di-num.long { font-size: 27cqi; line-height: 1.16; }
+  .di-word { margin-top: 1.2cqi; font-size: max(1rem, 5.8cqi); font-weight: 600; line-height: 1.15; } .di-sub { color: var(--ink-2); font-size: max(0.875rem, 4.6cqi); line-height: 1.3; }
+  .di-who { position: absolute; left: 16%; right: 16%; bottom: 6.5%; display: grid; text-align: center; font-size: max(0.875rem, 4.6cqi); line-height: 1.25; color: var(--ink-2); } .di-who b { color: var(--ink); font-size: max(1rem, 5.2cqi); font-weight: 600; }
+  .di-say { text-align: center; font-size: 1.0625rem; font-weight: 600; }
+
+  /* the eight small ones */
+  .di-panel { display: grid; gap: 8px; padding: 14px 12px 12px; border-radius: 24px; background: var(--key); box-shadow: var(--raise); } .di-modes, .di-row > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .di-modes span { display: grid; justify-items: center; align-content: start; gap: 2px; text-align: center; font-size: 0.8125rem; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; } .di-modes .mode-ico { width: 24px; height: 24px; }
+  .di-row { padding-top: 9px; border-top: 1px solid var(--rim); } .di-row > p { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; padding: 0 4px 4px; } .di-row > p b { font-size: 1rem; font-weight: 600; } .di-row .board-road { font-weight: 500; }
+  .di-key { display: grid; align-content: start; justify-items: center; gap: 2px; width: 100%; min-height: 76px; padding: 7px 0 7px; border: 0; border-radius: 18px; background: none; color: var(--ink); font-family: var(--font); cursor: pointer; } .di-key[aria-pressed='true'] { background: var(--surface); box-shadow: 0 0 0 2px var(--accent); } .di-key[aria-pressed='true'] em { color: var(--lvi); } .di-key.off { align-content: center; text-align: center; color: var(--ink-2); font-size: 0.875rem; font-weight: 600; line-height: 1.15; cursor: default; }
+  .di-mini { position: relative; display: block; width: min(72px, 94%); aspect-ratio: 72 / 47; } .di-mini svg { display: block; width: 100%; } .di-mini b { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 1.625rem; font-weight: 500; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; } .di-mini b.long { font-size: 1.25rem; }
+  .di-key em { max-width: 100%; padding: 0 2px; font-size: 0.8125rem; font-style: normal; font-weight: 600; line-height: 1.1; overflow-wrap: break-word; }
+
+  /* a day round the clock */
+  .hour-chart .hour-bars.own { width: 100%; max-width: 332px; height: auto; aspect-ratio: 1; margin: 14px auto 18px; border-radius: 50%; background: var(--surface); box-shadow: var(--raise-s), 0 0 0 5px var(--rim); container-type: inline-size; } .usual-km .hour-bars.own { max-width: 280px; } .hour-bars.own:focus-visible { border-radius: 50%; outline-offset: 8px; }
+  /* the middle of the ring says the picked hour, so the line above goes; where that line holds the slowest and the quickest it stays */
+  .hour-chart:has(.di-mid) :is(.hour-read:not(.ends), .hour-wx) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .di-ring { display: block; width: 100%; height: 100%; overflow: visible; } .di-ring .lvx { fill: var(--lv); } .di-ring .none { fill: var(--track); } .di-ring .past { opacity: 0.38; } .di-ring .est:not(.past, .none) { fill: color-mix(in srgb, var(--lv) 62%, var(--surface)); } .di-ring .sel { stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; } .usual-km .di-ring .lvx:not(.none) { fill: var(--accent); }
+  .di-hr { paint-order: stroke; stroke: var(--surface); stroke-width: 9px; stroke-linejoin: round; fill: var(--ink-2); font: 500 16.5px var(--font); text-anchor: middle; } .di-hand { stroke: var(--accent); stroke-width: 4; stroke-linecap: round; } .di-wet { fill: none; stroke: color-mix(in srgb, var(--accent) 55%, var(--surface)); stroke-width: 2.5; } .di-wet.thunder { stroke: var(--busy-ink); }
+  .di-cloud, .di-knob { position: absolute; transform: translate(-50%, -50%); } .di-cloud { display: grid; color: var(--accent); pointer-events: none; } .di-cloud.thunder { color: var(--busy-ink); } .di-cloud .wx-i { width: 17px; height: 17px; }
+  .di-knob { display: grid; place-items: center; width: 48px; height: 48px; touch-action: none; cursor: grab; } .di-knob::before { content: ''; width: 24px; height: 24px; border: 3px solid var(--surface); border-radius: 50%; background: var(--accent); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+  .di-mid { position: absolute; inset: 28%; display: grid; align-content: center; justify-items: center; text-align: center; font-size: max(0.8125rem, 4.4cqi); line-height: 1.2; } .di-mid > b { font-size: max(0.9375rem, 5cqi); font-weight: 600; } .di-mid > span { font-weight: 600; } .di-mid > .muted { font-weight: 400; } .di-mid p { margin: 0; font-size: 18cqi; font-weight: 300; line-height: 1; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; white-space: nowrap; } .di-mid p.long { font-size: 14cqi; } .di-mid small { font-size: max(0.875rem, 4.4cqi); font-weight: 500; letter-spacing: 0; }
+
+  /* a week of small clocks */
+  .heat7-body { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 12px; } .heat7-row { grid-template-columns: minmax(0, 1fr); align-items: start; align-content: start; } .heat7-row > span { order: 1; padding: 0; text-align: center; font-size: 0; } .heat7-row small { margin-top: 5px; font-size: 0.8125rem; }
+  .heat7-cells.own { position: relative; aspect-ratio: 1; max-width: 120px; width: 100%; margin: 0 auto; border-radius: 50%; background: var(--surface); box-shadow: var(--raise-s); } .heat7-cells b { position: absolute; inset: 22%; display: grid; place-items: center; text-align: center; font-size: 0.875rem; font-weight: 600; line-height: 1.05; } .heat7 .di-hand { stroke-width: 3; } .heat7 .di-ring .sel { fill: none; stroke-width: 1.5; } .heat7-note { margin: 10px 0 0; }
+
+  /* a trip, the departures: what each takes of an hour */
+  .lk-steps { list-style: none; margin: 0; padding: 0; } .lk-steps li { display: flex; align-items: center; gap: 12px; padding: 9px 0; } .lk-steps li + li { border-top: 1px solid var(--line); } .lk-steps div { flex: 1; min-width: 0; display: grid; gap: 1px; } .lk-steps b { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; font-size: 1rem; font-weight: 600; line-height: 1.25; } .lk-steps div > span { color: var(--ink-2); font-size: 0.875rem; line-height: 1.3; } .lk-min { font-weight: 600; white-space: nowrap; }
+  .di-hour { flex: none; width: 42px; height: 42px; fill: none; stroke-width: 6; } .di-hour circle { stroke: var(--track); } .di-hour path { stroke: var(--accent); }
+  .best .on-board li { grid-template-columns: 30px 3.1rem minmax(0, 1fr) auto; } .best .on-board li::before { content: ''; width: 30px; height: 30px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--wait, 0) * 6deg), var(--track) 0); -webkit-mask: radial-gradient(closest-side, transparent 62%, #000 64%); mask: radial-gradient(closest-side, transparent 62%, #000 64%); } .on-board .on-min, .on-row strong { font-weight: 400; letter-spacing: -0.02em; }
+
+  .stage-nums div dd:not(.rlvl) { font-weight: 400; letter-spacing: -0.03em; } .plan-table td b { font-weight: 500; letter-spacing: -0.02em; } .stage-bar .seg:first-child { border-radius: 6px 0 0 6px; } .stage-bar .seg:last-child { border-radius: 0 6px 6px 0; }
+  .cam, .strip-cam { border-radius: 20px; } .status-legend i { border-radius: 50%; }
+}
+@media (prefers-reduced-motion: reduce) { html[data-look='dial'] :is(.di-needle, .di-arc) { transition: none; } }
+@media (forced-colors: active) { html[data-look='dial'] :is(.di-ring, .di-face svg, .di-mini svg, .di-hour, .di-knob, .on-board li) { forced-color-adjust: none; } }

@@ -12,6 +12,7 @@ import { useAnswer } from './Home';
 import { SHARE_WORDS } from '../lib/i18n-share';
 import { useClosing } from '../ui';
 import { saveFile, useStoryInput } from './useStoryInput';
+import { phone } from '../lib/phone';
 import { sheetModes, sheetStatus, type SharePick, type SheetMode } from './sheet';
 
 type Lib = typeof import('../lib/story/index');
@@ -27,7 +28,7 @@ export default function ShareSheet({ pick, live, tripsVersion = 0, onClose }: { 
   const parts = live && appMode !== 'walk' && ans.parts ? { bridge: ans.parts.bridge, second: ans.parts.second } : null;
 
   // read again each time a crossing is saved: one that ends with the sheet open becomes "My crossing"
-  const last = useMemo(() => loadTrips(localStorage, Date.now()).at(-1) ?? null, [tripsVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const last = useMemo(() => loadTrips(phone, Date.now()).at(-1) ?? null, [tripsVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const modes = sheetModes(live, last, now, pick.trip);
   const [mode, setMode] = useState<SheetMode>(pick.mode);
   const shownMode: SheetMode = modes.includes(mode) ? mode : 'times';

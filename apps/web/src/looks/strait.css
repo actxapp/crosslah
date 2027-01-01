@@ -1,0 +1,92 @@
+/* Strait: every rule is under [data-look='strait'] (looks/tokens.test.ts) */
+html[data-look='strait'] {
+  --font: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans Tamil', 'Tamil Sangam MN', 'Latha', sans-serif;
+  --bg: #f1f5f0; --surface: #ffffff; --surface-2: #e0eef0; --ink: #0b3540; --ink-2: #41636c; --line: #d5dfda; --accent: #0b5a68; --accent-ink: #ffffff; --grid: #d5dfda;
+  --l0: #7d949a; --l1-ink: #17694a; --l2-ink: #3d6a1c; --l3-ink: #7d5900; --l4-ink: #9c3d06; --l5-ink: #a11717;
+  --ok-ink: #17694a; --chart-1: #0b5a68;
+  --leg-wait: #7d949a; --leg-ride: #b7ced2; --leg-ciq: #2f5560; --leg-bridge: #3e9aa1; --leg-walk: #d3dfdc; --leg-wait-ink: #06222a; --leg-ride-ink: #06222a; --leg-walk-ink: #06222a;
+  --sk-a: #dbe9ea; --sk-b: #eaf3f2;
+  --r-hero: 24px; --r-card: 22px; --r-box: 18px; --r-btn: 22px; --r-in: 16px; --r-in2: 14px; --r-pill: 22px; --card-sh: 0 1px 3px rgba(6, 34, 42, 0.07);
+  --hd-btn-edge: transparent; --hd-btn-sh: 0 2px 10px rgba(6, 34, 42, 0.14);
+  --tab-key: var(--surface-2); --tab-ink: var(--ink);
+  --sea: #bfdfe4; --sea-wave: #9fcad2; --land: #f1f5f0; --tree: #dbe5d8; --house: #cfdccd; --road: #55707a; --pin-sh: 0 1px 5px rgba(6, 34, 42, 0.16);
+}
+html[data-look='strait'][data-theme='dark'] {
+  --bg: #0f2a33; --surface: #163640; --surface-2: #1f4651; --ink: #e7f3f4; --ink-2: #a3c0c6; --line: #28505a; --accent: #8ad4df; --accent-ink: #06222a; --grid: #28505a;
+  --l0: #6f8d95; --l1-ink: #8fe3bb; --l2-ink: #c4e88a; --l3-ink: #f7dc8a; --l4-ink: #ffc08a; --l5-ink: #ffb1ab;
+  --ok-ink: #8fe3bb; --chart-1: #8ad4df;
+  --leg-wait: #7f9ca4; --leg-ride: #2d5661; --leg-ciq: #c9dde0; --leg-bridge: #5cc0c7; --leg-walk: #28505a; --leg-ride-ink: #ffffff; --leg-walk-ink: #ffffff; --leg-ciq-ink: #06222a;
+  --sk-a: #1b404b; --sk-b: #25505c; --hd-btn-sh: 0 2px 10px rgba(0, 0, 0, 0.3); --card-sh: none;
+  --sea: #06161c; --sea-wave: #12313c; --land: #0f2a33; --tree: #173a43; --house: #1d434d; --road: #3a5d68; --pin-sh: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+html[data-look='strait'] {
+  h1, h2, h3, .view-h, .section-h { font-weight: 700; letter-spacing: -0.01em; }
+  .view-h { font-size: 1.75rem; letter-spacing: -0.02em; }
+
+  /* the picture, edge to edge */
+  .st-scene { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 590px; margin: 0 calc(50% - min(50vw, 380px)); overflow: hidden; background: var(--sea); }
+  .st-sea { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--land); }
+  .st-side { position: relative; min-width: 0; container-type: inline-size; }
+  .st-shore, .st-lane { position: absolute; top: 0; left: 0; }
+  .st-lane { left: 14px; }
+  .st-house { fill: var(--house); } .st-tree { fill: var(--tree); } .st-wave { fill: none; stroke: var(--sea-wave); stroke-width: 2; }
+  .st-road { stroke: var(--road); } .st-dash { stroke: #ffffff; stroke-width: 1.5; stroke-dasharray: 8 9; opacity: 0.6; } .st-rail { stroke: var(--surface); stroke-width: 3; }
+  .st-booth { fill: var(--ink); } .st-gate { stroke: var(--sea); stroke-width: 3; }
+  /* cars keep the lighter colours by day too: they stand on the dark road */
+  .st-cars.c0 { fill: #ffffff; opacity: 0.45; } .st-cars.c1 { fill: #3fc489; } .st-cars.c2 { fill: #9bd25a; } .st-cars.c3 { fill: #f2c94c; } .st-cars.c4 { fill: #ff9a4a; } .st-cars.c5 { fill: #ff6b6b; }
+  .st-cars { animation: fade-in 0.6s var(--ease) both; }
+  .st-side.none :is(.st-cars, .st-lane) { opacity: 0.5; }
+  .st-name { position: absolute; top: 205px; left: calc(50% - 64px); transform: translateX(-50%); font: italic 400 1.0625rem/1.15 Georgia, 'Times New Roman', 'Songti SC', 'Noto Serif Tamil', serif; color: var(--ink-2); white-space: nowrap; }
+  .st-big { position: absolute; left: 72px; right: 2px; transform: translateY(-50%); display: grid; gap: 3px; justify-items: start; line-height: 1.15; cursor: pointer; }
+  .st-big b { font-size: 1rem; } .st-big p { margin: 0; font-weight: 700; } .st-big .st-min { white-space: nowrap; }
+  .st-min strong { font-size: 2.75rem; line-height: 1; letter-spacing: -0.03em; } .on .st-min strong { font-size: 3.5rem; } .on .long .st-min strong { font-size: 2.75rem; } .long .st-min strong { font-size: 2.5rem; }
+  /* phones 320 px wide: the minutes' unit goes under a long number */
+  @container (max-width: 176px) { .st-big { left: 69px; right: 0; } .long .st-min { white-space: normal; } .on .long .st-min strong { font-size: 2.5rem; } .on .st-min strong { font-size: 3rem; } .st-chip { padding: 3px 7px; font-size: 0.75rem; } }
+  .st-chip { padding: 3px 10px; border-radius: 12px; background: var(--lvf); color: var(--lvfi); font-size: 0.8125rem; font-weight: 700; }
+  .st-pin { position: absolute; left: 71px; max-width: calc(100% - 73px); margin: 0; transform: translateY(-50%); display: grid; padding: 5px 8px; border-radius: 10px; background: var(--surface); box-shadow: var(--pin-sh); font-size: 0.8125rem; font-weight: 600; line-height: 1.2; }
+  .st-pin b { font-size: 0.9375rem; color: var(--lvi); } .st-pin small { font-size: 0.75rem; font-weight: 700; color: var(--lvi); }
+
+  .st-sheet { position: relative; margin: -24px -16px 0; padding: 22px 16px 0; border-radius: 26px 26px 0 0; background: var(--bg); }
+  .st-head { margin: 0 0 14px; font-size: 1.625rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; text-wrap: balance; }
+  .st-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .st-table :is(th, td) { padding: 4px 0; border-top: 1px solid var(--line); text-align: left; font-weight: 700; }
+  .st-table thead th { padding: 0 6px 8px 0; border: 0; font-size: 0.875rem; font-weight: 600; color: var(--ink-2); vertical-align: top; }
+  .st-table :is(th, td):first-child { width: 36%; }
+  .st-table tbody th > span { display: flex; align-items: center; gap: 9px; }
+  .mode-ico { width: 22px; height: 22px; }
+  .st-sub { display: block; font-size: 0.75rem; line-height: 1.25; }
+  .st-cell { display: inline-flex; align-items: center; gap: 7px; min-height: 48px; margin-left: -8px; padding: 0 10px 0 8px; border: 0; border-radius: 14px; background: none; cursor: pointer; text-align: left; transition: background-color var(--t-state) var(--ease); }
+  .st-cell > i { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--lv); }
+  .st-cell b { font-size: 1.5rem; line-height: 1; letter-spacing: -0.03em; } .st-cell small { font-size: 0.8125rem; color: var(--ink-2); }
+  .st-cell[aria-pressed='true'] { background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--accent); }
+  .st-cell.off { font-size: 0.9375rem; font-weight: 400; color: var(--ink-2); cursor: default; }
+  .board-row.rts { margin-top: 4px; }
+
+  /* waits as tides */
+  .hour-bars.own { height: 150px; }
+  .tide { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform-origin: bottom; animation: bar-up 0.6s var(--ease) both; }
+  /* hours gone by and hours not known yet are paler; mixed, not see-through, so no seam shows where two hours meet */
+  .td { --c: color-mix(in srgb, var(--accent) 60%, var(--surface)); --m: color-mix(in srgb, var(--c) var(--a, 100%), var(--surface)); fill: var(--m); stroke: var(--m); stroke-width: 0.7; }
+  .td.l1 { --c: var(--l1); } .td.l2 { --c: var(--l2); } .td.l3 { --c: var(--l3); } .td.l4 { --c: var(--l4); } .td.l5 { --c: var(--l5); }
+  .td.est { --a: 66%; } .td.past { --a: 34%; }
+  .td-line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+  .td-now { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--ink); transform: translateX(-1px); }
+  .td-dot, .td-sel i { position: absolute; width: 14px; height: 14px; border: 3px solid var(--ink); border-radius: 50%; background: var(--surface); transform: translate(-50%, 50%); }
+  .td-sel { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); transform: translateX(-1px); } .td-sel i { left: 1px; }
+  .td-tag { position: absolute; top: -20px; transform: translateX(-50%); font-size: 0.75rem; }
+  .heat7-body { gap: 8px; }
+  .heat7-row { align-items: end; border-bottom: 1px solid var(--line); }
+  .heat7-cells.own { position: relative; height: 38px; }
+  .heat7-cells .td-line { stroke-width: 1.25; } .heat7-cells .td-sel i { width: 11px; height: 11px; border-width: 2px; }
+
+  /* a trip crosses from one shore to the other */
+  .st-bands, .st-bands ol { list-style: none; margin: 0; padding: 0; }
+  .st-bands { margin: 0 -18px; }
+  .best .st-bands .st-band { display: block; padding: 12px 18px; background: var(--tree); } .best .st-band.sea { background: var(--sea); }
+  .st-band > p { font-size: 0.875rem; font-weight: 700; } .st-band.sea > p { font: italic 400 1.0625rem/1.2 Georgia, 'Times New Roman', 'Songti SC', 'Noto Serif Tamil', serif; }
+  .best .st-band ol li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 9px 0; font-variant-numeric: normal; }
+  .st-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface); } .st-ico .ico { width: 22px; height: 22px; }
+  .st-band li > div { display: grid; gap: 2px; } .st-band li b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; line-height: 1.35rem; } .st-band li div > span { font-size: 0.9rem; line-height: 1.4; }
+  .st-band time { font-weight: 700; font-size: 0.9375rem; line-height: 1.35rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .st-band .src-plan { color: inherit; } .st-band .src-plan i { border-color: currentColor; }
+}

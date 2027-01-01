@@ -17,6 +17,13 @@ describe('helloItems', () => {
     expect(items).toContainEqual(['ref', 'other']);
     expect(items).toContainEqual(['sharing', 'off']);
   });
+  it('counts the look in use, from a fixed list; a page from before the looks sends none and adds none', () => {
+    const first = { first: true, lang: 'en', theme: 'dark', platform: 'ios', installed: false, ref: 'direct', sharing: false };
+    expect(helloItems({ ...first, look: 'dial' })).toContainEqual(['set_look', 'dial']);
+    expect(helloItems({ ...first, look: 'neon' })).toContainEqual(['set_look', 'other']);
+    expect(helloItems(first)!.some(([m]) => m === 'set_look')).toBe(false);
+    expect(helloItems({ first: false, look: 'dial' })).toEqual([['opens', '']]);
+  });
   it('counts visits from the story card', () => {
     expect(helloItems({ first: true, lang: 'en', theme: 'dark', platform: 'ios', installed: false, ref: 'story', sharing: false })).toContainEqual(['ref', 'story']);
   });

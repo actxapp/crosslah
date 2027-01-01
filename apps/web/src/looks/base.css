@@ -1,0 +1,80 @@
+/* What the six new looks share (v2.0.0): every one of today's pages on the look's own colours, corners and type. Classic is left
+   alone. A look's file sets the variables and draws its own pieces; nothing here names a look but Classic. */
+:root { --font-h: var(--font); --chip: var(--surface-2); --chip-ink: var(--ink); --r-pill: 22px; --card-edge: 0 solid transparent; --card-sh: none; --bar-h: 12px;
+  /* a level's word on its own colour */
+  --f1: #1f7a50; --f2: #4d8326; --f3: #b88400; --f4: #b84a0a; --f5: #a11717; --f-ink: #ffffff; --f3-ink: #1a1400; }
+[data-theme='dark'] { --f1: #3fc489; --f2: #9bd25a; --f3: #f2c94c; --f4: #ff9a4a; --f5: #ff6b6b; --f-ink: #1a1400; --f3-ink: #1a1400; }
+.lvx { --lv: var(--l0); --lvi: var(--ink-2); --lvf: var(--chip); --lvfi: var(--ink); }
+.lvx.v1 { --lv: var(--l1); --lvi: var(--l1-ink); --lvf: var(--f1); --lvfi: var(--f-ink); } .lvx.v2 { --lv: var(--l2); --lvi: var(--l2-ink); --lvf: var(--f2); --lvfi: var(--f-ink); }
+.lvx.v3 { --lv: var(--l3); --lvi: var(--l3-ink); --lvf: var(--f3); --lvfi: var(--f3-ink); } .lvx.v4 { --lv: var(--l4); --lvi: var(--l4-ink); --lvf: var(--f4); --lvfi: var(--f-ink); }
+.lvx.v5 { --lv: var(--l5); --lvi: var(--l5-ink); --lvf: var(--f5); --lvfi: var(--f-ink); }
+
+html:not([data-look='classic']) {
+  --board-ink: var(--ink); --board-sub: var(--ink-2); --board-line: var(--line); --board-num: var(--accent);
+  h1, h2, h3, .view-h, .section-h { font-family: var(--font-h); }
+  .view { padding-left: 16px; padding-right: 16px; }
+  .home { gap: 16px; padding-top: 0; }
+  .cv-nav { width: 44px; height: 44px; }
+  .plan-switch { max-width: 760px; padding: 12px 16px 0; }
+
+  /* choices: separate buttons, the one that is on filled. Equal widths, unless a word needs more: no word is broken in two */
+  .pills { grid-template-columns: repeat(var(--n), minmax(min-content, 1fr)); } .mode-switch { grid-template-columns: repeat(4, minmax(min-content, 1fr)); } :is(.pills, .mode-switch) button { padding-left: 4px; padding-right: 4px; overflow-wrap: break-word; }
+  .pills { gap: 6px; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+  .pills-mark { display: none; }
+  .pills button, .chips button { border: 0; border-radius: var(--r-pill); background: var(--chip); color: var(--chip-ink); font-weight: 700; box-shadow: var(--chip-sh, none); }
+  .pills button:is([aria-checked='true'], [aria-pressed='true']), .chips button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); box-shadow: var(--chip-on-sh, none); }
+  .mode-switch { gap: 6px; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+  .mode-mark { display: none; }
+  .mode-switch button { border-radius: var(--r-pill); background: var(--chip); color: var(--chip-ink); font-weight: 700; box-shadow: var(--chip-sh, none); }
+  .mode-switch button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); box-shadow: var(--chip-on-sh, none); }
+  .picks button { background: var(--chip); color: var(--chip-ink); }
+  .tab-picks button[aria-checked='true'] { background: var(--accent); color: var(--accent-ink); }
+  .btn { border: 0; border-radius: var(--r-btn); background: var(--chip); color: var(--chip-ink); font-weight: 700; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  .comm-links a, .comm-links button { border: 0; border-radius: var(--r-btn); background: var(--chip); color: var(--chip-ink); font-weight: 700; }
+  .route-pick { border: 0; background: var(--chip); color: var(--chip-ink); border-radius: var(--r-pill); font-weight: 700; }
+  .route-pick.on { background: var(--accent); color: var(--accent-ink); }
+  .kinds button { border: 0; border-radius: var(--r-in); background: var(--chip); color: var(--chip-ink); font-weight: 700; } .kinds button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+  .day-pick select, select, .fx-conv label { border-radius: var(--r-btn); }
+
+  /* cards */
+  .hero, .best, .set-card, .before-go, .comm, .fx, .fuel-card, .ica, .option, .way-ask, .xing, .trip-live, .alert-row, .cam, .more-list, .on-card, .on-ask, .notices { border: var(--card-edge); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--card-sh); }
+  .alert-row { border-left: 4px solid var(--busy); }
+  .alert-row:is(.cat-accident, .cat-heavy) { border-left-color: var(--jam); } .alert-row:is(.cat-works, .cat-other, .closed) { border-left-color: var(--line); }
+  .alert-row.closed, .call.nodata { opacity: 1; } .call.nodata .call-name { color: var(--ink-2); }
+  .notices, .rush-line, .walk-caution { background: var(--busy-bg); }
+  .rush-line { margin: 0; }
+  .before-in :is(.fx, .fuel-card, .ica, .notices) { padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
+  .hero { padding: 18px 16px 12px; }
+  .hero-more { margin: 4px -16px -12px; }
+  .details { padding: 0 16px; }
+
+  /* where the time goes: each part in the colour of its own jam, with the word under its minutes */
+  .stage-ends { display: none; }
+  .stage-bar { height: var(--bar-h); gap: 3px; }
+  .stage-bar .seg, .stage-bar .seg.slow { background: var(--lv); }
+  .stage-bar .seg.rl::before { display: none; }
+  .stage-bar.has-road { margin-bottom: 0; }
+  .stage-nums div, .stage-nums div.slow, .stage-nums.road div, .stage-nums.road div.slow { flex-direction: column; border: 0; padding-top: 0; }
+  .stage-nums div dd:not(.rlvl) { order: 0; font-family: var(--font-num); } .stage-nums div dt { order: 1; }
+  .stage-nums .slow dd:not(.rlvl) { color: inherit; }
+  .stage .slowest { color: var(--ink); }
+
+  /* top of Now: no dark board; the look's own stage */
+  .board { --b1: var(--l1-ink); --b2: var(--l2-ink); --b3: var(--l3-ink); --b4: var(--l4-ink); --b5: var(--l5-ink); padding: 0; border: 0; border-radius: 0; background: none; color: inherit; }
+  .board-row.rts, .board-other, .board-note { padding-left: 0; padding-right: 0; }
+  .board-row.rts .rts-soon { margin-right: 0; }
+  .board-row.rts { font-size: 0.875rem; } .board-other p { font-size: 0.875rem; }
+  .bo-switch { border: 0; border-radius: var(--r-pill); background: var(--chip); color: var(--chip-ink); font-size: 0.9375rem; box-shadow: var(--chip-sh, none); }
+  .board-other .bo-v > span { white-space: normal; }
+  .board-note { font-size: 0.8125rem; }
+  .board-road { font-size: 0.8125rem; font-weight: 600; }
+  .sk-board { border-radius: var(--r-card); }
+
+  .pl-lvl { display: none; } /* the plan table's level words: for the looks that colour its times */
+  /* charts a look draws itself */
+  .hour-bars.own { display: block; border-bottom: 0; }
+  .heat7-cells.own { display: block; }
+}
+@media (max-width: 420px) { html:not([data-look='classic']) { .chips button { padding-left: 8px; padding-right: 8px; } } }
+@media (max-width: 380px) { html:not([data-look='classic']) { .pills, .mode-switch { gap: 4px; } &:lang(ta) :is(.pills, .mode-switch) button { padding-left: 2px; padding-right: 2px; font-size: 0.8125rem; } } }

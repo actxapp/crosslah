@@ -1,6 +1,6 @@
 // After the checkpoint (v1.9.0): the whole trip in Plan, the departures in After, and "You're through" on Now.
 // Every time says where it comes from: Live only for a bus standing there now, Timetable for the rest.
-import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useAnswer } from './Home';
 import { useOnward, useOnwardDoc, type Onward } from './useOnward';
 import { usePlanSide } from './usePlan';
@@ -16,6 +16,7 @@ import { lsGet, lsSet, useApp } from '../lib/store';
 import { loadTrips } from '../tracker/trip';
 import type { Crossing, Direction, NextBus } from '../lib/types';
 import { Pills } from '../ui';
+import { phone } from '../lib/phone';
 
 const MIN = 60_000, KTMB = 'https://www.ktmb.com.my/';
 
@@ -242,7 +243,7 @@ function BackLine({ o, to, arrive }: { o: Onward; to: string; arrive: number }) 
 
 const COLOUR: Record<Step['k'], string> = { bus: 'ride', ciq: 'ciq', bridge: 'bridge', over: 'foot', ride: 'ride', walk: 'foot', go: 'go', mrt: 'go', end: 'end' };
 function Steps({ o, p, name }: { o: Onward; p: Plan; name: string }) {
-  const { n, zone, t } = useApp();
+  const { n, zone, t, pieces: { Steps: Own } } = useApp();
   const { w, clock } = useSay();
   const zoneName = (z: string | undefined) => (z ? n(zone(z)?.name) || z : '');
   const waiting = (s: Step) => { const wait = s.wait ?? 0; return wait ? w.waitRide(wait, Math.max(1, s.min - wait)) : w.about(Math.max(1, s.min)); };
@@ -259,6 +260,11 @@ function Steps({ o, p, name }: { o: Onward; p: Plan; name: string }) {
       case 'end': return { title: name };
     }
   };
+  if (Own) {
+    // which side of the water each step is on: a checkpoint says it, the crossing itself is the strait
+    const sea = p.steps.findIndex((s) => s.k === 'bridge' || s.k === 'over'), from = p.steps.find((s) => s.k === 'ciq')?.z?.startsWith('sg_') === false ? 'jb' : 'sg';
+    return <Own clock={clock} steps={p.steps.map((s, i) => ({ k: s.k, cls: COLOUR[s.k], at: s.at, min: s.min, side: sea < 0 || i < sea ? from : i === sea ? 'sea' : from === 'sg' ? 'jb' : 'sg', ...((x) => ({ title: x.title, sub: x.sub, chip: x.chips?.map((c) => <Chip key={c} s={c} />) }))(say(s)) }))} />;
+  }
   return (
     <ol className="on-steps">
       {p.steps.map((s, i) => {
@@ -405,14 +411,14 @@ function JbBoard({ doc }: { doc: OnwardDoc }) {
   return (
     <>
       <TroubleBox o={o} goes={every} />
-      <section className="best" aria-labelledby="board-h">
+      <section className="best on-leave" aria-labelledby="board-h">
         <div><h2 id="board-h">{w.leavingFrom(name)}</h2><p className="muted">{hub === 'jbs' ? w.hubNote(WALK_HUB) : w.larkinNote}</p></div>
         <Pills<Way['hub']> label={w.leavingFrom(name)} value={hub} onChange={setHub} options={[{ v: 'jbs', label: HUBS.jbs.name[lang] }, { v: 'larkin', label: HUBS.larkin.name[lang] }]} />
         <ol className="on-board">
           {rows.map(({ svc, places, go }) => {
             const bad = low(go);
             return (
-              <li key={svc} className={bad ? 'off' : undefined}>
+              <li key={svc} className={bad ? 'off' : undefined} style={bad || !go.ride ? undefined : { '--wait': Math.min(60, Math.max(0, Math.round((go.ride.leave - o.now) / MIN))) } as CSSProperties}>
                 <Chip s={svc} />
                 <div><b>{places.map(place).join(', ')}</b>{bad === 1 ? <span className="on-warn">{w.unseen(svc)}</span> : bad === 2 ? <span className="on-warn">{w.oldRow}</span> : bad ? null : <Src live={go.live} />}{go.ticket && !bad ? <span>{w.ticket}</span> : null}</div>
                 {bad === 3 ? <strong className="on-at">{w.notRunning}</strong> : bad === 2 || !go.ride ? <strong className="on-at">{w.checkFirst}</strong> : bad === 1 ? <strong className="on-at">{w.mayNot}</strong> : <InMin at={go.ride.leave} now={o.now} />}
@@ -431,7 +437,7 @@ function SgBoard({ doc }: { doc: OnwardDoc }) {
   const { w } = useSay();
   const [home, setHome] = usePick(PICK.home), station = stationIn(doc, home);
   return (
-    <section className="best" aria-labelledby="board-h">
+    <section className="best on-leave" aria-labelledby="board-h">
       <div><h2 id="board-h">{w.bayH}</h2><p className="muted">{w.bayNote}</p></div>
       <HomePick doc={doc} value={station} onPick={setHome} />
       <BayList doc={doc} station={station} />
@@ -448,7 +454,7 @@ const setMark = (key: string, v: unknown) => { lsSet(key, v); marked++; for (con
 const useMarks = () => useSyncExternalStore((f) => { marks.add(f); return () => marks.delete(f); }, () => marked);
 function useThrough(version: number): Through | null {
   const { now } = useApp(), m = useMarks();
-  return useMemo(() => throughNow({ tap: lsGet<unknown>(PICK.tap, null), trips: loadTrips(localStorage, now), closed: lsGet<unknown>(PICK.closed, null), now }), [now, m, version]);
+  return useMemo(() => throughNow({ tap: lsGet<unknown>(PICK.tap, null), trips: loadTrips(phone, now), closed: lsGet<unknown>(PICK.closed, null), now }), [now, m, version]);
 }
 
 /** "You're through. Next to ...": for 90 minutes after a crossing over the Causeway by bus or on foot */

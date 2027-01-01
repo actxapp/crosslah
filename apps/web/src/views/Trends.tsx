@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { ModeSwitch } from './Home';
 import { useApp } from '../lib/store';
+import { nearestBox } from '../lib/clock';
 import { hourLabel } from '../lib/i18n';
 import { PLAN_WORDS } from '../lib/i18n-plan';
 import { HourChart } from './HourChart';
@@ -100,21 +101,21 @@ function Legend() {
 type Row = { key: number; name: string; long: string; sub?: string; s: Series };
 /** Days down, hours across. The whole grid is one control: a tap or drag picks an hour, arrow keys move by hour and day. */
 function HeatDays({ rows, level, label, about, what }: { rows: Row[]; level: (m: number | null) => Level; label: string; about?: boolean; what: string }) {
-  const { t, lang } = useApp();
+  const { t, lang, pieces: { WeekPlot } } = useApp();
   const [sel, setSel] = useState<[number, number] | null>(null);
   useEffect(() => setSel(null), [what]);
   const body = useRef<HTMLDivElement>(null);
   // unpicked, the slowest hour is read out
   let top: [number, number] = [0, 0];
   rows.forEach((r, i) => r.s.forEach((m, h) => { if (m != null && m > (rows[top[0]]!.s[top[1]] ?? -1)) top = [i, h]; }));
+  const high = Math.max(60, rows[top[0]]?.s[top[1]] ?? 0);
   const [ri, h] = sel && rows[sel[0]] ? sel : top;
   const m = rows[ri]?.s[h] ?? null, lvl = level(m);
   const at = (e: PointerEvent<HTMLDivElement>) => {
     const lines = [...(body.current?.querySelectorAll<HTMLElement>('.heat7-cells') ?? [])];
     const boxes = lines.map((x) => x.getBoundingClientRect());
-    const i = boxes.reduce((a, b, k) => (Math.abs(e.clientY - (b.top + b.height / 2)) < Math.abs(e.clientY - (boxes[a]!.top + boxes[a]!.height / 2)) ? k : a), 0);
-    const b = boxes[i];
-    if (b) setSel([i, Math.min(23, Math.max(0, Math.floor(((e.clientX - b.left) / b.width) * 24)))]);
+    const i = nearestBox(boxes, e.clientX, e.clientY), b = boxes[i];
+    if (b) setSel([i, WeekPlot?.at ? WeekPlot.at(e.clientX - b.left, b.width, HOURS.map((x) => level(rows[i]!.s[x] ?? null)), HOURS.map((x) => rows[i]!.s[x] ?? null), e.clientY - b.top, b.height) : Math.min(23, Math.max(0, Math.floor(((e.clientX - b.left) / b.width) * 24)))]);
   };
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     const by = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[e.key];
@@ -133,11 +134,11 @@ function HeatDays({ rows, level, label, about, what }: { rows: Row[]; level: (m:
         {rows.map((r, i) => (
           <div key={r.key} className="heat7-row" aria-hidden="true">
             <span>{r.name}{r.sub ? <small>{r.sub}</small> : null}</span>
-            <div className="heat7-cells">{HOURS.map((x) => <i key={x} className={`heat-cell s${level(r.s[x] ?? null)}${sel && i === ri && x === h ? ' sel' : ''}`} />)}</div>
+            <div className={`heat7-cells${WeekPlot ? ' own' : ''}`}>{WeekPlot ? <WeekPlot name={r.name} top={high} mins={HOURS.map((x) => r.s[x] ?? null)} levels={HOURS.map((x) => level(r.s[x] ?? null))} sel={sel && i === ri ? h : null} /> : HOURS.map((x) => <i key={x} className={`heat-cell s${level(r.s[x] ?? null)}${sel && i === ri && x === h ? ' sel' : ''}`} />)}</div>
           </div>
         ))}
       </div>
-      <div className="heat7-axis hour-axis" aria-hidden="true">{[0, 6, 12, 18].map((x) => <span key={x} style={{ left: `${(x / 24) * 100}%` }}>{hourLabel(x, lang)}</span>)}</div>
+      {WeekPlot?.note ? <p className="muted small heat7-note">{WeekPlot.note(lang)}</p> : <div className="heat7-axis hour-axis" aria-hidden="true">{(WeekPlot?.axis ?? [0, 6, 12, 18]).map((x, i, all) => <span key={x} style={{ left: `${(i / all.length) * 100}%` }}>{hourLabel(x, lang)}</span>)}</div>}
     </div>
   );
 }

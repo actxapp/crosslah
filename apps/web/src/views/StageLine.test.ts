@@ -12,8 +12,8 @@ import { StageLine } from './Home';
 const at = new Date(NOW - 120_000).toISOString();
 // [minutes, before BSI, its booths, bridge, before Woodlands, its booths]: every part a different level but the booths
 const JB_SG: RoadRead = [0, 1, 3, 2, 3, 3];
-const draw = (mode: Mode, read: RoadRead | null = JB_SG, direction: Direction = 'jb_to_sg', lang: Lang = 'en') => {
-  app.now = { t: DICTS[lang], lang, direction, now: NOW, mode, stops: null,
+const draw = (mode: Mode, read: RoadRead | null = JB_SG, direction: Direction = 'jb_to_sg', lang: Lang = 'en', look = 'classic') => {
+  app.now = { t: DICTS[lang], lang, direction, now: NOW, mode, look, stops: null,
     snapshot: { roads: read ? { trips: { [`causeway_${direction}`]: { at, r: [read] } } } : null } };
   const a = { c: 'causeway', level: 4, parts: { to: 4, first: 27, bridge: 22, second: 20, onward: 0 } } as unknown as Parameters<typeof StageLine>[0]['a'];
   return renderToStaticMarkup(createElement(StageLine, { a, mode }));
@@ -44,6 +44,11 @@ describe('the road on the trip card’s bar', () => {
     const html = draw('bus');
     expect(nums(html).map((x) => x.slice(2))).toEqual([[], [], ['Slow'], []]);
     expect(pieces(html).map((x) => x.rl)).toEqual([false, false, true, false]);
+  });
+  it('the other looks: each part wears its own level, in words too', () => {
+    const html = draw('car', JB_SG, 'jb_to_sg', 'en', 'strait');
+    expect(nums(html)).toEqual([['Road', '4', 'Slowing'], ['JB checkpoint', '27'], ['Bridge', '22', 'Slow'], ['SG checkpoint', '20', 'Road in: Jammed']]);
+    expect([...html.matchAll(/class="seg [^"]*v(\d)"/g)].map((m) => +m[1]!)).toEqual([3, 0, 4, 0]); // no quiet time known for the checkpoints: no colour
   });
   it('draws no road at all without a fresh reading, or for walking', () => {
     for (const html of [draw('car', null), draw('walk')]) {

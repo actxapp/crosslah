@@ -1,30 +1,10 @@
 import { useState } from 'react';
 import { useApp, useTypical } from '../lib/store';
-import type { Direction, Route } from '../lib/types';
+import type { Route } from '../lib/types';
 import { FavButton, Level, Updated } from '../ui';
+import { hasLive, NextBuses } from './NextBuses';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-/** LTA publishes live arrivals only for the routes SBS Transit and SMRT run. */
-export const hasLive = (r: Route) => r.operator === 'SBS Transit' || r.operator === 'SMRT';
-
-/** Next ≤3 buses of one service at one stop (LTA Bus Arrival): minutes away + seats / standing / full. */
-export function NextBuses({ stop, service, dir }: { stop: string; service: string; dir: Direction }) {
-  const { stops, t, now } = useApp();
-  const buses = (stops?.next?.[stop]?.[dir]?.[service] ?? [])
-    .map(([at, load, gps, , , wab]) => [Math.round((at * 1000 - now) / 60_000), load, gps, wab] as const)
-    .filter(([m]) => m >= -1);
-  if (!buses.length) return null;
-  return (
-    <span className="next-buses" aria-label={t.nextBuses}>
-      {buses.map(([m, load, gps, wab], i) => (
-        <span key={i} className={`nb load-${load}`} title={t.load[load]}>
-          {gps ? '' : '~'}{t.inMin(Math.max(0, m))}<i aria-hidden="true" /> <small>{t.load[load]}{gps && wab === 0 ? ` · ${t.notWab}` : ''}</small>
-        </span>
-      ))}
-    </span>
-  );
-}
 
 /** Route list, shown under the map. `show` narrows it to what the map's filters show. */
 export function RouteList({ show = () => true }: { show?: (r: Route) => boolean }) {
@@ -70,7 +50,7 @@ export function RouteList({ show = () => true }: { show?: (r: Route) => boolean 
   );
 }
 
-export function RouteDetail({ id }: { id: string }) {
+export default function RouteDetail({ id }: { id: string }) {
   const { routes, t } = useApp();
   const r = routes?.routes.find((x) => x.id === id);
   if (!r) return <div className="view"><p className="muted">…</p></div>;

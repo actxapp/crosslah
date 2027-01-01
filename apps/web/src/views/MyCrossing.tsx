@@ -7,6 +7,7 @@ import { CROSSING_WORDS } from '../lib/i18n-crossing';
 import { loadTrips, milestone, tripCount, type Trip } from '../tracker/trip';
 import type { SharePick } from './sheet';
 import { SHARE_WORDS } from '../lib/i18n-share';
+import { phone } from '../lib/phone';
 
 const SHOW_MS = 6 * 3600_000;
 
@@ -46,8 +47,8 @@ export function CrossingCard({ version, onSharePic }: { version: number; onShare
   const cw = CROSSING_WORDS[lang];
   const [closed, setClosed] = useState(() => lsGet<string | null>('bp.tripSeen', null));
   const { trip, count } = useMemo(() => {
-    const all = loadTrips(localStorage, Date.now());
-    return { trip: all[all.length - 1] ?? null, count: tripCount(localStorage) };
+    const all = loadTrips(phone, Date.now());
+    return { trip: all[all.length - 1] ?? null, count: tripCount(phone) };
   }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!trip || trip.id === closed || Date.now() - trip.end > SHOW_MS) return null;
   const w = tripWhen(trip, lang);
@@ -76,7 +77,7 @@ export function CrossingCard({ version, onSharePic }: { version: number; onShare
 export function CrossingList({ version, onSharePic }: { version: number; onSharePic?: (p: SharePick) => void }) {
   const { t, lang } = useApp();
   const cw = CROSSING_WORDS[lang];
-  const { trips, count } = useMemo(() => ({ trips: loadTrips(localStorage, Date.now()).reverse(), count: tripCount(localStorage) }), [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { trips, count } = useMemo(() => ({ trips: loadTrips(phone, Date.now()).reverse(), count: tripCount(phone) }), [version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!count && !trips.length) return null;
   return (
     <section className="comm xing-list" aria-labelledby="h-xings">

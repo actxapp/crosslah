@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fmtTime } from '../lib/i18n';
 import { useApp } from '../lib/store';
-import { Pills, Updated, useClosing } from '../ui';
+import { Pills, Updated, useClosing, PageTitle } from '../ui';
 import { camerasFor, facing, savedFrame } from '../lib/cameras';
 import { FRAME_SIZE } from '../lib/near';
 import { LiveFrame } from './LiveFrame';
@@ -120,7 +120,7 @@ export default function Cameras() {
   const frame = new Map(cameras?.frames.map((f) => [f.id, f]) ?? []);
   return (
     <div className="view">
-      <h1 className="view-h">{t.cameras}</h1>
+      <PageTitle k="cams">{t.cameras}</PageTitle>
       <p className="muted">{t.camerasNote}</p>
       <Updated at={cameras?.generated_at} />
       {(['causeway', 'second_link'] as const).map((x) => {

@@ -1,13 +1,14 @@
 import { DirHint } from './views/DirHint';
 import { DirNote, type AutoNote } from './views/DirNote';
+import { LookNote } from './views/LookNote';
+import { QuickButtons } from './views/QuickButtons';
+import { LOOK_WORDS } from './lib/i18n-looks';
 import { useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { lsGet, lsSet, useApp } from './lib/store';
 import type { Direction } from './lib/types';
 import { Sharing, shareFailed, type ShareStatus } from './tracker/sharing';
 import type { GeoZone } from './tracker/geofence';
 import Home from './views/Home';
-import { RouteDetail } from './views/Routes';
-import Cameras from './views/Cameras';
 import Brand from './Brand';
 import TabBar from './views/TabBar';
 import { PageBoundary, lazyPage } from './views/PageBoundary';
@@ -24,6 +25,9 @@ import { InstallSheet, useInstallWay, type InstallResult } from './views/Install
 import { autoDirection, autoKnown, sideFromPermission } from './lib/autodir';
 import type { Side } from './lib/side';
 
+// out of the first download since v2.0.0: the look's own pieces took their room
+const Cameras = lazyPage(() => import('./views/Cameras'));
+const RouteDetail = lazyPage(() => import('./views/Routes'));
 const MapView = lazyPage(() => import('./views/MapView'));
 const Plan = lazyPage(() => import('./views/Plan'));
 const Check = lazyPage(() => import('./views/Check'));
@@ -35,7 +39,7 @@ const Feedback = lazyPage(() => import('./views/Feedback'));
 // Settings loads on demand (v1.3.0: keeps the first file under its budget); warmed with the others below
 const Settings = lazyPage(() => import('./views/Settings'));
 /** after the first load settles, fetch the on-demand pages quietly, so they open at once and still open offline later */
-const warmPages = () => { if (!navigator.onLine) return; for (const f of [() => import('./views/Legal'), () => import('./views/How'), () => import('./views/Alerts'), () => import('./views/Feedback'), () => import('./views/Settings'), () => import('./views/Trends')]) f().catch(() => {}); };
+const warmPages = () => { if (!navigator.onLine) return; for (const f of [() => import('./views/Cameras'), () => import('./views/Routes'), () => import('./views/Legal'), () => import('./views/How'), () => import('./views/Alerts'), () => import('./views/Feedback'), () => import('./views/Settings'), () => import('./views/Trends')]) f().catch(() => {}); };
 
 function useHash() {
   const [h, setH] = useState(location.hash || '#/');
@@ -47,8 +51,9 @@ function useHash() {
   return h;
 }
 
-export default function App() {
-  const { t, direction, setDirection, network, lang, themePref, snapshot, autoDir, dirKnown, netFailed } = useApp();
+/** `newLook`: tell this visitor about the new look (main.tsx asked before anything was written to the phone) */
+export default function App({ newLook }: { newLook: boolean }) {
+  const { t, direction, setDirection, network, lang, themePref, look, snapshot, autoDir, dirKnown, netFailed } = useApp();
   // checkpoints and bridges, [lat, lng]: near one, opening the app says nothing about the direction
   const checkpoints = useMemo(() => (network?.zones.features ?? []).map((f) => f.properties)
     .filter((p) => p.kind === 'ciq_arrival' || p.kind === 'ciq_departure' || p.kind === 'bridge').map((p): [number, number] => [p.lat, p.lng]), [network]);
@@ -70,10 +75,11 @@ export default function App() {
   useScrollKeep(hash, key);
   // usage count: once per open, no ID (lib/hello.ts)
   useEffect(() => {
-    sendHello({ lang, theme: themePref, sharing: lsGet('bp.consent', false) && !lsGet('bp.paused', false) });
+    sendHello({ lang, theme: themePref, sharing: lsGet('bp.consent', false) && !lsGet('bp.paused', false), look });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const other: Direction = direction === 'sg_to_jb' ? 'jb_to_sg' : 'sg_to_jb';
+  const toWhere = direction === 'sg_to_jb' ? LOOK_WORDS[lang].toJb : LOOK_WORDS[lang].toSg;
   const unsent = useFeedback();
   const [share, setShare] = useState<ShareStatus>({ state: 'off', zone: null, pending: 0, trip: null });
   // First-visit prompt: shown until answered; after "Not now" it may ask again after a week.
@@ -248,13 +254,13 @@ export default function App() {
   }, [pinned]);
 
   let view;
-  if (hash.startsWith('#/routes/')) view = <RouteDetail id={decodeURIComponent(hash.slice(9))} />;
+  if (hash.startsWith('#/routes/')) view = <Suspense fallback={<PageSkeleton />}><RouteDetail id={decodeURIComponent(hash.slice(9))} /></Suspense>;
   else if (hash === '#/plan') view = <Suspense fallback={<PageSkeleton />}><Plan sub="trip" /></Suspense>;
   else if (hash === '#/plan/trends' || hash === '#/trends') view = <Suspense fallback={<PageSkeleton />}><Plan sub="trends" /></Suspense>;
   else if (hash === '#/plan/after') view = <Suspense fallback={<PageSkeleton />}><Plan sub="after" /></Suspense>;
   else if (hash === '#/plan/cross') view = <Suspense fallback={<PageSkeleton />}><Plan sub="cross" /></Suspense>;
   else if (hash === '#/map' || hash === '#/routes') view = <Suspense fallback={<PageSkeleton />}><MapView /></Suspense>;
-  else if (hash === '#/cameras') view = <Cameras />;
+  else if (hash === '#/cameras') view = <Suspense fallback={<PageSkeleton />}><Cameras /></Suspense>;
   else if (hash === '#/privacy' || hash === '#/terms' || hash === '#/credits') view = <Suspense fallback={<PageSkeleton />}><Legal page={hash.slice(2) as 'privacy' | 'terms' | 'credits'} /></Suspense>;
   else if (hash === '#/how') view = <Suspense fallback={<PageSkeleton />}><How /></Suspense>;
   else if (hash === '#/alerts') view = <Suspense fallback={<PageSkeleton />}><Alerts /></Suspense>;
@@ -267,13 +273,15 @@ export default function App() {
     <div className="app">
       <header className="top">
         <Brand home={hash === '#/' || hash === ''} />
-        <button type="button" className="dir-pill" onClick={() => { setDirection(other); setDirNote(null); undoTo.current = null; setDirTapped(true); }} aria-label={`${t[direction]}. ${t.swapDir}`}>
-          <span key={direction} className="dir-label">{t[direction]}</span>
+        <QuickButtons />
+        <button type="button" className="dir-pill" onClick={() => { setDirection(other); setDirNote(null); undoTo.current = null; setDirTapped(true); }} aria-label={`${toWhere}: ${t[direction]}. ${t.swapDir}`}>
+          <span key={direction} className="dir-label">{toWhere}</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></svg>
         </button>
       </header>
       <DirNote note={dirNote} onUndo={undoAuto} onDone={() => setDirNote(null)} />
       <DirHint hide={dirTapped} />
+      <LookNote due={newLook} />
       {/* Settings and Feedback show their own, next to the switch and Send */}
       <div className={`notes${pinned ? ' pinned' : ''}`}>
         {shareLine ? <p className="banner" role="alert">{shareLine}</p> : null}

@@ -304,3 +304,9 @@ export function LineChart({ series, height = 140, unit, label }: { series: { pts
     </svg>
   );
 }
+
+/** A page's heading. Answer makes a sentence of it ("See for yourself."); the page's own name is still read out first. */
+export function PageTitle({ k, children }: { k: 'cams' | 'set' | 'alerts' | 'how'; children: string }) {
+  const { lang, pieces: { titles } } = useApp();
+  return <h1 className="view-h">{titles ? <><span className="sr-only">{children}: </span>{titles(lang)[k]}</> : children}</h1>;
+}

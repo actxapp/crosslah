@@ -1,0 +1,32 @@
+/* The bottom tabs in four styles (v2.0.0). Same five tabs, same markup (views/TabBar.tsx); Classic's own glass bar stays in
+   styles.css and shows only with data-tabs='glass'. Colours are the look's: --tab-*. */
+:root, [data-theme] { --tab-bg: var(--surface); --tab-ink: var(--ink-2); --tab-on: var(--accent); --tab-on-ink: var(--accent-ink); --tab-edge: 1px solid var(--line); --tab-key: var(--surface-2); --tab-key-ink: var(--tab-ink); }
+html:not([data-tabs='glass']) {
+  .tabs { left: 0; right: 0; bottom: 0; width: 100%; height: auto; transform: none; gap: 2px; padding: 5px max(6px, calc(50% - 280px)) calc(8px + env(safe-area-inset-bottom)); align-items: stretch; grid-template-columns: repeat(5, minmax(min-content, 1fr));
+    border: 0; border-top: var(--tab-edge); border-radius: 0; background: var(--tab-bg); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+  .tabs::before, .tab-pill, .tabs a.tab-now::after { display: none; }
+  .tabs a, .tabs a.tab-now { align-self: auto; justify-self: auto; width: auto; height: auto; min-width: 44px; min-height: 56px; margin: 0; padding: 4px 2px; gap: 3px; border-radius: var(--tab-r, 12px);
+    background: transparent; box-shadow: none; transform: none; color: var(--tab-ink); font-size: 0.75rem; font-weight: 700; line-height: 1.15; transition: background-color var(--t-state) var(--ease), color var(--t-state) var(--ease); }
+  .tabs.tabs a[aria-current='page'], .tabs.tabs a.tab-now[aria-current='page'] { background: var(--tab-on); color: var(--tab-on-ink); transform: none; box-shadow: var(--tab-on-edge, none); }
+  .tabs svg, .tabs a.tab-now svg { width: 23px; height: 23px; stroke-width: 1.8; }
+  .tab-label { max-width: 100%; overflow-wrap: break-word; }
+}
+html[data-tabs='float'] .tabs { left: 50%; right: auto; bottom: calc(12px + env(safe-area-inset-bottom)); width: min(560px, calc(100% - 24px)); transform: translateX(-50%); gap: 0; padding: 5px; border: 0;
+  border-radius: var(--tab-r-float, 32px); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.26), inset 0 0 0 1px var(--tab-ring, transparent); }
+html[data-tabs='float'] .tabs :is(a, a.tab-now) { min-height: 52px; gap: 2px; border-radius: var(--tab-r-float-in, 24px); }
+html[data-tabs='words'] {
+  .tabs { display: flex; justify-content: space-between; align-items: center; padding-top: 7px; }
+  .tabs :is(a, a.tab-now) { flex: 0 1 auto; min-width: 44px; min-height: 44px; padding: 0 6px; border-radius: var(--tab-r-word, 22px); font-size: clamp(0.8125rem, 4.1vw, 1rem); white-space: nowrap; }
+  .tabs a[aria-current='page'] { padding: 0 12px; }
+  .tab-ico { display: none; }
+}
+html[data-tabs='round'] {
+  .tabs { gap: 4px; padding-top: 9px; }
+  .tabs.tabs :is(a, a.tab-now), .tabs.tabs :is(a, a.tab-now)[aria-current='page'] { justify-content: flex-start; gap: 4px; padding: 0; background: transparent; color: var(--tab-ink); box-shadow: none; }
+  .tab-ico { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--tab-key); color: var(--tab-key-ink); box-shadow: var(--tab-key-sh, none); transition: background-color var(--t-state) var(--ease), color var(--t-state) var(--ease); }
+  .tabs a[aria-current='page'] .tab-ico { background: var(--tab-on); color: var(--tab-on-ink); box-shadow: var(--tab-on-sh, none); }
+}
+@media (max-width: 430px) { html[data-tabs='words']:lang(ta) .tabs :is(a, a.tab-now) { padding-left: 3px; padding-right: 3px; font-size: 0.8rem; } html[data-tabs='words']:lang(ta) .tabs a[aria-current='page'] { padding: 0 7px; } html[data-tabs='words']:lang(ms) .tabs :is(a, a.tab-now) { font-size: clamp(0.8125rem, 3.8vw, 0.94rem); } }
+@media (max-width: 340px) { html[data-tabs='words']:lang(ta) .tabs { padding-left: 2px; padding-right: 2px; } html[data-tabs='words']:lang(ta) .tabs :is(a, a.tab-now) { padding-left: 2px; padding-right: 2px; font-size: 0.72rem; } html[data-tabs='words']:lang(ta) .tabs a[aria-current='page'] { padding: 0 5px; } }
+@media (prefers-reduced-motion: reduce) { html:not([data-tabs='glass']) .tabs a, html[data-tabs='round'] .tab-ico { transition: none; } }
+@media (forced-colors: active) { html:not([data-tabs='glass']) .tabs a[aria-current='page'] { outline: 2px solid Highlight; outline-offset: -2px; } }

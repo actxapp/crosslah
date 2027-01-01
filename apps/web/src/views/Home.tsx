@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { quickestCrossing, savesMin, savesShown, shownCrossing } from '../lib/nav';
 import { useApp, useHistory } from '../lib/store';
 import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode, RoadLevel } from '../lib/types';
@@ -24,12 +24,19 @@ import { effectiveDow, holidayRush } from '../lib/holidays';
 import { fmtTime, hourLabel } from '../lib/i18n';
 import { TT_FRESH_MS, useTomTom, type TomTom } from '../lib/tomtom';
 import { Confidence, FavButton, Level, Minutes, ReasonLine, Reveal, BoardSkeleton, Strip, StripLegend, Updated } from '../ui';
-import { CamViewer } from './Cameras';
 import { camerasFor, savedFrame } from '../lib/cameras';
 import { LiveFrame } from './LiveFrame';
-import { NextBuses } from './Routes';
+import { NextBuses } from './NextBuses';
 import { IcaPosts } from './IcaPosts';
-import { CausewayBuses, Notices, QueueLine, TaxiLine, busesOnBridge } from './Advisories';
+import { CausewayBuses, Notices, QueueLine, TaxiLine } from './Advisories';
+import { canGo, CROSSINGS, modeLabels, MODES, NoWalk, StageRest, TimeButton, useStageParts, type StagePart } from '../looks/stageParts';
+import type { Answers, StageProps } from '../looks/types';
+import { driveParts, partLevel, quietCell } from '../lib/partlevel';
+import { phone } from '../lib/phone';
+
+// a tapped camera: its viewer is in the Cameras page's file. If that did not load, the Cameras page says so and can try again
+const CamViewer = lazy((): Promise<{ default: ComponentType<{ id: string; onClose: () => void }> }> => import('./Cameras').then((m) => ({ default: m.CamViewer })).catch(() => ({ default: ToCameras })));
+function ToCameras() { useEffect(() => { location.hash = '#/cameras'; }, []); return null; }
 
 // who uses crosslah, the share links and the image card: below the board, so it loads after the first screen;
 // offline it is left out (its counts and links need the internet anyway)
@@ -40,9 +47,7 @@ const NextCard = lazy(() => import('./Onward').then((m) => ({ default: m.NextCar
 const ThroughAsk = lazy(() => import('./Onward').then((m) => ({ default: m.ThroughAsk })).catch(() => ({ default: () => null })));
 const CrossingCard = lazy(() => import('./MyCrossing').then((m) => ({ default: m.CrossingCard })).catch(() => ({ default: () => null })));
 const ShareSheet = lazy((): Promise<{ default: ComponentType<{ pick: SharePick; live: LiveTrip | null; tripsVersion: number; onClose: () => void }> }> => import('./ShareSheet').catch(() => ({ default: () => null })));
-const hasTrips = () => { try { return cardDue(localStorage.getItem('bp.trips.v1'), localStorage.getItem('bp.tripSeen'), Date.now()); } catch { return false; } };
-
-const CROSSINGS: Crossing[] = ['causeway', 'second_link'];
+const hasTrips = () => cardDue(phone.getItem('bp.trips.v1'), phone.getItem('bp.tripSeen'), Date.now());
 
 /** One bus way across. On Plan (`shared` given) the places are in the form above, so the card leads with the bus number
  *  and its time, and the source line is said once under the list; a saved one on Now keeps its places. */
@@ -225,6 +230,8 @@ export type Answer = {
   c: Crossing; m: number | null; lo: number | null; hi: number | null; level: Lvl;
   road: number | null; checkpoints: number | null; live: string[]; hour: number;
   parts: Parts | null; reasons: Reason[];
+  /** v2.0.0: how jammed each part is against its own quiet time; a part not listed is not known */
+  lv?: Partial<Record<'to' | 'first' | 'bridge' | 'second', Lvl>>;
   /** car and motorbike: the part running furthest over its quiet time, and this visitor's TomTom reading */
   slowest?: 'road' | 'sg' | 'bridge' | 'jb' | null;
   tt?: TomTom | null;
@@ -260,6 +267,7 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
     const m = Math.max(1, Math.round(drive.road + drive.checkpoints)); // to the minute, so live changes show
     const st = drive.stages, out = direction === 'sg_to_jb';
     const parts = { to: drive.road, first: out ? st.sg : st.jb, bridge: st.bridge, second: out ? st.jb : st.sg, onward: 0 };
+    const lv: Answer['lv'] = drive.ready ? driveParts(mode, drive, direction) : undefined;
     const spread = spreadOf(snapshot?.zones, Object.keys(h?.ciq_typical ?? {}));
     const [lo, hi] = modeRange(m, { conf: drive.conf, ckpt: st.sg + st.jb, spread, waitMax: null }); // the bridge is ranged on confidence
     // one length on the card: the whole queue from the maps where it is known (v1.8.0), as in "Queue to JB now"; else LTA's
@@ -271,9 +279,14 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
     const srcs: Answer['srcs'] = [{ k: 'lta', at: ltaAt }, { k: 'cams', at: q ? Math.min(...Object.values(q).map(([, at]) => Date.parse(at))) : null }];
     const maps = freshTrip(snapshot, c, direction, now); // v1.6.7: the road readings behind the stage bar's words
     if (maps) srcs.push({ k: 'maps', at: maps.at });
-    return { c, m, lo, hi, queue, srcs, lead: leadsWithRange({ conf: drive.conf, spread }) ? 'range' : 'number', crowd: crowdOf(spread), level: drive.ready ? drive.level : 0, road: drive.road, checkpoints: drive.checkpoints, live: drive.live, hour, parts, reasons: drive.reasons, slowest: drive.ready ? drive.slowest : null, tt: fresh };
+    return { c, m, lo, hi, queue, srcs, lead: leadsWithRange({ conf: drive.conf, spread }) ? 'range' : 'number', crowd: crowdOf(spread), level: drive.ready ? drive.level : 0, road: drive.road, checkpoints: drive.checkpoints, live: drive.live, hour, parts, lv, reasons: drive.reasons, slowest: drive.ready ? drive.slowest : null, tt: fresh };
   }
   const docs: LtaDocs = { snapshot, advisories, cameras, network, stops, history: h };
+  // bus and on foot: each checkpoint against the quietest hour of its own usual week (the minutes at its booths, no bay wait)
+  const ckpts = (legs: JourneyOption['legs'], mins: number[], most: Lvl): Answer['lv'] => {
+    const [first, second] = legs.flatMap((l, k) => (l.t === 'ciq' ? [partLevel(mode, mins[k], quietCell(h?.ciq_typical?.[l.z]), most)] : []));
+    return { first, second };
+  };
   if (mode === 'walk') {
     // walking over the Causeway (only there): both checkpoint queues, live or usual, plus the walk
     const none: Answer = { c, m: null, lo: null, hi: null, level: 0, road: null, checkpoints: null, live: [], hour, parts: null, reasons: [] };
@@ -286,13 +299,13 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
     const conf = CONF_OF[j[1]], spread = spreadOf(snapshot?.zones, Object.keys(h?.ciq_typical ?? {}));
     const [lo, hi] = modeRange(m, { conf, ckpt: parts.first + parts.second, spread, waitMax: null });
     const srcsW: Answer['srcs'] = [{ k: 'lta', at: Date.parse(snapshot?.generated_at ?? '') }, { k: 'crowd', at: spread ? Date.parse(snapshot?.computed_at ?? '') : null }];
-    return { ...none, m, lo, hi, srcs: srcsW, lead: leadsWithRange({ conf, spread }) ? 'range' : 'number', crowd: crowdOf(spread), level: modeLevel('walk', r), parts,
+    return { ...none, m, lo, hi, srcs: srcsW, lead: leadsWithRange({ conf, spread }) ? 'range' : 'number', crowd: crowdOf(spread), level: modeLevel('walk', r), parts, lv: ckpts(w.head.legs, adjW.mins, modeLevel('walk', r)),
       live: adjW.live.filter((k) => k === 'crowd' || k === 'holiday'), reasons: adjW.reasons.filter((x) => x.k === 'holiday') };
   }
   // bus: checkpoint to checkpoint, from the server's door-to-door legs plus live conditions it does not include
   const core = busCore(docs, c, direction, now);
   let m: number | null = null, door: number | null = null, parts: Parts | null = null, live: string[] = [], reasons: Reason[] = [];
-  let bus: Answer['bus'];
+  let bus: Answer['bus'], lv: Answer['lv'];
   let lo: number | null = null, hi: number | null = null, lead: Answer['lead'], crowd: Answer['crowd'] = null, srcs: Answer['srcs'];
   if (core) {
     const { j, adj: adjBus, head, ciq } = core;
@@ -312,7 +325,8 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
   const quiet = (h?.typical ?? []).reduce((q, x) => Math.min(q, x[2]), Infinity);
   const r = door != null && Number.isFinite(quiet) && quiet > 0 ? door / quiet : null;
   const level = modeLevel('bus', r);
-  return { c, m, lo, hi, lead, crowd, srcs, level, road: null, checkpoints: null, live, hour, parts, reasons, bus };
+  if (core) lv = ckpts(core.head.legs, core.adj.mins, level);
+  return { c, m, lo, hi, lead, crowd, srcs, level, road: null, checkpoints: null, live, hour, parts, lv, reasons, bus };
 }
 
 function StatusChip({ level }: { level: Answer['level'] }) {
@@ -368,8 +382,6 @@ function WeatherLine({ c }: { c: Crossing }) {
   return <p className="wx-line"><WxIcon kind={icon} /><span>{line.charAt(0).toUpperCase() + line.slice(1)}</span></p>;
 }
 
-export const modeLabels = (t: ReturnType<typeof useApp>['t']): Record<Mode, string> => ({ car: t.modeCar, moto: t.modeMoto, bus: t.modeBus, walk: t.modeWalk });
-
 /** Car / Motorbike / Bus / Walk with a marker that slides to the choice. */
 export function ModeSwitch() {
   const { t, mode, setMode } = useApp();
@@ -389,45 +401,29 @@ export function ModeSwitch() {
 /** B: the trip drawn as a line in travel order: to the checkpoint, first checkpoint, bridge, second checkpoint
  *  (and for buses, the ride on), with the minutes of each part. */
 export function StageLine({ a, mode }: { a: Answer; mode: Mode }) {
-  const bus = mode === 'bus', walk = mode === 'walk';
-  const { t, direction, stops, now } = useApp();
-  // v1.6.7: the road readings, merged into the bar (null when none is fresh); v1.6.8: a bus gets the bridge only
-  const road = useRoadNow(a.c);
-  const p = a.parts;
-  if (!p) return null;
-  const buses = a.c === 'causeway' && mode !== 'walk' ? busesOnBridge(stops, direction, now).length : 0;
-  const out = direction === 'sg_to_jb';
-  const [from, to] = out ? [t.stageSg, t.stageJb] : [t.stageJb, t.stageSg];
-  // the bottleneck when we know it (car), else both checkpoints once the trip is busy
-  const first = out ? 'sg' : 'jb', second = out ? 'jb' : 'sg';
-  const slowAt = (k: string) => (a.slowest !== undefined ? a.slowest === k : isSlow(a.level) && (k === first || k === second));
-  const segs = [
-    { k: 'to', cls: `road${slowAt('road') ? ' slow' : ''}`, label: bus ? t.stBusTo : t.stRoad, m: p.to },
-    { k: 'first', cls: `ckpt${slowAt(first) ? ' slow' : ''}`, label: out ? t.stSgCiq : t.stJbCiq, m: p.first },
-    { k: 'bridge', cls: `bridge${slowAt('bridge') ? ' slow' : ''}`, label: walk ? t.stWalk : t.stageBridge, m: p.bridge },
-    { k: 'second', cls: `ckpt${slowAt(second) ? ' slow' : ''}`, label: out ? t.stJbCiq : t.stSgCiq, m: p.second },
-    { k: 'onward', cls: 'onward', label: t.stOnward, m: p.onward },
-  ].filter((x) => (x.k !== 'onward' && x.k !== 'to') || x.m >= 1);
-  // the road line and word under a piece, by the piece's key (never by position): the road, the bridge, and the road into the
-  // second checkpoint. The booths have none (owner, 27 Dec 2026): on the maps they are nearly always red; onward has no map part
-  const rd = road?.read;
-  const part = (k: string) => (k === 'to' ? 1 : k === 'bridge' ? 3 : k === 'second' ? 4 : null);
-  const level = (k: string): RoadLevel | null | undefined => { const n = part(k); return rd && n && roadPartsFor(mode).includes(n) ? rd[n] : undefined; };
-  const line = (k: string): Record<string, string> | null => { const l = level(k); return l === undefined ? null : { '--rl-a': levelBg(l) }; };
-  const words = (k: string) => { const l = level(k); return l == null ? null : <dd className="rlvl" style={{ color: levelInk(l) }}>{k === 'second' ? t.roadIn(t.roadLvl[l]!) : t.roadLvl[l]}</dd>; };
+  const { t, direction, look } = useApp();
+  const st = useStageParts(a, mode);
+  if (!st) return null;
+  const { parts: segs, road, buses, from, to } = st, rd = road?.read;
+  const line = (l: RoadLevel | null | undefined): Record<string, string> | null => (l === undefined ? null : { '--rl-a': levelBg(l) });
+  // Classic: the map's word where there is one. The other looks colour each part by its own level, so its word goes with it
+  const own = look !== 'classic';
+  const words = (x: StagePart) => (own
+    ? <>{x.word ? <dd className={`rlvl lvx v${x.level}`} style={{ color: 'var(--lvi)' }}>{x.word}</dd> : null}{x.k === 'second' && x.road ? <dd className="rlvl" style={{ color: levelInk(x.road) }}>{t.roadIn(t.roadLvl[x.road]!)}</dd> : null}</>
+    : x.road == null ? null : <dd className="rlvl" style={{ color: levelInk(x.road) }}>{x.k === 'second' ? t.roadIn(t.roadLvl[x.road]!) : t.roadLvl[x.road]}</dd>);
   return (
     <div className="stage">
       <div className="stage-ends" aria-hidden="true"><span>{from}</span><span>{to}</span></div>
       <div className={`stage-bar${rd ? ' has-road' : ''}`} role="img" aria-label={segs.map((x) => `${x.label} ${Math.round(x.m)} ${t.min}`).join(', ')}>
         {segs.map((x, i) => (
-          <span key={x.k} className={`seg ${x.cls}${line(x.k) ? ' rl' : ''}`} style={{ flexGrow: Math.max(x.m, 1.5), animationDelay: `${i * 0.08}s`, ...line(x.k) }}>
+          <span key={x.k} className={`seg ${x.cls}${x.road !== undefined ? ' rl' : ''} lvx v${x.level}`} style={{ flexGrow: Math.max(x.m, 1.5), animationDelay: `${i * 0.08}s`, ...line(x.road) }}>
             {x.k === 'bridge' && buses ? <span className="bridge-buses" aria-hidden="true">{Array.from({ length: Math.min(buses, 4) }, (_, k) => <i key={k} style={{ animationDelay: `${k * 1.1}s` }} />)}</span> : null}
           </span>
         ))}
       </div>
-      <dl className={`stage-nums${rd ? ' road' : ''}`} style={{ gridTemplateColumns: `repeat(${segs.length}, minmax(0, 1fr))` }}>
+      <dl className={`stage-nums${rd || own ? ' road' : ''}`} style={{ gridTemplateColumns: `repeat(${segs.length}, minmax(0, 1fr))` }}>
         {segs.map((x) => (
-          <div key={x.k} className={`n-${x.cls.split(' ')[0]}${x.cls.includes('slow') ? ' slow' : ''}`}><dt>{x.label}</dt><dd>{Math.round(x.m)}</dd>{words(x.k)}</div>
+          <div key={x.k} className={`n-${x.cls.split(' ')[0]}${x.cls.includes('slow') ? ' slow' : ''} lvx v${x.level}`}><dt>{x.label}</dt><dd>{Math.round(x.m)}</dd>{words(x)}</div>
         ))}
       </dl>
       {a.slowest || a.queue ? (
@@ -553,11 +549,8 @@ function BusDetails({ a }: { a: Answer }) {
   );
 }
 
-const MODES: Mode[] = ['car', 'moto', 'bus', 'walk'];
-type Answers = Record<Crossing, Record<Mode, Answer>>;
-
 /** C: every crossing and mode at once. Tapping a time selects it; the card below explains that one. */
-function Board({ answers, sel, onPick, saves, children }: { answers: Answers; sel: { c: Crossing; m: Mode }; onPick: (c: Crossing, m: Mode) => void; saves?: { c: Crossing; min: number } | null; children?: React.ReactNode }) {
+function Board({ answers, sel, onPick, saves, children }: StageProps) {
   const { t } = useApp();
   const label = modeLabels(t);
   return (
@@ -566,7 +559,7 @@ function Board({ answers, sel, onPick, saves, children }: { answers: Answers; se
       <div className="board-head" aria-hidden="true"><span className="board-unit">{t.min}</span>{MODES.map((m) => <span key={m}>{label[m]}</span>)}</div>
       {CROSSINGS.map((c) => {
         // the word names the mode it is about: the selected mode's own level, never another mode's
-        const none = sel.m === 'walk' && c !== 'causeway';
+        const none = !canGo(c, sel.m);
         const lvl = none ? 0 : answers[c][sel.m].level;
         const word = none ? '–' : lvl ? t.level[lvl] : '…';
         return (
@@ -574,19 +567,14 @@ function Board({ answers, sel, onPick, saves, children }: { answers: Answers; se
             <span className="board-name"><strong>{t[c]}</strong><span key={`${sel.m}${lvl}`} className={`board-status s${lvl}`}>{label[sel.m]} · {word}</span></span>
             {MODES.map((m) => {
               const v = answers[c][m].m;
-              const on = sel.c === c && sel.m === m;
               // the number in its level colour (Quiet to Very jammed), so the board reads at a glance
               // no level yet (still loading): a neutral colour, so it does not look busy
-              const lv = answers[c][m].level;
-              const tone = ` l${v == null ? 0 : lv}`;
-              if (m === 'walk' && c !== 'causeway') {
-                return <span key={m} className="cell off" title={t.walkCausewayOnly} aria-label={`${t[c]}, ${label[m]}: ${t.walkCausewayOnly}`}>–</span>;
-              }
+              const tone = ` l${v == null ? 0 : answers[c][m].level}`;
+              if (!canGo(c, m)) return <NoWalk key={m} className="cell off" />;
               return (
-                <button key={m} type="button" className={`cell${v != null && v >= 100 ? ' w3' : ''}${tone}`} aria-pressed={on} onClick={() => onPick(c, m)}
-                  aria-label={`${t[c]}, ${label[m]}: ${v ?? '–'} ${t.min}${v != null && lv ? `, ${t.level[lv]}` : ''}`}>
+                <TimeButton key={m} c={c} m={m} a={answers[c][m]} on={sel.c === c && sel.m === m} onPick={onPick} className={`cell${v != null && v >= 100 ? ' w3' : ''}${tone}`}>
                   <span key={v ?? 'none'} className="flip">{v ?? '–'}{v != null ? <small className="unit" aria-hidden="true">{t.min}</small> : null}</span>
-                </button>
+                </TimeButton>
               );
             })}
             {/* always there, even empty, and across the whole row: picking another time never changes the board's height */}
@@ -594,12 +582,7 @@ function Board({ answers, sel, onPick, saves, children }: { answers: Answers; se
           </div>
         );
       })}
-      <div className="board-row rts" aria-label={`${t.rts}: ${t.rtsSoonShort}`}>
-        <p><strong>{t.rts}</strong> · {t.soon}</p>
-        <span className="rts-soon">{t.rtsRoute}</span>
-      </div>
-      {children}
-      <p className="board-note">{t.boardNote}</p>
+      <StageRest>{children}</StageRest>
     </section>
   );
 }
@@ -614,7 +597,7 @@ function Selected({ a, mode }: { a: Answer; mode: Mode }) {
       {/* read out when the choice, its time or its status changes; not the whole card each minute */}
       <p className="sr-only" role="status">{a.m != null ? `${t[a.c]}, ${label[mode]}: ${a.lead === 'range' && a.lo != null ? `${a.lo}–${a.hi}` : a.m} ${t.min}${a.level ? `, ${t.level[a.level]}` : ''}` : ''}</p>
       <header>
-        <h2 id="sel-h">{t[a.c]} · {label[mode]}</h2>
+        <h2 id="sel-h">{t[a.c]}{'\u00a0'}· {label[mode]}</h2>
         <span className="sel-tags"><StatusChip key={a.level} level={a.level} /><SourceTag live={a.live} />{a.tt && a.live.includes('tomtom') ? <span className="src-tag on tt" title={t.tomtomNote}>{t.ttTag}</span> : null}</span>
       </header>
       {a.m != null ? (
@@ -688,7 +671,7 @@ function LiveStrip({ first }: { first: Crossing }) {
           );
         })}
       </div>
-      {open ? <CamViewer id={open} onClose={() => setOpen(null)} /> : null}
+      {open ? <Suspense fallback={null}><CamViewer id={open} onClose={() => setOpen(null)} /></Suspense> : null}
     </section>
   );
 }
@@ -750,7 +733,8 @@ function BeforeGo() {
 }
 
 export default function Home({ sharing = false, onShare = () => {}, tripsVersion = 0, live = null }: { sharing?: boolean; onShare?: () => void; tripsVersion?: number; live?: LiveTrip | null }) {
-  const { snapshot, t, favs, network, routes, n, dataDown, mode, setMode, direction, crossing, pickCrossing } = useApp();
+  const { snapshot, t, favs, network, routes, n, dataDown, mode, setMode, direction, crossing, pickCrossing, pieces } = useApp();
+  const Stage = pieces.Stage ?? Board;
   const trips = useMemo(hasTrips, [tripsVersion]);
   const loading = (!network || !snapshot) && !dataDown, onward = !loading && (mode === 'bus' || mode === 'walk');
   // TomTom for both crossings this way, for this visitor's own board (car and motorbike cells): two calls per
@@ -789,7 +773,7 @@ export default function Home({ sharing = false, onShare = () => {}, tripsVersion
       {loading ? <BoardSkeleton /> : (
         <>
           <RushLine />
-          <Board answers={shown} sel={{ c: selC, m: mode }} saves={saves} onPick={(c, m) => { pickCrossing(c); setMode(m); }}><OtherWay /></Board>
+          <Stage answers={shown} sel={{ c: selC, m: mode }} saves={saves} onPick={(c, m) => { pickCrossing(c); setMode(m); }}><OtherWay /></Stage>
           <Selected a={selA} mode={mode} />
         </>
       )}

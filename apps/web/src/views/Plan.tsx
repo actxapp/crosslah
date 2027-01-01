@@ -23,6 +23,7 @@ import { DayChips, LOCALE, dayMonth, hourText, whereOf } from './planParts';
 import { DAYS, usePlanSide, type PlanSide } from './usePlan';
 import { roadPartsFor } from '../lib/roads';
 import { usualTotal } from '../lib/journey';
+import type { Level } from '../lib/levels';
 import type { Crossing } from '../lib/types';
 import { confText } from '../lib/live';
 import { CardSkeleton, PageSkeleton, Pills, StripLegend, Updated } from '../ui';
@@ -184,16 +185,16 @@ function PlanDay() {
   const series = today ? pullDay(usual, hour, s.now, mode) : usual;
   // the hours before now: what crosslah showed then, or the usual where the log has none
   const log = new Map((today ? s.h?.shown?.[mode] ?? [] : []).map(([e, m]) => [e * 1000, m]));
+  // forecast rain per hour (NEA for the next 2 hours, then MET Malaysia for JB), shown above the bars
+  const wxHr = (hr: number) => { const k = wxAt(advisories?.weather, c, day0 + hr * 3600_000 + 1800_000)?.kind; return k === 'rain' || k === 'thunder' ? k : null; };
   const bars = series.slice(FIRST_HR).map((u, i): HourBar => {
     const h = FIRST_HR + i, past = today && h < hour, kept = past ? log.get(day0 + h * 3600_000) : undefined;
     const m = kept ?? u, isNow = today && h === hour && s.now != null, soon = today && s.now != null && h > hour && h <= hour + AHEAD;
-    return { h, m, past, level: today ? besideNow(s.level(m), m, s.now, s.nowLevel) : s.level(m), est: !past && !isNow && !soon, say: kept != null || isNow ? undefined : soon ? w.forecast : w.usual };
+    return { h, m, past, level: today ? besideNow(s.level(m), m, s.now, s.nowLevel) : s.level(m), est: !past && !isNow && !soon, say: kept != null || isNow ? undefined : soon ? w.forecast : w.usual, wx: wxHr(h) };
   });
   const extremes = dayExtremes(usual);
   const before = Math.max(0, hour - FIRST_HR), soonN = s.now == null ? 0 : Math.max(0, Math.min(24, hour + AHEAD + 1) - Math.max(hour, FIRST_HR));
 
-  // forecast rain per hour (NEA for the next 2 hours, then MET Malaysia for JB), shown above the bars
-  const wxHr = (hr: number) => { const k = wxAt(advisories?.weather, c, day0 + hr * 3600_000 + 1800_000)?.kind; return k === 'rain' || k === 'thunder' ? k : null; };
   const longWk = nextLongWeekend(now);
   const dayText = (o: number) => { const d = new Date(sgMidnight(now, o)); return `${d.toLocaleDateString(LOCALE[lang], { weekday: 'short', timeZone: 'Asia/Singapore' })} ${d.toLocaleDateString('en-SG', { day: 'numeric', timeZone: 'Asia/Singapore' })}`; };
   const has = bars.some((b) => b.m != null);
@@ -229,18 +230,19 @@ function PlanDay() {
   );
 }
 
-type Cell = { m: number | null; about?: boolean; sub?: string; quick?: boolean };
+/** lv: how jammed that time is, as on the chart below; only the looks that colour the table use it (v2.0.0) */
+type Cell = { m: number | null; about?: boolean; sub?: string; quick?: boolean; lv?: Level };
 /** Minutes per crossing, a row each: one column when there is one crossing (walk). */
 function PlanTable({ rows, names }: { rows: [string, Cell[]][]; names: string[] }) {
-  const { t, lang } = useApp();
-  const w = PLAN_WORDS[lang];
+  const { t, lang, look } = useApp();
+  const w = PLAN_WORDS[lang], lv = (x: Cell) => (look !== 'classic' && x.m != null && x.lv ? x.lv : 0);
   return (
     <table className={`plan-table n${names.length}`}>
       <thead><tr><th scope="col">{w.minutes}</th>{names.map((x) => <th key={x} scope="col">{x}</th>)}</tr></thead>
       <tbody>
         {rows.map(([name, cells]) => (
           <tr key={name}><th scope="row">{name}</th>{cells.map((x, i) => (
-            <td key={i}><span>{x.m == null ? <span className="muted">{t.noData}</span> : <b>{x.about ? '~' : ''}{Math.round(x.m)}</b>}{x.sub && x.m != null ? <small>{x.sub}</small> : null}{x.quick ? <em>{w.quicker}</em> : null}</span></td>
+            <td key={i}><span className={lv(x) ? `lvx v${lv(x)}` : undefined}>{x.m == null ? <span className="muted">{t.noData}</span> : <b>{x.about ? '~' : ''}{Math.round(x.m)}</b>}{x.sub && x.m != null ? <small>{x.sub}</small> : null}{x.quick ? <em>{w.quicker}</em> : null}{lv(x) ? <i className="pl-lvl">{t.level[lv(x)]}</i> : null}</span></td>
           ))}</tr>
         ))}
       </tbody>
@@ -266,8 +268,8 @@ function NextHours({ cw, sl, hour }: { cw: PlanSide; sl: PlanSide | null; hour: 
   ].filter(Boolean).join(' ');
   const order = ['causeway', 'second_link'] as const;
   const rows: [string, Cell[]][] = [
-    ...(live ? [[w.nowRow, v.map((x, i) => ({ m: x.now, quick: ad.now === order[i] }))] as [string, Cell[]]] : []),
-    ...Array.from({ length: AHEAD }, (_, i): [string, Cell[]] => [H(i + 1), v.map((x, j) => { const a = x.ahead[i]!; return { m: a.m, about: true, sub: a.r ? `${a.r[0]}–${a.r[1]}` : undefined, quick: ad.quick[i] === order[j] }; })]),
+    ...(live ? [[w.nowRow, v.map((x, i) => ({ m: x.now, quick: ad.now === order[i], lv: sides[i]!.nowLevel }))] as [string, Cell[]]] : []),
+    ...Array.from({ length: AHEAD }, (_, i): [string, Cell[]] => [H(i + 1), v.map((x, j) => { const a = x.ahead[i]!; return { m: a.m, about: true, sub: a.r ? `${a.r[0]}–${a.r[1]}` : undefined, quick: ad.quick[i] === order[j], lv: besideNow(sides[j]!.level(a.m), a.m, x.now, sides[j]!.nowLevel) }; })]),
   ];
   return (
     <section className="best plan-next" aria-labelledby="next-h">
@@ -284,7 +286,7 @@ function OtherDay({ cw, sl, offset, title, note }: { cw: PlanSide; sl: PlanSide 
   const { t, lang } = useApp();
   const w = PLAN_WORDS[lang], sides = sl ? [cw, sl] : [cw], days = sides.map((x) => x.days[offset]!);
   const ad = dayAdvice(days), ex = days.map(dayExtremes);
-  const row = (k: 'quick' | 'slow'): Cell[] => ex.map((x) => ({ m: x?.[k].m ?? null, about: true, sub: x ? hourText(x[k].hr, lang) : undefined }));
+  const row = (k: 'quick' | 'slow'): Cell[] => ex.map((x, i) => ({ m: x?.[k].m ?? null, about: true, sub: x ? hourText(x[k].hr, lang) : undefined, lv: sides[i]!.level(x?.[k].m) }));
   return (
     <section className="best plan-next" aria-labelledby="next-h">
       <h2 id="next-h">{title}</h2>

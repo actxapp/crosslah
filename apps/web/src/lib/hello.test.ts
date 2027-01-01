@@ -33,9 +33,9 @@ describe('sgDay', () => {
 });
 
 describe('helloBody', () => {
-  const base = { now: Date.parse('2026-12-17T02:00:00Z'), lastDay: '2026-12-16', lang: 'en', theme: 'system', installed: false, ua: 'Android', search: '', referrer: '', sharing: true };
+  const base = { now: Date.parse('2026-12-17T02:00:00Z'), lastDay: '2026-12-16', lang: 'en', theme: 'system', installed: false, ua: 'Android', search: '', referrer: '', sharing: true, look: 'dial' };
   it('sends the details on the first open of a Singapore day', () => {
-    expect(helloBody(base)).toEqual({ first: true, lang: 'en', theme: 'system', installed: false, platform: 'android', ref: 'direct', sharing: true });
+    expect(helloBody(base)).toEqual({ first: true, lang: 'en', theme: 'system', installed: false, platform: 'android', ref: 'direct', sharing: true, look: 'dial' });
   });
   it('sends only "opened" after that', () => {
     expect(helloBody({ ...base, lastDay: '2026-12-17' })).toEqual({ first: false });

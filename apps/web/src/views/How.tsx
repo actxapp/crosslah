@@ -1,4 +1,5 @@
 import { useApp } from '../lib/store';
+import { PageTitle } from '../ui';
 import { LegalLinks } from './Legal';
 import { HOW_PATH } from '../lib/pages';
 import { HOW } from '../lib/i18n-how';
@@ -9,7 +10,7 @@ export default function How() {
   const how = HOW[lang];
   return (
     <article className="view legal">
-      <h1 className="view-h">{how.title}</h1>
+      <PageTitle k="how">{how.title}</PageTitle>
       {how.sections.map((s) => (
         <section key={s.h}>
           <h2 className="section-h">{s.h}</h2>

@@ -24,20 +24,13 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <script>
-      // Apply the saved theme before first paint (no flash). Light | Dark | System (default).
-      (function () {
-        var pref = 'system';
-        try { pref = localStorage.getItem('bp.theme') || 'system'; } catch (e) {}
-        var dark = pref === 'dark' || (pref === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        document.querySelector('meta[name=theme-color]').setAttribute('content', dark ? '#0f1722' : '#f6f8fb');
-      })();
+      // The saved look, light or dark and tab style, before first paint (no flash): written here by the build from src/lib/looks.ts
+      /*looks*/
     </script>
     <style>
       /* Splash: shown while the app's script loads; React replaces #root's content when it starts. */
       .splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-        background: #f6f8fb; color: #0e1b2b; font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-      [data-theme='dark'] .splash { background: #0f1722; color: #e8eef5; }
+        background: var(--sp-bg, #f6f8fb); color: var(--sp-ink, #0e1b2b); font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
       /* Logo animation: tile pops, the gauge draws its five arcs quiet → very jammed, the needle sweeps back from the last and settles on
          the first (about 1.4 s), then breathes while the app loads. Markup comes from tools/brand/logo.mjs. */
       .splash > svg { border-radius: 22px; animation: lg-pop 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }

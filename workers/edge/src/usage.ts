@@ -3,6 +3,8 @@
 
 const LANGS = ['en', 'ms', 'zh', 'ta'];
 const THEMES = ['system', 'light', 'dark'];
+/** the looks of v2.0.0 (apps/web/src/lib/looks.ts) */
+const LOOKS = ['strait', 'gantry', 'answer', 'passport', 'shophouse', 'dial', 'classic'];
 const PLATFORMS = ['ios', 'android', 'desktop'];
 /** how a visitor arrived: our own share links carry ?s=<channel>; search engines by referrer; else direct */
 const REFS = ['whatsapp', 'telegram', 'messenger', 'x', 'facebook', 'share', 'story', 'search', 'direct'];
@@ -28,6 +30,8 @@ export function helloItems(body: unknown): [string, string][] | null {
       ['ref', pick(body.ref, REFS)],
       ['sharing', body.sharing === true ? 'on' : 'off'],
     );
+    // a page kept from before v2.0.0 has no look to send: no row, rather than an "other" (the dashboard shows any set_… by itself)
+    if ('look' in body) items.push(['set_look', pick(body.look, LOOKS)]);
   }
   return items;
 }

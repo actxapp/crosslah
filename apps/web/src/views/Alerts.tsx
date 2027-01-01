@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { alertCategory, alertsFor, alertWhen, stripStamp, type Alert } from '../lib/alerts';
 import { useApp } from '../lib/store';
 import type { Crossing } from '../lib/types';
-import { Pills } from '../ui';
+import { Pills, PageTitle } from '../ui';
 
 const SHOWN = 5;
 
@@ -22,7 +22,7 @@ export default function Alerts() {
   );
   return (
     <div className="view alerts">
-      <h1 className="view-h">{t.alertsH}</h1>
+      <PageTitle k="alerts">{t.alertsH}</PageTitle>
       <Pills<Crossing> label={t.alertsH} value={c} onChange={(v) => { setC(v); setAll(false); }} options={[{ v: 'causeway', label: t.placeWdl }, { v: 'second_link', label: t.placeTuas }]} />
       <h2 className="set-h">{t.alertsOpen}</h2>
       {open.length ? <ul className="alert-list">{open.map(item)}</ul> : <p className="muted">{stale ? t.alertsStale : t.alertsNone}</p>}

@@ -16,11 +16,11 @@ export function refOf(search: string, referrer: string): string {
 
 export const sgDay = (now: number) => new Date(now + 8 * 3600_000).toISOString().slice(0, 10);
 
-export type HelloIn = { now: number; lastDay: string | null; lang: string; theme: string; installed: boolean; ua: string; search: string; referrer: string; sharing: boolean };
+export type HelloIn = { now: number; lastDay: string | null; lang: string; theme: string; installed: boolean; ua: string; search: string; referrer: string; sharing: boolean; look: string };
 
 export function helloBody(i: HelloIn) {
   if (i.lastDay === sgDay(i.now)) return { first: false };
-  return { first: true, lang: i.lang, theme: i.theme, installed: i.installed, platform: platformOf(i.ua), ref: refOf(i.search, i.referrer), sharing: i.sharing };
+  return { first: true, lang: i.lang, theme: i.theme, installed: i.installed, platform: platformOf(i.ua), ref: refOf(i.search, i.referrer), sharing: i.sharing, look: i.look };
 }
 
 const DAY_KEY = 'bp.hello.day';
@@ -28,12 +28,12 @@ const DAY_KEY = 'bp.hello.day';
 const counted = () => !/^(localhost|127\.|\[::1\])/.test(location.hostname);
 
 /** Sends the count for this open. Fire and forget: a failure only means one uncounted visit. */
-export function sendHello(o: { lang: string; theme: string; sharing: boolean }) {
+export function sendHello(o: { lang: string; theme: string; sharing: boolean; look: string }) {
   if (!counted()) return;
   try {
     const now = Date.now();
     const body = helloBody({
-      now, lastDay: localStorage.getItem(DAY_KEY), lang: o.lang, theme: o.theme, sharing: o.sharing,
+      now, lastDay: localStorage.getItem(DAY_KEY), lang: o.lang, theme: o.theme, sharing: o.sharing, look: o.look,
       installed: matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true,
       ua: navigator.userAgent, search: location.search, referrer: document.referrer,
     });

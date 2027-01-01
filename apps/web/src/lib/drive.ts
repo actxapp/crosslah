@@ -65,6 +65,8 @@ export type DriveEstimate = {
   ratio: number;
   /** the part running furthest over its quiet time (5 min or more), else null */
   slowest: 'road' | keyof Stages | null;
+  /** each part at the quietest hour with nothing going on, in minutes */
+  quiet: { road: number } & Stages;
   /** how much live data is behind the number: 0 (only the usual for this hour) to near 1 */
   conf: number;
 };
@@ -539,7 +541,7 @@ export function estimateDrive(i: DriveInputs): DriveEstimate {
     ['road', road - quiet.road], ['sg', stages.sg - quiet.stages.sg], ['bridge', stages.bridge - quiet.stages.bridge], ['jb', stages.jb - quiet.stages.jb],
   ];
   const top = over.reduce((a, b) => (b[1] > a[1] ? b : a));
-  return { lo, hi, road, checkpoints, level: levelOf(ratio), live, stages, reasons, ratio, slowest: top[1] >= 5 ? top[0] : null, conf };
+  return { lo, hi, road, checkpoints, level: levelOf(ratio), live, stages, reasons, ratio, slowest: top[1] >= 5 ? top[0] : null, quiet: { road: quiet.road, ...quiet.stages }, conf };
 }
 
 /** Measured checkpoint minutes (people sharing their location) ÷ usual minutes this hour, over the trip's checkpoint
