@@ -251,6 +251,7 @@ export default function App() {
   if (hash.startsWith('#/routes/')) view = <RouteDetail id={decodeURIComponent(hash.slice(9))} />;
   else if (hash === '#/plan') view = <Suspense fallback={<PageSkeleton />}><Plan sub="trip" /></Suspense>;
   else if (hash === '#/plan/trends' || hash === '#/trends') view = <Suspense fallback={<PageSkeleton />}><Plan sub="trends" /></Suspense>;
+  else if (hash === '#/plan/after') view = <Suspense fallback={<PageSkeleton />}><Plan sub="after" /></Suspense>;
   else if (hash === '#/plan/cross') view = <Suspense fallback={<PageSkeleton />}><Plan sub="cross" /></Suspense>;
   else if (hash === '#/map' || hash === '#/routes') view = <Suspense fallback={<PageSkeleton />}><MapView /></Suspense>;
   else if (hash === '#/cameras') view = <Cameras />;

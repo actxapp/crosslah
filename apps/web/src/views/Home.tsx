@@ -35,6 +35,9 @@ import { CausewayBuses, Notices, QueueLine, TaxiLine, busesOnBridge } from './Ad
 // offline it is left out (its counts and links need the internet anyway)
 const Community = lazy((): Promise<{ default: ComponentType<{ sharing: boolean; onShare: () => void; tripsVersion: number; onSharePic: (p: SharePick) => void }> }> => import('./Community').catch(() => ({ default: () => null })));
 // your own crossing: only loaded when the phone has kept one
+// "You're through" (v1.9.0): only by bus or on foot, loaded once the times are in
+const NextCard = lazy(() => import('./Onward').then((m) => ({ default: m.NextCard })).catch(() => ({ default: () => null })));
+const ThroughAsk = lazy(() => import('./Onward').then((m) => ({ default: m.ThroughAsk })).catch(() => ({ default: () => null })));
 const CrossingCard = lazy(() => import('./MyCrossing').then((m) => ({ default: m.CrossingCard })).catch(() => ({ default: () => null })));
 const ShareSheet = lazy((): Promise<{ default: ComponentType<{ pick: SharePick; live: LiveTrip | null; tripsVersion: number; onClose: () => void }> }> => import('./ShareSheet').catch(() => ({ default: () => null })));
 const hasTrips = () => { try { return cardDue(localStorage.getItem('bp.trips.v1'), localStorage.getItem('bp.tripSeen'), Date.now()); } catch { return false; } };
@@ -749,7 +752,7 @@ function BeforeGo() {
 export default function Home({ sharing = false, onShare = () => {}, tripsVersion = 0, live = null }: { sharing?: boolean; onShare?: () => void; tripsVersion?: number; live?: LiveTrip | null }) {
   const { snapshot, t, favs, network, routes, n, dataDown, mode, setMode, direction, crossing, pickCrossing } = useApp();
   const trips = useMemo(hasTrips, [tripsVersion]);
-  const loading = (!network || !snapshot) && !dataDown;
+  const loading = (!network || !snapshot) && !dataDown, onward = !loading && (mode === 'bus' || mode === 'walk');
   // TomTom for both crossings this way, for this visitor's own board (car and motorbike cells): two calls per
   // 10 minutes, only while travelling by car or motorbike, after the data is in. Never stored or shared: the logo
   // gauge, plan and share card stay on LTA data. The Worker's daily cap still applies; past it, the board goes on
@@ -781,6 +784,7 @@ export default function Home({ sharing = false, onShare = () => {}, tripsVersion
       <Updated at={snapshot?.generated_at} loading={loading} countdown />
       {dataDown ? <p className="banner" role="status">{t.dataDown}</p> : null}
       <TripStrip live={live} onShare={() => openSheet({ mode: 'trip' })} />
+      {onward ? <Suspense fallback={null}><NextCard version={tripsVersion} /></Suspense> : null}
       {trips ? <Suspense fallback={null}><CrossingCard version={tripsVersion} onSharePic={openSheet} /></Suspense> : null}
       {loading ? <BoardSkeleton /> : (
         <>
@@ -790,6 +794,7 @@ export default function Home({ sharing = false, onShare = () => {}, tripsVersion
         </>
       )}
       <p className="usual-link"><a className="link-btn" href="#/plan">{t.usualH} →</a></p>
+      {onward ? <Suspense fallback={null}><ThroughAsk version={tripsVersion} /></Suspense> : null}
       <LiveStrip first={selC} />
       <BeforeGo />
       {mode === 'bus' && (favOptions.length > 0 || favRoutes.length > 0) ? (

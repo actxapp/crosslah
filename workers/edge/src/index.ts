@@ -21,13 +21,16 @@ import { mergeAlerts, type Alert, type Incident } from './alerts';
 import { KEEP_MS, SIGNED_KEEP_MS, mergeFrames, type Frame } from './cams';
 import { BRIDGE_PAGES, bridgeCrawl, bridgeCrawlKm, bridgeMissing, type BandLink } from './bands';
 import { fuelRow } from './fuel';
-import { jbBusKmh, readVehicles } from './gtfsrt';
+import { jbBusKmh, readVehicles, type Vehicle } from './gtfsrt';
 import { bridgeMinutes, type BridgeRow } from './bridge';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { dailyCap, handleTomTom, parseSummary, sameOrigin, signPass, tripUrl, verifyPass } from './tomtom';
 import { backfillSlots, dgsFetch } from './dgs';
 import { MY_URL, SG_24H_URL, SG_2H_URL, TEMP_URL, jbForecast, sg24Periods, sgForecast, tempNear, type JbDay, type SgForecast, type SgPeriod, type Temp } from './weather';
 import { RAIN_URL, rainNear, type Rain } from './rain';
+import { liveOk, nextDoc, noticeNow, shown, track, type LiveDoc } from './onward';
+import { WARN_URL, johorWarnings, mrtTrouble, type Warning } from './warnings';
+import type { OnwardDoc } from '../../../apps/web/src/lib/onward';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -409,17 +412,61 @@ async function pollMrt(env: Env, forecast: boolean) {
 // data.gov.my GTFS Realtime (BAS.MY Johor, CC BY 4.0): median speed of buses within 2 km of JB CIQ. The feed no longer
 // carries speeds, so it is read twice a minute apart and each bus's speed comes from how far it moved (gtfsrt.ts).
 const JB_READ_GAP_MS = 60_000;
-async function pollJbBuses(env: Env, wait = true) {
+async function pollJbBuses(env: Env, m: number, wait = true) {
   const read = async () => {
     const res = await fetch('https://api.data.gov.my/gtfs-realtime/vehicle-position/mybas-johor/');
     if (!res.ok) throw new Error(`gtfs-r ${res.status}`);
-    return readVehicles(await res.arrayBuffer());
+    return { at: Date.now() / 1000, buses: readVehicles(await res.arrayBuffer()) };
   };
-  if (!wait) return; // the dev /__publish run does not sit through the minute
-  const a = await read();
-  await new Promise((r) => setTimeout(r, JB_READ_GAP_MS));
-  const jb = jbBusKmh(a, await read(), JB_CIQ, 2);
-  if (jb) await rpc(env, 'ingest_crowd', { p: { jb } });
+  const tried = async () => read().catch((e) => { console.error(String(e)); return null; });
+  const a = await tried();
+  if (wait) await new Promise((r) => setTimeout(r, JB_READ_GAP_MS)); // the dev /__publish run does not sit through the minute
+  const b = wait ? await tried() : null;
+  const jb = a && b && jbBusKmh(a.buses, b.buses, JB_CIQ, 2);
+  await Promise.all([
+    jb ? rpc(env, 'ingest_crowd', { p: { jb } }) : null,
+    publishOnwardLive(env, m, [a, b]).catch((e) => console.error(String(e))),
+  ]);
+}
+
+// ---------- after the checkpoint (v1.9.0, onward.ts) ----------
+/** What the two reads of the JB bus feed tell, and the owner's notice (not read in the minutes that also read the roads, to
+ *  stay well under the 50 requests of one run). Written even when the feed is down, so a notice still comes and goes. */
+async function publishOnwardLive(env: Env, m: number, reads: ({ at: number; buses: Vehicle[] } | null)[]) {
+  const [prev, notice] = await Promise.all([
+    readData(env, 'onward-live.json').then(async (r) => {
+      if (r.ok) return (await r.json()) as LiveDoc;
+      if (r.status === 400 || r.status === 404) return null; // not written yet
+      throw new Error(`onward-live ${r.status}`); // do not start the notes from nothing over one failed read
+    }),
+    m % 10 === 0 ? undefined : readData(env, 'trip-notice.json').then((r) => (r.ok ? r.json() : r.status === 400 || r.status === 404 ? null : undefined)).catch(() => undefined),
+  ]);
+  let doc = track(prev, [], Date.now() / 1000);
+  for (const r of reads) if (r) doc = track(doc, r.buses, r.at);
+  doc.notice = noticeNow(notice === undefined ? doc.notice : notice, Date.now());
+  await publish(env, 'onward-live.json', JSON.stringify(doc), 30);
+}
+
+const TIMETABLES = 'https://github.com/actxapp/crosslah/releases/download/timetables/onward.json';
+/** The minutes for the switch, the hourly file and the weather warnings: about every 10, in the runs with the fewest requests */
+const ONWARD_AT = { sw: [1, 11, 21, 29, 39, 51], file: 1, warn: [9, 19, 29, 39, 47, 59] };
+/** About every 10 minutes the switch (app_config "onward", missing = off); once an hour, or right after it is turned on, the
+ *  timetable file the GitHub job made, with the routes whose live guess has been right often enough. */
+async function pullTimetables(env: Env, hourly: boolean) {
+  const key = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` };
+  const sw = await fetch(`${env.SUPABASE_URL}/rest/v1/app_config?key=eq.onward&select=value`, { headers: key });
+  if (!sw.ok) throw new Error(`switch ${sw.status}`); // not known: leave things as they are
+  const on = ((await sw.json()) as { value: unknown }[])[0]?.value === 'on';
+  const json = <T>(r: Response) => (r.ok ? (r.json() as Promise<T>) : null);
+  const old = await readData(env, 'onward.json').then((r) => json<OnwardDoc>(r)).catch(() => null);
+  if (on ? !hourly && old && !old.off : old?.off) return;
+  const [got, live] = on ? await Promise.all([
+    fetch(TIMETABLES, { signal: AbortSignal.timeout(20_000) }).then((r) => json<OnwardDoc>(r)).catch((e) => { console.error(String(e)); return null; }),
+    readData(env, 'onward-live.json').then((r) => json<LiveDoc>(r)).catch(() => null),
+  ]) : [null, null];
+  const ways = (got?.v === 1 && Array.isArray(got.ways) ? got : old)?.ways ?? [];
+  const doc = nextDoc(on, got, old, live ? liveOk(ways, live.m.left) : (old?.live_ok ?? []));
+  if (doc) await publish(env, 'onward.json', JSON.stringify(doc), 600);
 }
 
 // ---------- advisories: official notices, free taxis at the checkpoints, slow traffic on the roads into them, rain ----------
@@ -441,6 +488,10 @@ type AdvDoc = {
   /** NEA 2-hour forecast (Woodlands, Tuas), NEA 24-hour periods (north, west), NEA air temperature (S104, S115)
    *  and MET Malaysia for Johor Bahru; `*_at` = when we fetched them */
   weather?: { sg_at?: string; sg?: SgForecast | null; sg24_at?: string; sg24?: SgPeriod[]; temp?: Temp; jb_at?: string; jb?: JbDay[] };
+  /** MET Malaysia's land warnings for Johor, and when they were read (warnings.ts) */
+  warn?: Warning[]; warn_at?: string;
+  /** LTA train trouble on any line: line code -> stations; missing when LTA did not answer */
+  mrt?: Record<string, string>;
 };
 
 /** Forecasts change slowly: NEA's 2-hour one every 30 min, its 24-hour one a few times a day, MET Malaysia's daily.
@@ -481,7 +532,7 @@ const nearCheckpoint = (lat: number, lng: number, maxKm: number) =>
 /** SVY21 (Singapore grid, metres) -> WGS84, flat approximation: a few metres off near the checkpoints, fine for "within 3 km". */
 const svy21 = (x: number, y: number): [number, number] => [1.366666 + (y - 38744.572) / 110574.3, 103.833333 + (x - 28001.642) / 111287.8];
 
-async function fetchNotices(env: Env): Promise<Notice[]> {
+async function fetchNotices(env: Env): Promise<{ notices: Notice[]; mrt?: Record<string, string> }> {
   type Seg = { Line: string; Direction?: string; Stations?: string; FreePublicBus?: string; FreeMRTShuttle?: string };
   type Train = { value?: { Status?: number; AffectedSegments?: Seg[]; Message?: { Content: string; CreatedDate: string }[] } };
   type Flood = { value?: Record<string, string>[] };
@@ -527,18 +578,20 @@ async function fetchNotices(env: Env): Promise<Notice[]> {
     const at = Date.parse(`${String(l.StartDate ?? '').slice(0, 19).replace(' ', 'T')}+08:00`);
     out.push({ id: `lights-${l.AlarmID}`, kind: 'lights', crossing: c, at: new Date(Number.isFinite(at) ? at : now).toISOString(), text: l.Message });
   }
-  return out.slice(0, 12);
+  return { notices: out.slice(0, 12), mrt: train ? mrtTrouble(train) : undefined };
 }
 
-/** Count of taxis free for hire within 1 km of each SG checkpoint (positions are only counted, never kept). */
+/** Count of taxis free for hire within 1 km of each SG checkpoint (positions are only counted, never kept). LTA's list from
+ *  data.gov.sg, which gives it in one request; DataMall needs 8 or more, and one run may make only 50 (requests.test.ts). */
 async function taxisNear(env: Env) {
+  const res = await dgs(env, 'https://api.data.gov.sg/v1/transport/taxi-availability');
+  if (!res.ok) throw new Error(`taxi-availability ${res.status}`);
+  const f = ((await res.json()) as { features?: { properties?: { timestamp?: string }; geometry?: { coordinates?: [number, number][] } }[] }).features?.[0];
+  const all = f?.geometry?.coordinates, at = Date.parse(f?.properties?.timestamp ?? '');
+  if (!all?.length || !Number.isFinite(at)) throw new Error('taxi-availability: no list');
   const n: Record<string, number> = { causeway: 0, second_link: 0 };
-  for (let skip = 0; skip < 8000; skip += 500) {
-    const page = (await ltaJson<{ value: { Latitude: number; Longitude: number }[] }>(env, `Taxi-Availability${skip ? `?$skip=${skip}` : ''}`)).value ?? [];
-    for (const t of page) { const c = nearCheckpoint(t.Latitude, t.Longitude, 1); if (c) n[c]++; }
-    if (page.length < 500) break;
-  }
-  return { at: new Date().toISOString(), causeway: n.causeway, second_link: n.second_link };
+  for (const [lng, lat] of all) { const c = nearCheckpoint(lat, lng, 1); if (c) n[c]++; }
+  return { at: new Date(at).toISOString(), causeway: n.causeway, second_link: n.second_link };
 }
 
 // Road links leading into each SG checkpoint (≤ 2 km, approaching only), from LTA Traffic Speed Bands v4.
@@ -595,11 +648,12 @@ async function publishAdvisories(env: Env, m: number) {
   const prev = await readData(env, 'advisories.json')
     .then((r) => (r.ok ? (r.json() as Promise<AdvDoc>) : null)).catch(() => null);
   const k = Math.floor(m / 2) % QUEUE_CHUNKS;
-  const [notices, taxis, chunk, rain, weather, alerts, bridges] = await Promise.all([
+  const [{ notices, mrt }, taxis, chunk, rain, weather, alerts, bridges, warn] = await Promise.all([
     // one odd LTA record must not stop the whole advisories file: keep the last notices instead
-    fetchNotices(env).catch((e) => { console.error(String(e)); return prev?.notices ?? []; }),
+    fetchNotices(env).catch((e) => { console.error(String(e)); return { notices: prev?.notices ?? [], mrt: undefined }; }),
     taxisNear(env).catch(() => prev?.taxis),
-    queueChunk(env, k).catch((e) => { console.error(String(e)); return null; }),
+    // not in the minute of the hourly trial, which needs the requests itself; that batch's last reading is used till its next turn
+    m === LOG_AT.trial ? null : queueChunk(env, k).catch((e) => { console.error(String(e)); return null; }),
     // NEA rainfall, keyless; one request per run. Keep the last reading if it fails (the app ignores stale ones).
     dgs(env, RAIN_URL).then((r) => (r.ok ? r.json() : null)).then((j) => rainNear(j as never) ?? prev?.rain).catch(() => prev?.rain),
     weatherNow(env, prev?.weather),
@@ -609,14 +663,17 @@ async function publishAdvisories(env: Env, m: number) {
       .catch((e) => { console.error(String(e)); return { list: prev?.alerts ?? [], at: prev?.alerts_at }; }),
     // the app ignores a reading over 10 minutes old, so a failed read keeps the last one
     bridgeBands(env).catch((e) => { console.error(String(e)); return prev?.bridges; }),
+    // land warnings for Johor, about every 10 minutes; each has its own end time, so a failed read keeps the last ones
+    ONWARD_AT.warn.includes(m) ? fetch(WARN_URL).then((r) => (r.ok ? r.json() : null)).then((j) => (Array.isArray(j) ? johorWarnings(j, Date.now()) : null)).catch(() => null) : null,
   ]);
   const queue: Record<string, QueueChunk> = {};
   for (const [key, c] of Object.entries(prev?.queue ?? {})) if (Date.now() - Date.parse(c.at) < 45 * 60_000) queue[key] = c;
   if (chunk) queue[k] = chunk;
   const doc: AdvDoc = {
     generated_at: new Date().toISOString(),
-    source: 'LTA DataMall: Traffic Incidents, Train Service Alerts, Faulty Traffic Lights, Taxi Availability, Traffic Speed Bands (roads in and the bridges); PUB Flood Alerts via LTA DataMall; NEA rainfall, air temperature, 2-hour and 24-hour forecasts via data.gov.sg; MET Malaysia forecast via data.gov.my',
-    notices, taxis, queue, rain, weather, alerts: alerts.list, alerts_at: alerts.at, bridges,
+    source: 'LTA DataMall: Traffic Incidents, Train Service Alerts, Faulty Traffic Lights, Traffic Speed Bands (roads in and the bridges); PUB Flood Alerts via LTA DataMall; LTA Taxi Availability via data.gov.sg; NEA rainfall, air temperature, 2-hour and 24-hour forecasts via data.gov.sg; MET Malaysia forecast and warnings via data.gov.my',
+    notices, taxis, queue, rain, weather, alerts: alerts.list, alerts_at: alerts.at, bridges, mrt,
+    warn: warn ?? prev?.warn, warn_at: warn ? new Date().toISOString() : prev?.warn_at,
   };
   await publish(env, 'advisories.json', JSON.stringify(doc), 60);
 }
@@ -680,11 +737,12 @@ async function runCron(env: Env, when: Date, force = false) {
   jobs.push(publishCameras(env));
   if (force || m === 11) jobs.push(publishFx(env)); // hourly; BNM publishes the noon rate once a day
   if (force || m % 5 === 0) jobs.push(pollRoads(env));
-  if (force || m % 2 === 0) jobs.push(lists.then((l) => pollBusLoad(env, l.next ?? l.live)), pollJbBuses(env, !force));
+  if (force || m % 2 === 0) jobs.push(lists.then((l) => pollBusLoad(env, l.next ?? l.live)), pollJbBuses(env, m, !force));
   if (force || m % 2 === 1) jobs.push(publishAdvisories(env, m)); // notices + taxis every 2 min, road speeds in 8 batches
   if (m % 5 === 2) jobs.push(logJamChecks(env).catch((e) => console.error(String(e)))); // watch-only (jamcheck.ts)
   if (m === LOG_AT.forecast) jobs.push(logForecasts(env).catch((e) => console.error(String(e)))); // what Plan shows and says is next
   if (m === LOG_AT.answers) jobs.push(logAnswers(env).catch((e) => console.error(String(e)))); // past weeks (answers.ts)
+  if (force || ONWARD_AT.sw.includes(m)) jobs.push(pullTimetables(env, force || m === ONWARD_AT.file)); // the switch and the timetables (onward.ts)
   if (m === LOG_AT.trial) jobs.push(logTrial(env).catch((e) => console.error(String(e))));
   if (force || m % 10 === 3) jobs.push(pollMrt(env, force || (when.getUTCHours() === 16 && m === 23))); // forecast daily ~00:23 SGT
   if (force || m === 5) {
@@ -695,7 +753,8 @@ async function runCron(env: Env, when: Date, force = false) {
 }
 
 // ---------- reads: edge-cached proxy to the private bucket ----------
-const TTL: [RegExp, number][] = [[/^(snapshot|stops|community)\.json$/, 60], [/^(cameras|advisories)\.json$/, 60], [/^fx\.json$/, 3600], [/^history\/[a-z0-9_]+\.json$/, 600], [/^(network|routes)\.json$/, 3600]];
+const TTL: [RegExp, number][] = [[/^(snapshot|stops|community)\.json$/, 60], [/^(cameras|advisories)\.json$/, 60], [/^fx\.json$/, 3600], [/^history\/[a-z0-9_]+\.json$/, 600], [/^(network|routes)\.json$/, 3600],
+  [/^onward\.json$/, 600], [/^onward-live\.json$/, 60]];
 
 const LISTS = /^(network|routes)\.json$/;
 
@@ -712,7 +771,7 @@ async function serveData(req: Request, url: URL, env: Env, ctx: ExecutionContext
   let body: string | ReadableStream | null = null;
   try {
     origin = await readData(env, key);
-    if (origin.ok) body = list ? await origin.text() : origin.body;
+    if (origin.ok) body = key === 'onward-live.json' ? shown(await origin.text()) : list ? await origin.text() : origin.body;
   } catch (e) {
     if (!hit) throw e;
     origin = null;
@@ -908,8 +967,8 @@ export default {
     if (url.pathname === '/traffic/pass' && req.method === 'POST') {
       try { return await trafficPass(req, env); } catch { return new Response(null, { status: 503 }); }
     }
-    // any other path under /traffic/ (sent here first, see run_worker_first) is not a page: the asset handler errors on it
-    if (url.pathname.startsWith('/traffic/')) return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
+    // whatever else is sent here first (see run_worker_first) is not a page, like a GET on /hello: the asset handler errors on it
+    if (/^\/((traffic|data)\/|(session|hello|feedback|__publish|__vision|__scheduled)$)/.test(url.pathname)) return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
     return env.ASSETS.fetch(req);
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {

@@ -1387,3 +1387,97 @@ html:has(dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .map-me .dot { fill: currentColor; stroke: none; }
 /* v1.7.0: the longest name on the switch ("menyeberang") stays in one piece on the smallest phones */
 @media (max-width: 340px) { .plan-switch .pills button { font-size: 0.82rem; padding: 4px 3px; } }
+
+/* v1.9.0: after the checkpoint. The whole trip in Plan, the departures in After, "You're through" on Now */
+.view.plan > .mode-switch + .plan-top { margin-top: -4px; }
+.route-chip.rail { background: var(--accent); color: var(--accent-ink); }
+.best :is(.on-steps, .on-list, .on-board, .on-other ol), .on-other ol { list-style: none; margin: 0; padding: 0; }
+.best :is(.on-steps, .on-list, .on-board) li, .best.on-other li { padding: 0; font-variant-numeric: normal; }
+.on-where .chips button { min-width: 44px; }
+.on-where .chips .chip-more { color: var(--accent); }
+.on-from { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 6px; margin-bottom: -8px; }
+.link-btn.on-link { align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; text-align: left; }
+.on-from .on-link { flex: none; }
+.on-change, .on-home { display: grid; gap: 10px; }
+.on-change { margin-top: 4px; }
+.on-home label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--ink-2); }
+.on-home select { width: 100%; min-width: 0; }
+.src-live, .src-plan { display: inline-flex; align-items: baseline; gap: 6px; font-size: 0.875rem; }
+.src-live { color: var(--ok-ink); font-weight: 600; }
+.src-plan { color: var(--ink-2); }
+.src-live i, .src-plan i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.src-plan i { background: none; border: 2px solid var(--ink-2); }
+.on-warn, .on-late { color: var(--busy-ink); font-weight: 600; font-size: 0.9rem; }
+.best .on-note { font-size: 0.95rem; }
+
+/* the yellow box: one at a time */
+.on-box { display: grid; gap: 4px; padding: 14px 16px; border-radius: 16px; background: var(--busy-bg); color: var(--busy-ink); }
+.on-box p { margin: 0; line-height: 1.4; }
+.on-box b { display: flex; gap: 8px; align-items: center; line-height: 1.3; }
+.on-box svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.on-box a { color: inherit; font-weight: 600; display: inline-block; padding: 12px 0; margin: -12px 0; }
+
+/* step by step: the line runs in the colour of each part, as on the strips */
+.best .on-steps li { display: grid; grid-template-columns: minmax(3.9rem, auto) 14px minmax(0, 1fr); gap: 0 10px; align-items: stretch; --c: var(--leg-ride); }
+.best .on-steps time { font-size: 0.85rem; line-height: 1.35rem; font-weight: 600; color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.on-steps li > i { position: relative; }
+.on-steps li > i::before { content: ''; box-sizing: border-box; position: absolute; top: 4px; left: 0; width: 14px; height: 14px; border: 3px solid var(--c); border-radius: 50%; }
+.on-steps li > i::after { content: ''; position: absolute; top: 20px; bottom: -2px; left: 4px; width: 6px; border-radius: 3px; background: var(--c); }
+.best .on-steps .st-ciq { --c: var(--leg-ciq); } .best .on-steps .st-bridge { --c: var(--leg-bridge); } .best .on-steps .st-foot { --c: var(--leg-wait); } .best .on-steps :is(.st-go, .st-end) { --c: var(--accent); }
+.on-steps .st-end > i::before { background: var(--accent); }
+.on-steps .st-end > i::after { display: none; }
+.on-steps li > div { display: grid; gap: 3px; padding-bottom: 16px; }
+.on-steps .st-end > div { padding-bottom: 0; }
+.on-steps b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; line-height: 1.35rem; }
+.on-steps div > span { font-size: 0.9rem; line-height: 1.4; color: var(--ink-2); }
+.on-steps .src-live, .on-steps .src-plan { margin-left: 6px; }
+.on-through { min-height: 48px; font-weight: 600; }
+
+/* the other ways, a row each */
+.best.on-other li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 12px 0; border-top: 1px solid var(--line); }
+.best.on-other li:last-child { padding-bottom: 0; }
+.on-other .strip { animation: none; margin: 4px 0; }
+.on-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.on-row .routes { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.on-row strong { margin-left: auto; font-size: 1.5rem; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.on-row small { font-size: 0.85rem; font-weight: 500; color: var(--ink-2); }
+.leg.rail { background: var(--accent); color: var(--accent-ink); }
+.on-other li.off .on-row strong { color: var(--ink-2); }
+
+/* one bus or train: what it is, when it leaves, when it is there */
+.on-list { display: grid; gap: 10px; }
+.best .on-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 14px; border-radius: 16px; background: var(--surface-2); }
+.best .on-list li.top { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.on-list li > p { grid-column: 1; }
+.on-list li > strong { grid-column: 2; grid-row: 1 / span 3; align-self: center; text-align: right; }
+.on-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 600; }
+.on-tags { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 0.875rem; }
+.on-tags > b { color: var(--accent); }
+.on-min { font-size: 2rem; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.on-min small { display: block; margin-top: 4px; font-size: 0.85rem; font-weight: 500; color: var(--ink-2); }
+.on-at { max-width: 7.5rem; font-size: 1rem; line-height: 1.25; font-weight: 700; }
+.off > .on-at { color: var(--busy-ink); font-weight: 600; font-size: 0.95rem; }
+
+.best .on-board li { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
+.on-board .route-chip { justify-self: start; }
+.on-board li > div { display: grid; gap: 2px; justify-items: start; }
+.on-board b { font-weight: 600; line-height: 1.3; }
+.on-board strong { text-align: right; }
+.on-board .on-min { font-size: 1.5rem; }
+.on-board .on-min small { display: inline; margin: 0; }
+.on-foot { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 12px; }
+
+.view.home > .on-next { margin: 12px 0; }
+.on-next h2 { font-size: 1.35rem; }
+.on-next p { margin: 0; line-height: 1.4; }
+.on-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.on-head .icon-btn { flex: none; margin: -6px -8px 0 0; }
+.on-head .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.on-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.on-btns:empty { display: none; }
+.on-btns .btn { flex: 1 1 140px; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; font-weight: 600; text-decoration: none; text-align: center; }
+.on-ask { margin: 14px 0 0; padding: 14px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow); }
+.on-ask p { margin: 0 0 10px; font-weight: 600; }
+.on-ask div { display: flex; flex-wrap: wrap; gap: 10px; }
+.on-ask .btn { flex: 1 1 130px; font-weight: 600; }
+@media (max-width: 340px) { .best .on-steps li { gap: 0 8px; } .on-min { font-size: 1.7rem; } }

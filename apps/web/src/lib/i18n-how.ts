@@ -21,6 +21,11 @@ const en = {
       'crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is, and shows the road part by part, or the km of queue before the booths, in the trip card.',
       'Where the traffic maps, or LTA\'s camera on the Causeway, show how long the car queue is, the driving time can use that length directly, at walking pace. It then counts more than the usual time and the buses.',
     ] },
+    { h: 'After you cross', p: [
+      'After the JB checkpoint, crosslah! shows the next bus or train to the place you pick; after Woodlands, the next bus to the MRT and the way to your home station. Bus and train times in Johor come from the official timetables on data.gov.my, looked up twice a day. Bus times at Woodlands are LTA\'s live ones. MRT and LRT times come from LTA\'s timetable and are always "about".',
+      '"Live" on a JB bus means a bus of that route is at the stop now. A route shows it only after that was right for at least 8 of 10 measured departures. Once enough rides have been measured, the ride time is the middle of those instead of the timetable\'s.',
+      'Trouble on the way comes from LTA\'s train alerts, MET Malaysia\'s weather warnings and our own watch on the JB buses: a route that should be on the road but was not seen for an hour is never put first. KTM and the JB buses have no official feed for trouble, so crosslah! adds a notice itself when it knows of some, with the time it was added. A JB bus or KTM timetable that has run out, or could not be checked for 3 days, shows no times.',
+    ] },
     { h: 'Forecasts', p: [
       'Future hours use the usual time for that weekday and hour, with public holidays treated like Sundays and the day before like a Friday. For the next few hours the forecast leans towards what is happening now, and leans less the further ahead you look.',
       'Weather on the card is measured first: rain at the NEA gauges near the checkpoint in the last 20 minutes, and the air temperature at Woodlands Avenue 9 or Tuas South. Then NEA\'s own words for what is coming, from its 2-hour forecast and then its 24-hour forecast. NEA and MET Malaysia do not publish a chance of rain, so crosslah! does not show one.',
@@ -56,6 +61,11 @@ const ms: HowDoc = {
       'crosslah! juga membaca peta trafik awam setiap 5 minit untuk menilai sejauh mana perlahannya setiap jalan, dan menunjukkan jalan bahagian demi bahagian, atau berapa km barisan sebelum kaunter, dalam kad perjalanan.',
       'Apabila peta trafik, atau kamera LTA di Tambak, menunjukkan berapa panjang barisan kereta, masa memandu boleh menggunakan panjang itu terus, pada kelajuan berjalan kaki. Ia kemudian dikira lebih berat daripada masa biasa dan bas.',
     ] },
+    { h: 'Selepas melintas', p: [
+      'Selepas pemeriksaan JB, crosslah! menunjukkan bas atau tren seterusnya ke tempat yang anda pilih; selepas Woodlands, bas seterusnya ke MRT dan jalan ke stesen rumah anda. Masa bas dan tren di Johor datang daripada jadual waktu rasmi di data.gov.my, disemak dua kali sehari. Masa bas di Woodlands ialah masa langsung LTA. Masa MRT dan LRT datang daripada jadual waktu LTA dan sentiasa "kira-kira".',
+      '"Langsung" pada bas JB bermaksud bas laluan itu berada di hentian sekarang. Sesuatu laluan hanya menunjukkannya selepas ia betul bagi sekurang-kurangnya 8 daripada 10 perlepasan yang diukur. Apabila cukup perjalanan telah diukur, masa perjalanan ialah nilai tengahnya, bukan masa dalam jadual.',
+      'Masalah dalam perjalanan datang daripada makluman tren LTA, amaran cuaca MET Malaysia dan pemantauan kami sendiri terhadap bas JB: laluan yang sepatutnya berjalan tetapi tidak dilihat selama sejam tidak diletakkan di tempat pertama. KTM dan bas JB tiada suapan rasmi untuk masalah, jadi crosslah! menambah notis sendiri apabila mengetahuinya, bersama masa ia ditambah. Jadual bas JB atau KTM yang sudah tamat, atau tidak dapat disemak selama 3 hari, tidak menunjukkan masa.',
+    ] },
     { h: 'Ramalan', p: [
       'Jam akan datang menggunakan masa biasa untuk hari dan jam tersebut; cuti umum dianggap seperti hari Ahad dan hari sebelumnya seperti hari Jumaat. Untuk beberapa jam terdekat, ramalan condong kepada keadaan semasa, dan semakin kurang apabila semakin jauh.',
       'Cuaca pada kad diukur dahulu: hujan di tolok NEA berhampiran pusat pemeriksaan dalam 20 minit lepas, dan suhu udara di Woodlands Avenue 9 atau Tuas South. Kemudian perkataan NEA sendiri tentang cuaca akan datang, daripada ramalan 2 jam dan kemudian ramalan 24 jamnya. NEA dan MET Malaysia tidak menerbitkan peluang hujan, jadi crosslah! tidak memaparkannya.',
@@ -90,6 +100,11 @@ const zh: HowDoc = {
       'crosslah! 也会每 5 分钟读取公开的交通地图，判断每条路有多慢，并在行程卡中逐段显示路况，或显示检查亭前排队有多少公里。',
       '当交通地图或 LTA 在长堤的摄像头显示车龙有多长时，驾车时间可以直接按这个长度、以步行速度计算，权重高于平常时间和巴士数据。',
     ] },
+    { h: '过关之后', p: [
+      '过了新山关卡，crosslah! 会显示去您所选地点的下一班巴士或火车；过了兀兰关卡，会显示去地铁站的下一班巴士，以及回家车站的路线。柔佛的巴士和火车时间来自 data.gov.my 的官方时刻表，每天核对两次。兀兰的巴士时间是 LTA 的实时数据。地铁和轻轨时间来自 LTA 的时刻表，一律是“大约”。',
+      '新山巴士旁的“实时”，表示这条路线现在有巴士停在车站。只有在测得的 10 次发车中至少 8 次准确，这条路线才会显示“实时”。测到足够多的车程后，车程时间取它们的中间值，不再用时刻表的时间。',
+      '路上的状况来自 LTA 的地铁通报、MET Malaysia 的天气警告，以及我们自己对新山巴士的观察：应该有车却一小时没看到的路线，不会排在第一位。KTM 和新山巴士没有官方的状况数据，所以 crosslah! 得知时会自己加上通知，并写明加上的时间。新山巴士或 KTM 的时刻表如果已到期，或 3 天无法核对，就不显示时间。',
+    ] },
     { h: '预测', p: [
       '未来时段采用该星期几该时段的通常时间；公共假期按星期日计算，假期前一天按星期五计算。未来几小时的预测会偏向当前情况，越往后偏向越少。',
       '卡片上的天气先显示实测：关卡附近 NEA 雨量计过去 20 分钟的降雨，以及兀兰 9 道或大士南的气温。然后是 NEA 对未来天气的描述，先用 2 小时预报，再用 24 小时预报。NEA 和 MET Malaysia 都不公布降雨概率，因此 crosslah! 不显示。',
@@ -123,6 +138,11 @@ const ta: HowDoc = {
       'சோதனைச் சாவடிகளுக்குள் கார் வரிசையை யாரும் அளவிடுவதில்லை, எனவே முடிவு மதிப்பீடு எனக் குறிக்கப்பட்ட வரம்பாகக் காட்டப்படுகிறது. உண்மையான வரிசையைப் பார்க்க கேமராக்களைப் பயன்படுத்துங்கள்.',
       'ஒவ்வொரு சாலையும் எவ்வளவு மெதுவாக உள்ளது என்பதை அறிய crosslah! ஒவ்வொரு 5 நிமிடமும் பொது போக்குவரத்து வரைபடங்களையும் படிக்கிறது; பயண அட்டையில் சாலையைப் பகுதி பகுதியாகவோ, வரிசையை கி.மீ-இலோ காட்டுகிறது.',
       'போக்குவரத்து வரைபடங்களோ காஸ்வேயில் உள்ள LTA கேமராவோ கார் வரிசை எவ்வளவு நீளம் என்பதைக் காட்டும்போது, ஓட்டும் நேரம் அந்த நீளத்தை நேரடியாக, நடை வேகத்தில் கணக்கிடலாம். அப்போது வழக்கமான நேரத்தையும் பேருந்துகளையும் விட அதற்கு அதிக எடை.',
+    ] },
+    { h: 'எல்லையைக் கடந்த பிறகு', p: [
+      'JB சோதனைச் சாவடிக்குப் பிறகு, நீங்கள் தேர்ந்தெடுக்கும் இடத்திற்கான அடுத்த பேருந்து அல்லது ரயிலை crosslah! காட்டுகிறது; Woodlands-க்குப் பிறகு, MRT-க்கான அடுத்த பேருந்தையும் உங்கள் வீட்டு நிலையத்திற்கான வழியையும் காட்டுகிறது. ஜொகூரின் பேருந்து, ரயில் நேரங்கள் data.gov.my-இல் உள்ள அதிகாரபூர்வ கால அட்டவணைகளிலிருந்து வருகின்றன; அவை நாளுக்கு இருமுறை சரிபார்க்கப்படுகின்றன. Woodlands பேருந்து நேரங்கள் LTA-வின் நேரலை நேரங்கள். MRT, LRT நேரங்கள் LTA-வின் கால அட்டவணையிலிருந்து வருகின்றன; அவை எப்போதும் "சுமார்" தான்.',
+      'JB பேருந்தின் அருகில் "நேரலை" என்றால், அந்த வழித்தடப் பேருந்து இப்போது நிறுத்தத்தில் உள்ளது. அளவிட்ட 10 புறப்பாடுகளில் குறைந்தது 8 சரியாக இருந்த பிறகே ஒரு வழித்தடம் இதைக் காட்டும். போதுமான பயணங்கள் அளவிடப்பட்ட பிறகு, பயண நேரம் கால அட்டவணைக்குப் பதிலாக அவற்றின் நடு மதிப்பு.',
+      'வழியில் உள்ள சிக்கல்கள் LTA-வின் ரயில் அறிவிப்புகள், MET Malaysia வானிலை எச்சரிக்கைகள், JB பேருந்துகளை நாங்கள் கவனிப்பது ஆகியவற்றிலிருந்து வருகின்றன: ஓட வேண்டியும் ஒரு மணி நேரமாகக் காணப்படாத வழித்தடம் முதலிடத்தில் காட்டப்படாது. KTM மற்றும் JB பேருந்துகளுக்குச் சிக்கல்களைச் சொல்லும் அதிகாரபூர்வ தரவு இல்லை; எனவே தெரியவரும்போது crosslah! தானே ஓர் அறிவிப்பைச் சேர்க்கிறது, சேர்த்த நேரத்துடன். காலாவதியான அல்லது 3 நாட்களாகச் சரிபார்க்க முடியாத JB பேருந்து அல்லது KTM கால அட்டவணை நேரங்களைக் காட்டாது.',
     ] },
     { h: 'முன்னறிவிப்புகள்', p: [
       'எதிர்கால மணிநேரங்கள் அந்த வார நாள் மற்றும் மணிநேரத்தின் வழக்கமான நேரத்தைப் பயன்படுத்துகின்றன; பொது விடுமுறைகள் ஞாயிறு போலவும், அதற்கு முந்தைய நாள் வெள்ளி போலவும் கருதப்படும். அடுத்த சில மணிநேரங்களுக்கு முன்னறிவிப்பு தற்போதைய நிலையை நோக்கிச் சாய்கிறது; தொலைவில் பார்க்கப் பார்க்க அது குறைகிறது.',

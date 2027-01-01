@@ -6,6 +6,7 @@ import { CKPT_NAMES, withPlainName } from './places';
 import { CROSSING_WORDS } from './i18n-crossing';
 import { REASON_KEYS } from './drive';
 import { PLAN_WORDS } from './i18n-plan';
+import { ONWARD_WORDS } from './i18n-onward';
 import { KINDS } from './daykind';
 
 describe('every live source has its words in every language (review, 18 Dec 2026)', () => {
@@ -179,8 +180,8 @@ describe('Privacy Notice on share pictures (v1.6.8)', () => {
     expect(flat('en')).toContain("Sharing a crossing as an image, including one still under way (where crosslah! last saw you and when), is your choice, through your phone's share sheet; the picture is made on your phone.");
     expect(flat('ms')).toContain('termasuk yang masih berlangsung (tempat crosslah! terakhir melihat anda dan bila)');
     expect(flat('ms')).toContain('gambar itu dibuat dalam telefon anda');
-    expect(flat('en')).toContain('Last updated 27 December 2026.');
-    expect(flat('ms')).toContain('Kemas kini terakhir 27 December 2026.');
+    expect(flat('en')).toContain('Last updated 1 January 2027.');
+    expect(flat('ms')).toContain('Kemas kini terakhir 1 January 2027.');
   });
   it('en and ms say that Cloudflare counts visits, without cookies (v1.6.15; the script is allowed in build/headers.ts)', async () => {
     const { privacy } = await import('../legal/privacy');
@@ -221,5 +222,54 @@ describe('Plan words (v1.7.0)', () => {
     const all = (l: 'en' | 'ms') => privacy(l).sections.flatMap((s) => s.p).join(' ');
     expect(all('en')).toContain('the Map shows a pin where you are'); expect(all('ms')).toContain('Peta menunjukkan pin');
     for (const lang of ['en', 'ms', 'zh', 'ta'] as const) for (const k of ['mapMe', 'mapYou', 'shareNew'] as const) expect(CROSSING_WORDS[lang][k].length).toBeGreaterThan(0);
+  });
+});
+
+describe('How, Privacy and Credits say what "after you cross" does (v1.9.0)', () => {
+  it('How: a section in every language, with what Live means and who adds notices', () => {
+    const live = { en: '"Live"', ms: '"Langsung"', zh: '“实时”', ta: '"நேரலை"' }, [names, every] = [['data.gov.my', 'LTA', 'MET Malaysia', 'KTM', 'crosslah!'], ['en', 'ms', 'zh', 'ta'] as const];
+    for (const lang of every) {
+      expect(HOW[lang].sections).toHaveLength(HOW.en.sections.length);
+      const after = HOW[lang].sections[2].p.join(' ');
+      for (const n of names) expect(after, `${lang} ${n}`).toContain(n);
+      expect(after, lang).toContain(live[lang].slice(1, -1));
+      expect(after, lang).toContain(ONWARD_WORDS[lang].live); // the word on the screen
+    }
+  });
+  it('Privacy: the place and the home station stay on the phone, in English and Malay', async () => {
+    const { privacy } = await import('../legal/privacy');
+    const all = (l: 'en' | 'ms') => privacy(l).sections.flatMap((s) => s.p).join(' ');
+    expect(all('en')).toContain('the place you go to in JB and your home station');
+    expect(all('ms')).toContain('tempat yang anda tuju di JB dan stesen rumah anda');
+  });
+  it('Credits: every official source, and taxis now from data.gov.sg', async () => {
+    const { credits } = await import('../legal/credits');
+    const c = credits(), all = c.sections.flatMap((s) => s.p).join(' ');
+    for (const x of ['gtfs-static/mybas-johor', 'gtfs-static/ktmb', 'Keretapi Tanah Melayu Berhad', 'GTFS Schedule (Train)', 'weather/warning']) expect(all).toContain(x);
+    expect(c.sections[0].p[0]).not.toContain('Taxi Availability');
+    expect(all).toMatch(/Taxis near the checkpoints: contains information from Taxi Availability, accessed from data\.gov\.sg/);
+  });
+});
+
+describe('Words after the checkpoint (v1.9.0)', () => {
+  const flat = (x: unknown): string[] => typeof x === 'string' ? [x] : typeof x === 'function' ? [(x as (...a: unknown[]) => string)(75, 12, 'there')] : Object.values(x as object).flatMap(flat);
+  for (const lang of ['en', 'ms', 'zh', 'ta'] as const) {
+    const w = ONWARD_WORDS[lang];
+    it(`${lang}: every word is there, the name in lower case, no long dashes or arrows`, () => {
+      for (const x of flat(w)) { expect(x.trim().length).toBeGreaterThan(0); expect(x).not.toMatch(/Crosslah|undefined|NaN|—|→/); }
+      expect(w.byUs('1:20 pm')).toContain('crosslah!');
+      expect(Object.keys(w.lines).sort()).toEqual(Object.keys(ONWARD_WORDS.en.lines).sort());
+    });
+    it(`${lang}: hours and minutes`, () => {
+      expect(w.about(45)).toMatch(/45/); expect(w.about(120)).toMatch(/2/); expect(w.about(120)).not.toMatch(/120| 0 /); expect(w.about(154)).toMatch(/2.+34/);
+    });
+    it(`${lang}: a timetable time is never called live, nor a place left out`, () => {
+      expect(w.live).not.toBe(w.timetable);
+      for (const f of [w.nextTo, w.otherH, w.noneNow, w.askFirst, w.to, w.walkTo, w.fromNow]) expect(f('Kulai')).toContain('Kulai');
+    });
+  }
+  it('zh: a space beside a name in Latin letters, none beside a Chinese one', () => {
+    const w = ONWARD_WORDS.zh;
+    expect(w.by('KSL City', '14:45')).toBe('约 14:45 到 KSL City'); expect(w.by('古来', '14:45')).toBe('约 14:45 到古来'); expect(w.fromNow('KSL City')).toBe('从 KSL City 现在出发');
   });
 });

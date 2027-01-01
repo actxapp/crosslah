@@ -21,7 +21,8 @@ export function crossingRows(trip: Trip, t: Dict, w: CrossingWords): CrossingRow
   return trip.stages.map((s) => (s.est ? { kind: s.kind, label: label[s.kind], min: s.min, est: true } : { kind: s.kind, label: label[s.kind], min: s.min }));
 }
 
-const clockAt = (ms: number, lang: Lang) => new Date(ms).toLocaleTimeString(LOCALE[lang], { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Singapore' });
+/** "2:43 pm", never split over two lines */
+export const clockAt = (ms: number, lang: Lang) => new Date(ms).toLocaleTimeString(LOCALE[lang], { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Singapore' });
 
 /** the strip while a crossing is timed: where the phone last saw you, at what time, and the minutes so far */
 export function liveLine(live: LiveTrip, t: Dict, lang: Lang, now: number): { place: string; time: string; min: number } {

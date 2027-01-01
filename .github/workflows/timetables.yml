@@ -1,0 +1,50 @@
+# Twice a day: the official bus and train timetables -> onward.json on the release "timetables". The Worker copies it every hour.
+# Needs no secret. With the optional secret LTA_DATAMALL_KEY it refreshes the MRT timetable and the buses at Woodlands too;
+# without it the copy made at release stays. "accept" lets a file through that a check refused, after you looked at it.
+name: timetables
+on:
+  schedule: [{ cron: '45 20 * * *' }, { cron: '45 4 * * *' }]   # 04:45 and 12:45 SGT
+  workflow_dispatch:
+    inputs:
+      accept: { description: 'Take a refused file anyway: jb, ktm, mrt, sgbus (comma between)', required: false }
+permissions:
+  contents: write
+concurrency: timetables
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Last good file
+        # starting from nothing would lose the MRT part, so only a release that is truly not there counts as "no file yet"
+        run: |
+          if gh release view timetables --json assets --jq '.assets[].name' > names.txt 2> why.txt; then
+            if grep -qx onward.json names.txt; then gh release download timetables --pattern onward.json --dir old; else echo "no file yet"; fi
+          elif grep -qi "not found" why.txt; then echo "no release yet"
+          else cat why.txt; exit 1; fi
+      - name: Read the timetables
+        id: read
+        run: |
+          set +e
+          node tools/timetables.mjs --prev old/onward.json --out onward.json --accept "$ACCEPT"
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          [ "$code" = 0 ] || [ "$code" = 2 ]
+        env:
+          ACCEPT: ${{ inputs.accept }}
+          LTA_DATAMALL_KEY: ${{ secrets.LTA_DATAMALL_KEY }}
+      - name: Put it on the release
+        run: |
+          gh release view timetables >/dev/null 2>&1 || gh release create timetables --title "Timetables (made by a robot)" --latest=false \
+            --notes "onward.json: bus and train times after the checkpoint, made twice a day from data.gov.my (BAS.MY, KTMB; CC BY 4.0) and LTA DataMall."
+          gh release upload timetables onward.json --clobber
+      - name: Tell the owner when a check refused a file
+        if: steps.read.outputs.code == '2'
+        run: |
+          echo "::error::A timetable was refused, the last good one stays. See the step 'Read the timetables'."
+          exit 1

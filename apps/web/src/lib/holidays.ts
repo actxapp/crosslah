@@ -26,6 +26,9 @@ const SCHOOL = [...data.sg_school, ...data.my_school] as Block[];
 const BREAKS = [...BLOCKS, ...SCHOOL].map(([a, b]) => ({ a, b, eve: shift(a, -1) }));
 
 const PH = new Set([...data.sg_ph, ...data.my_ph]);
+const SG_PH = new Set(data.sg_ph);
+/** A public holiday in Singapore: its trains may run as on a Sunday (lib/onward.ts). */
+export const sgHoliday = (t: number): boolean => SG_PH.has(sgDay(t));
 /** The weekday whose usual pattern the Singapore day at `t` follows (0 = Sunday), the server's effective_dow(): a
  *  public holiday in Singapore or Johor runs like a Sunday, and Monday to Thursday before one like a Friday. On
  *  Christmas 2026 (a Friday) the plain weekday read the Friday-morning rush into Singapore. */

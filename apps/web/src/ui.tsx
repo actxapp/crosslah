@@ -172,7 +172,7 @@ function NowCardSkeleton() {
     </div>
   );
 }
-function CardSkeleton() {
+export function CardSkeleton() {
   return (
     <div className="hero sk-card" aria-hidden="true">
       <div className="sk-line-row"><Sk w="46%" h={22} /><Sk w="24%" h={26} /></div>

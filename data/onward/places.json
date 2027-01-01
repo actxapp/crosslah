@@ -1,0 +1,25 @@
+{
+  "_note": "Places people go on to after the JB checkpoint, and the hubs the next bus or train leaves from. `at`: where each BAS.MY route stops for the place (the nearest stop of that route within 400 m is used). `ktm`: station number in KTMB's file. `area`: the area of data/network served by a bus from Singapore itself. Read by tools/timetables.mjs, the Worker and the app.",
+  "hubs": {
+    "jbs": { "at": [1.46352, 103.76496], "ktm": "37500", "name": { "en": "JB Sentral", "ms": "JB Sentral", "zh": "新山中央车站", "ta": "JB Sentral" } },
+    "larkin": { "at": [1.49487, 103.74263], "name": { "en": "Larkin", "ms": "Larkin", "zh": "拉庆", "ta": "Larkin" } }
+  },
+  "places": [
+    { "id": "jb", "area": "my_jb_city", "name": { "en": "JB city", "ms": "Bandar JB", "zh": "新山市区", "ta": "JB நகரம்" } },
+    { "id": "ksl", "at": { "J100": [1.48571, 103.76297] }, "name": { "en": "KSL City", "ms": "KSL City", "zh": "KSL City", "ta": "KSL City" } },
+    { "id": "tebrau", "at": { "J10": [1.5514, 103.79759], "J16": [1.5514, 103.79759] }, "name": { "en": "Tebrau (Toppen, IKEA)", "ms": "Tebrau (Toppen, IKEA)", "zh": "地不佬（Toppen、宜家）", "ta": "Tebrau (Toppen, IKEA)" }, "short": { "en": "Tebrau", "ms": "Tebrau", "zh": "地不佬", "ta": "Tebrau" } },
+    { "id": "austin", "at": { "J11": [1.56891, 103.75934] }, "name": { "en": "Austin side (Setia Indah)", "ms": "Kawasan Austin (Setia Indah)", "zh": "奥斯汀一带（Setia Indah）", "ta": "Austin பகுதி (Setia Indah)" }, "short": { "en": "Austin", "ms": "Austin", "zh": "奥斯汀", "ta": "Austin" } },
+    { "id": "skudai", "at": { "J30": [1.52808, 103.67058], "J31": [1.52808, 103.67058], "J32": [1.52808, 103.67058] }, "name": { "en": "Skudai", "ms": "Skudai", "zh": "士古来", "ta": "Skudai" } },
+    { "id": "kempas", "ktm": "36900", "name": { "en": "Kempas", "ms": "Kempas", "zh": "甘拔士", "ta": "Kempas" } },
+    { "id": "kulai", "at": { "J30": [1.66247, 103.59879] }, "ktm": "36000", "name": { "en": "Kulai", "ms": "Kulai", "zh": "古来", "ta": "Kulai" } },
+    { "id": "southkey", "at": { "J15": [1.49753, 103.77726] }, "name": { "en": "Mid Valley Southkey", "ms": "Mid Valley Southkey", "zh": "Mid Valley Southkey", "ta": "Mid Valley Southkey" } },
+    { "id": "larkin", "at": { "J13": [1.49487, 103.74263] }, "area": "my_larkin", "name": { "en": "Larkin", "ms": "Larkin", "zh": "拉庆", "ta": "Larkin" } },
+    { "id": "sutera", "at": { "J34": [1.51703, 103.67147] }, "name": { "en": "Sutera Mall", "ms": "Sutera Mall", "zh": "Sutera Mall", "ta": "Sutera Mall" } },
+    { "id": "permas", "at": { "J21": [1.49601, 103.81972] }, "name": { "en": "Permas Jaya", "ms": "Permas Jaya", "zh": "百万镇", "ta": "Permas Jaya" } },
+    { "id": "bukitindah", "at": { "J33": [1.48151, 103.66415], "J44": [1.48151, 103.66415] }, "area": "my_bukit_indah", "name": { "en": "Bukit Indah", "ms": "Bukit Indah", "zh": "武吉英达", "ta": "Bukit Indah" } },
+    { "id": "iskandar", "at": { "J44": [1.41688, 103.65638] }, "area": "my_iskandar", "name": { "en": "Iskandar Puteri (Legoland side)", "ms": "Iskandar Puteri (kawasan Legoland)", "zh": "依斯干达公主城（乐高乐园一带）", "ta": "Iskandar Puteri (Legoland பகுதி)" }, "short": { "en": "Iskandar Puteri", "ms": "Iskandar Puteri", "zh": "依斯干达公主城", "ta": "Iskandar Puteri" } },
+    { "id": "gelangpatah", "at": { "J40": [1.4468, 103.58976] }, "area": "my_gelang_patah", "name": { "en": "Gelang Patah", "ms": "Gelang Patah", "zh": "振林山", "ta": "Gelang Patah" } },
+    { "id": "forestcity", "area": "my_forest_city", "name": { "en": "Forest City", "ms": "Forest City", "zh": "森林城市", "ta": "Forest City" } },
+    { "id": "kluang", "ktm": "33200", "name": { "en": "Kluang", "ms": "Kluang", "zh": "居銮", "ta": "Kluang" } }
+  ]
+}

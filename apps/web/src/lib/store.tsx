@@ -55,7 +55,7 @@ export async function getJson<V>(path: string): Promise<V> {
 type LiveDoc = { snapshot: Snapshot | null; stops: StopsDoc | null; cameras: CamerasDoc | null; advisories: AdvisoriesDoc | null; community?: CommunityDoc | null };
 
 /** Polls one published JSON file while the page is visible. `failed` = the last fetch failed. */
-function usePolled<V>(path: string, everyMs: number): [V | null, boolean, number] {
+export function usePolled<V>(path: string, everyMs: number): [V | null, boolean, number] {
   const [v, setV] = useState<V | null>(() => lsGet<V | null>(`bp.cache.${path}`, null));
   const [failed, setFailed] = useState(false);
   const [polledAt, setPolledAt] = useState(0);

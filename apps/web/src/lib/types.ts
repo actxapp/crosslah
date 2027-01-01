@@ -147,6 +147,10 @@ export interface AdvisoriesDoc {
     sg_at?: string; sg?: { start: string; end: string; causeway: string | null; second_link: string | null } | null;
     jb_at?: string; jb?: { date: string; am: string; pm: string; night: string }[];
   };
+  /** v1.9.0: LTA train trouble on any line, line code -> stations; missing when LTA did not answer */
+  mrt?: Record<string, string>;
+  /** v1.9.0: MET Malaysia's land warnings for Johor; `at`: jb, kulai, kluang */
+  warn?: { title_en: string; title_bm: string; from: string; until: string; at: string[] }[];
 }
 export interface CamerasDoc {
   generated_at: string;

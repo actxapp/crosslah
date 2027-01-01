@@ -4,6 +4,12 @@ import Cross from './Cross';
 import { lazyPage } from './PageBoundary';
 // Trends loads on demand (v1.3.0: keeps the first file under its budget); warmed with the other pages
 const Trends = lazyPage(() => import('./Trends'));
+// "After you cross" (v1.9.0) too: drivers never load it
+const PlanOnward = lazyPage(async () => ({ default: (await import('./Onward')).PlanOnward }));
+const After = lazyPage(async () => ({ default: (await import('./Onward')).After }));
+import { useOnwardDoc } from './useOnward';
+import type { OnwardDoc } from '../lib/onward';
+import type { FromPick } from './Onward';
 import { shownCrossing, quickestCrossing } from '../lib/nav';
 import { nextLongWeekend } from '../lib/holidays';
 import { KIND_DAYS, dayKind, kindLink } from '../lib/daykind';
@@ -19,51 +25,53 @@ import { roadPartsFor } from '../lib/roads';
 import { usualTotal } from '../lib/journey';
 import type { Crossing } from '../lib/types';
 import { confText } from '../lib/live';
-import { PageSkeleton, Pills, StripLegend, Updated } from '../ui';
+import { CardSkeleton, PageSkeleton, Pills, StripLegend, Updated } from '../ui';
 
+type Sub = 'trip' | 'trends' | 'cross' | 'after';
 /** The Plan tab: plan a trip, or look at the usual week (trends). Each has its own address so Back works. */
-export default function Plan({ sub }: { sub: 'trip' | 'trends' | 'cross' }) {
-  const { t } = useApp();
+export default function Plan({ sub }: { sub: Sub }) {
+  const { t, lang } = useApp();
+  // null while "after you cross" is switched off: then this tab is what it was before it
+  const doc = useOnwardDoc(), w = PLAN_WORDS[lang], on = sub === 'after' && !doc ? (doc === undefined ? null : 'trip') : sub;
   return (
     <>
       <div className="plan-switch">
         <h1 className="sr-only">{t.plan}</h1>
-        <Pills<'trip' | 'trends' | 'cross'> label={t.plan} value={sub} onChange={(v) => { location.hash = v === 'trip' ? '#/plan' : `#/plan/${v}`; }}
-          options={[{ v: 'trip', label: t.planTrip }, { v: 'trends', label: t.trends }, { v: 'cross', label: t.planCross }]} />
+        <Pills<Sub> label={t.plan} value={on ?? 'after'} onChange={(v) => { location.hash = v === 'trip' ? '#/plan' : `#/plan/${v}`; }}
+          options={[{ v: 'trip', label: t.planTrip }, { v: 'trends', label: t.trends }, ...(doc ? [{ v: 'cross' as const, label: w.before }, { v: 'after' as const, label: w.after }] : [{ v: 'cross' as const, label: t.planCross }])]} />
       </div>
-      {sub === 'trip' ? <PlanTrip /> : sub === 'trends' ? <Suspense fallback={<PageSkeleton />}><Trends /></Suspense> : <Cross />}
+      {on === 'trip' ? <PlanTrip doc={doc ?? null} /> : on === 'trends' ? <Suspense fallback={<PageSkeleton />}><Trends /></Suspense> : on === 'cross' ? <Cross />
+        : doc ? <Suspense fallback={<PageSkeleton />}><After doc={doc} /></Suspense> : <PageSkeleton />}
     </>
   );
 }
 
-function PlanTrip() {
+function PlanTrip({ doc }: { doc: OnwardDoc | null }) {
   const { t, mode } = useApp();
+  const pick = useFrom(!!doc);
+  const onward = doc && (mode === 'bus' || mode === 'walk') ? doc : null;
   return (
     <div className="view plan">
+      <ModeSwitch />
+      {onward ? <Suspense fallback={<CardSkeleton />}><PlanOnward doc={onward} pick={pick} /></Suspense> : null}
       <PlanDay />
-      {mode === 'walk' ? null : mode === 'bus' ? <section aria-labelledby="bus-h"><h2 id="bus-h" className="section-h">{t.planBusH}</h2><BusRoutes /></section>
-        : <details className="fold plan-fold"><summary><span>{t.planBusH}</span></summary><BusRoutes /></details>}
+      {mode === 'walk' ? null : mode === 'bus' && !onward ? <section aria-labelledby="bus-h"><h2 id="bus-h" className="section-h">{t.planBusH}</h2><BusRoutes pick={pick} /></section>
+        : <details className="fold plan-fold"><summary><span>{t.planBusH}</span></summary><BusRoutes pick={pick} /></details>}
     </div>
   );
 }
 
-const FIRST_ROUTES = 3;
-/** Which bus from your area: folded under car and motorbike, open for the bus. */
-function BusRoutes() {
-  const { network, snapshot, t, n, lang, direction, setDirection, zone } = useApp();
-  const w = PLAN_WORDS[lang];
-  const fromSide = direction === 'sg_to_jb' ? 'SG' : 'MY';
-  const areas = network?.areas ?? [];
-  // only places with a bus route in this direction: From lists where routes start, To where they go from the chosen From
-  const opts = (network?.options ?? []).filter((o) => o.dir === direction);
-  const fromAreas = areas.filter((a) => a.side === fromSide && opts.some((o) => o.from === a.id));
+/** next to the Causeway, where most bus trips start: the From nobody has picked yet */
+const NEAREST = ['sg_north', 'my_jb_city'];
+/** Where the trip starts, shared by the whole trip and the bus routes. */
+function useFrom(onward: boolean): FromPick {
+  const { network, n, direction, setDirection, zone } = useApp();
+  const areas = network?.areas ?? [], fromSide = direction === 'sg_to_jb' ? 'SG' : 'MY';
+  // only places where a bus route starts in this direction
+  const fromAreas = areas.filter((a) => a.side === fromSide && network!.options.some((o) => o.dir === direction && o.from === a.id));
   const [from, setFrom] = useState<string>(() => lsGet(`bp.plan.from.${direction}`, ''));
-  const [to, setTo] = useState<string>(() => lsGet(`bp.plan.to.${direction}`, ''));
+  useEffect(() => setFrom(lsGet(`bp.plan.from.${direction}`, '')), [direction]); // each way remembers its own
   const [locating, setLocating] = useState(false);
-  const f = fromAreas.some((a) => a.id === from) ? from : fromAreas[0]?.id ?? '';
-  const toAreas = areas.filter((a) => a.side !== fromSide && opts.some((o) => o.from === f && o.to === a.id));
-  const tt = toAreas.some((a) => a.id === to) ? to : toAreas[0]?.id ?? '';
-
   // "Near me": computed on the device. The position is used once and never stored or sent.
   const nearMe = () => {
     if (!('geolocation' in navigator)) return;
@@ -89,6 +97,23 @@ function BusRoutes() {
       { enableHighAccuracy: false, maximumAge: 300_000, timeout: 15_000 },
     );
   };
+  return { areas: fromAreas.map((a) => ({ id: a.id, name: n(a.name) })), from: (fromAreas.find((a) => a.id === from) ?? (onward ? fromAreas.find((a) => NEAREST.includes(a.id)) : null) ?? fromAreas[0])?.id ?? '', nearMe, locating,
+    setFrom: (id) => { setFrom(id); lsSet(`bp.plan.from.${direction}`, id); } };
+}
+
+const FIRST_ROUTES = 3;
+/** Which bus from your area: folded under car and motorbike, open for the bus. */
+function BusRoutes({ pick }: { pick: FromPick }) {
+  const { network, snapshot, t, n, lang, direction } = useApp();
+  const w = PLAN_WORDS[lang];
+  const fromSide = direction === 'sg_to_jb' ? 'SG' : 'MY';
+  const areas = network?.areas ?? [];
+  // To lists where a bus goes from the chosen From
+  const opts = (network?.options ?? []).filter((o) => o.dir === direction);
+  const [to, setTo] = useState<string>(() => lsGet(`bp.plan.to.${direction}`, ''));
+  const f = pick.from;
+  const toAreas = areas.filter((a) => a.side !== fromSide && opts.some((o) => o.from === f && o.to === a.id));
+  const tt = toAreas.some((a) => a.id === to) ? to : toAreas[0]?.id ?? '';
 
   const ranked = useMemo(() => {
     const opts = (network?.options ?? []).filter((o) => o.dir === direction && o.from === f && o.to === tt);
@@ -111,11 +136,11 @@ function BusRoutes() {
       <form className="plan-form" onSubmit={(e) => e.preventDefault()}>
         <label>
           <span>{t.from}</span>
-          <select value={f} onChange={(e) => { setFrom(e.target.value); lsSet(`bp.plan.from.${direction}`, e.target.value); }}>
-            {fromAreas.map((a) => <option key={a.id} value={a.id}>{n(a.name)}</option>)}
+          <select value={f} onChange={(e) => pick.setFrom(e.target.value)}>
+            {pick.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </label>
-        <button type="button" className="btn ghost" onClick={nearMe} disabled={locating}>{locating ? '…' : t.nearMe}</button>
+        <button type="button" className="btn ghost" onClick={pick.nearMe} disabled={pick.locating}>{pick.locating ? '…' : t.nearMe}</button>
         <label>
           <span>{t.to}</span>
           <select value={tt} onChange={(e) => { setTo(e.target.value); lsSet(`bp.plan.to.${direction}`, e.target.value); }}>
@@ -176,7 +201,6 @@ function PlanDay() {
   return (
     <>
       <div className="plan-top">
-        <ModeSwitch />
         <DayChips label={t.pickDay}>
           {Array.from({ length: DAYS }, (_, o) => <button key={o} type="button" aria-pressed={o === offset} onClick={() => setOffset(o)}>{o === 0 ? t.planToday : dayText(o)}</button>)}
         </DayChips>

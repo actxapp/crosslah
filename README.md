@@ -144,6 +144,17 @@ Since v1.7.1 what people share is weighed before it counts, because anyone who p
 
 Since v1.8.0 the app can say how long the queue is, in km. `queue_km()` adds up the slow and jammed road on the three stretches of each trip (before the first checkpoint, the bridge, before the second), and the road further back when the first stretch is full. While `app_config` key `queue_km` is `"on"`, the trip details show "Queue to JB now" for both crossings (a bus: the bridge alone), and Trends the usual length by hour. It starts off, and turning it on or off needs no release. `road_queue(true)` uses the same readings for the car and motorbike time on every trip, Causeway to JB included; the Worker logs that time each hour as `answer_trial.with_all`, and visitors get it only once `road_queue` in `app_config` has `"all": true`. The dashboard's migration `20270103120000_admin_road_timeline.sql` must be applied first. Design: `docs/superpowers/specs/2026-12-30-queue-every-trip-design.md`.
 
+Since v1.9.0 the app goes on after the checkpoint ("After you cross"): the next bus or train from JB Sentral to the place you pick, and the next bus and MRT home from Woodlands, in Plan (**Trip** door to door, **After** as a board) and on Now for people who travel by bus or on foot. Design: `docs/superpowers/specs/2027-01-01-after-you-cross-design.md`.
+
+- **Switch.** It starts off. On: `insert into app_config values ('onward', '"on"') on conflict (key) do update set value = excluded.value;` and off: `delete from app_config where key = 'onward';`. The Worker looks about every 10 minutes. Off, the app is as it was in v1.8.0.
+- **Timetables.** `.github/workflows/timetables.yml` runs twice a day: `tools/timetables.mjs` reads the official files (BAS.MY Johor Bahru and KTMB from data.gov.my, no key; the MRT timetable and the buses at Woodlands from LTA, once a week, only with the GitHub secret `LTA_DATAMALL_KEY`) and puts one small `onward.json` on the GitHub release `timetables`. The Worker copies it into the private bucket every hour, so a new timetable needs no release of the app. Only this public data goes through GitHub.
+- **When a file looks wrong** (a route loses over 40% of its trips, a place its last one, or the dates do not cover today), the last good one stays, the job fails so that GitHub sends its owner an email, and the dashboard shows the reason. After looking at it, take it anyway: Actions > timetables > Run workflow > `accept`, for example `jb`.
+- **Old timetables.** Past its end date, or not checked for 3 days (LTA: 45), a timetable shows no times. GitHub stops scheduled jobs in a public repo after 60 days without a commit and sends an email first: press "Enable workflow" there. The dashboard shows "Not checked".
+- **Places** are in `data/onward/places.json`: a new one needs its stop (`at`, per BAS.MY route) or its KTM station number, and names in four languages. `drop` in that file (route names or way ids) leaves out a trip the official file still lists but nobody runs.
+- **Live** is our own sum. The feed gives positions only, so every 2 minutes the Worker notes which routes were seen, since when a bus stands at JB Sentral or Larkin, when it left and how long the ride took (`onward-live.json`; visitors get no positions). A route says Live once at least 8 of its last 10 or more departures left within 3 minutes of the time it guessed, and a measured ride time is used from the 8th ride.
+- **Trouble on the way** (`apps/web/src/lib/trouble.ts`): LTA's train alerts for every line, MET Malaysia's land warnings for Johor, a JB route not seen for an hour while 3 were due, an old timetable, and the owner's notice, written on the admin dashboard as `trip-notice.json` with an end time at most 24 hours ahead.
+- **Requests.** The Worker may make 50 outside requests in one run. Taxis now come from data.gov.sg in one request (DataMall needed 8 or more pages) and the hourly trial's minute leaves out one batch of road speeds, so every minute of the hour stays under 50, which `workers/edge/src/requests.test.ts` checks.
+
 ## Brand assets
 
 The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.mjs`. After changing it:
@@ -156,7 +167,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **1.8.0**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **1.9.0**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

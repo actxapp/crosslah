@@ -6,6 +6,9 @@
   "name": "crosslah",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  // crosslah.app only: Cloudflare's own rules (rate limits, blocks) do not cover a workers.dev address, and its edge cache does not work there
+  "workers_dev": false,
+  "preview_urls": false,
   "assets": {
     "directory": "../../apps/web/dist",
     "not_found_handling": "single-page-application",

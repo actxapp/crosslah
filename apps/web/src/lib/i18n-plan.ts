@@ -4,6 +4,7 @@ import type { DayKind } from './daykind';
 
 type Tag = 'holiday' | 'eve' | 'last';
 const en = {
+  before: 'Before', after: 'After', // the sub-tabs once "after you cross" is on (v1.9.0)
   goNow: 'Go now or later?', minutes: 'Minutes', nowRow: 'Now', quicker: 'quicker',
   advNow: (n: string) => `${n} looks quicker now.`, advSame: 'Both crossings look about the same now.',
   advClose: 'After that it is too close to call.', advStays: (h: string) => `It should stay quicker until ${h}.`,
@@ -36,6 +37,7 @@ const en = {
 };
 export type PlanWords = typeof en;
 const ms: PlanWords = {
+  before: 'Sebelum', after: 'Selepas', // the sub-tabs once "after you cross" is on (v1.9.0)
   goNow: 'Pergi sekarang atau nanti?', minutes: 'Minit', nowRow: 'Sekarang', quicker: 'lebih cepat',
   advNow: (n) => `${n} nampak lebih cepat sekarang.`, advSame: 'Kedua-dua laluan lebih kurang sama sekarang.',
   advClose: 'Selepas itu, bezanya terlalu kecil untuk dipastikan.', advStays: (h) => `Dijangka kekal lebih cepat hingga ${h}.`,
@@ -67,6 +69,7 @@ const ms: PlanWords = {
   ckptH: 'Barisan pusat pemeriksaan', busH: 'Pintu ke pintu dan barisan pemeriksaan',
 };
 const zh: PlanWords = {
+  before: '过关前', after: '过关后', // the sub-tabs once "after you cross" is on (v1.9.0)
   goNow: '现在走还是晚点走？', minutes: '分钟', nowRow: '现在', quicker: '较快',
   advNow: (n) => `现在${n}看来较快。`, advSame: '现在两个关卡差不多。',
   advClose: '之后差距太小，难分快慢。', advStays: (h) => `预计到 ${h} 前都较快。`,
@@ -98,6 +101,7 @@ const zh: PlanWords = {
   ckptH: '关卡排队时间', busH: '全程时间与关卡排队时间',
 };
 const ta: PlanWords = {
+  before: 'முன்', after: 'பின்', // the sub-tabs once "after you cross" is on (v1.9.0)
   goNow: 'இப்போதா, பிறகா?', minutes: 'நிமிடங்கள்', nowRow: 'இப்போது', quicker: 'வேகமானது',
   advNow: (n) => `இப்போது ${n} வேகமாகத் தெரிகிறது.`, advSame: 'இப்போது இரண்டும் ஏறக்குறைய ஒன்றே.',
   advClose: 'அதன் பிறகு வித்தியாசம் மிகக் குறைவு.', advStays: (h) => `${h} வரை வேகமாகவே இருக்கும் என எதிர்பார்க்கலாம்.`,
