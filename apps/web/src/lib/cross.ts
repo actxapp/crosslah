@@ -1,5 +1,5 @@
 // "Before you cross": the rules for each way across, in plain words, each with its official page. Rules only, no amounts
-// (fees and fines change; the official page has them). Checked 18 Dec 2026.
+// (fees and fines change; the official page has them). Checked 18 Dec 2026; MDAC and Singapore VEP checked again 1 Jan 2027.
 import type { Lang } from './i18n';
 
 const SRC = {
@@ -7,7 +7,8 @@ const SRC = {
   customsRules: 'https://www.customs.gov.sg/at-customs/travel-rules-and-penalties/',
   customsDuty: 'https://www.customs.gov.sg/at-customs/arriving-in-singapore/duty-free-concession-gst-relief/',
   vepMy: 'https://vep.jpj.gov.my',
-  mdac: 'https://imigresen-online.imi.gov.my',
+  // Singapore's MFA page: it names Singaporeans, and both places to submit (the MyNIISe app, Malaysia's immigration website)
+  mdac: 'https://www.mfa.gov.sg/travelling-overseas/travel-advisories-notices-and-visa-information/malaysia/',
   sgac: 'https://www.ica.gov.sg/news-and-publications/newsroom/media-release/reminder-to-all-travellers-including-singapore-residents-to-submit-sg-arrival-card-prior-to-arrival-in-singapore',
   vepSg: 'https://www.lta.gov.sg/content/ltagov/en/newsroom/2026/2/news-releases/updates-foreign-registered-vehicles-entering-singapore.html',
 } as const;
@@ -24,7 +25,7 @@ const en: CrossDoc = {
   toJb: [
     { h: 'Everyone', rules: [
       { text: 'Passport valid for at least 6 months. On the Singapore side you can clear with MyICA QR codes instead.' },
-      { text: 'Not a Singapore citizen (including Singapore PRs and work-pass holders)? Submit the Malaysia Digital Arrival Card (MDAC) before you arrive.', src: 'mdac' },
+      { text: 'Foreign visitors, including Singapore PRs and work-pass holders without a Malaysian passport, must submit the Malaysia Digital Arrival Card (MDAC) within 3 days before arriving. Since 1 January 2027 Singapore citizens visiting Malaysia need it too, even for a day trip.', src: 'mdac' },
     ] },
     { h: 'Singapore car or motorbike', rules: [
       { text: 'Fuel tank at least ¾ full when you leave Singapore (petrol, diesel and CNG). Otherwise you can be fined and turned back.', src: 'tank' },
@@ -43,7 +44,7 @@ const en: CrossDoc = {
     { h: 'Malaysian car or motorbike', rules: [
       { text: 'An Autopass card and an approved Singapore VEP. Without a valid VEP you are turned back, and visitors need it before they can submit the SG Arrival Card.', src: 'vepSg' },
       { text: 'Road tax and insurance valid for your whole stay.' },
-      { text: 'Good to know: Singapore’s VEP rules for foreign vehicles change on 1 January 2027.', src: 'vepSg', note: true },
+      { text: 'Good to know: since 1 January 2027 Singapore’s VEP has no free days or free hours on weekdays. Weekends and Singapore public holidays stay free. Without an OBU you also pay a flat ERP fee on days when ERP runs.', src: 'vepSg', note: true },
     ] },
     { h: 'Singapore car coming home', rules: [
       { text: 'The customs rules above apply. Unpaid Malaysian VEP fines can stop you leaving Malaysia.', src: 'customsRules' },
@@ -57,7 +58,7 @@ const ms: CrossDoc = {
   toJb: [
     { h: 'Semua orang', rules: [
       { text: 'Pasport sah sekurang-kurangnya 6 bulan. Di sebelah Singapura anda boleh guna kod QR MyICA.' },
-      { text: 'Bukan warganegara Singapura (termasuk PR dan pemegang pas kerja Singapura)? Hantar Kad Ketibaan Digital Malaysia (MDAC) sebelum tiba.', src: 'mdac' },
+      { text: 'Pelawat asing, termasuk PR dan pemegang pas kerja Singapura yang tiada pasport Malaysia, perlu menghantar Kad Ketibaan Digital Malaysia (MDAC) dalam tempoh 3 hari sebelum tiba. Sejak 1 Januari 2027 warganegara Singapura yang melawat Malaysia juga memerlukannya, walaupun untuk perjalanan sehari.', src: 'mdac' },
     ] },
     { h: 'Kereta atau motosikal Singapura', rules: [
       { text: 'Tangki minyak sekurang-kurangnya ¾ penuh semasa meninggalkan Singapura (petrol, diesel dan CNG). Jika tidak, anda boleh didenda dan disuruh berpatah balik.', src: 'tank' },
@@ -76,7 +77,7 @@ const ms: CrossDoc = {
     { h: 'Kereta atau motosikal Malaysia', rules: [
       { text: 'Kad Autopass dan VEP Singapura yang diluluskan. Tanpa VEP yang sah anda akan disuruh berpatah balik, dan pelawat memerlukannya sebelum menghantar SG Arrival Card.', src: 'vepSg' },
       { text: 'Cukai jalan dan insurans sah sepanjang tempoh anda di sana.' },
-      { text: 'Untuk makluman: peraturan VEP Singapura untuk kenderaan asing berubah pada 1 Januari 2027.', src: 'vepSg', note: true },
+      { text: 'Untuk makluman: sejak 1 Januari 2027 VEP Singapura tiada lagi hari percuma atau waktu percuma pada hari bekerja. Hujung minggu dan cuti umum Singapura kekal percuma. Tanpa OBU, anda juga membayar ERP kadar tetap pada hari ERP beroperasi.', src: 'vepSg', note: true },
     ] },
     { h: 'Kereta Singapura pulang', rules: [
       { text: 'Peraturan kastam di atas terpakai. Saman VEP Malaysia yang belum dibayar boleh menghalang anda keluar dari Malaysia.', src: 'customsRules' },
@@ -90,7 +91,7 @@ const zh: CrossDoc = {
   toJb: [
     { h: '所有人', rules: [
       { text: '护照有效期至少 6 个月。新加坡这边可以用 MyICA 二维码通关。' },
-      { text: '不是新加坡公民（包括新加坡永久居民和工作准证持有人）？入境前提交马来西亚数码入境卡（MDAC）。', src: 'mdac' },
+      { text: '外国访客（包括没有马来西亚护照的新加坡永久居民和工作准证持有人）须在抵达前 3 天内提交马来西亚数码入境卡（MDAC）。自 2027 年 1 月 1 日起，到访马来西亚的新加坡公民也需要提交，当天来回也一样。', src: 'mdac' },
     ] },
     { h: '新加坡车辆或摩托车', rules: [
       { text: '离开新加坡时油箱至少四分之三满（汽油、柴油和天然气）。否则可能被罚款并被要求掉头。', src: 'tank' },
@@ -109,7 +110,7 @@ const zh: CrossDoc = {
     { h: '马来西亚车辆或摩托车', rules: [
       { text: '需要 Autopass 卡和已批准的新加坡 VEP。没有有效 VEP 会被要求掉头，访客也须先有 VEP 才能提交入境卡。', src: 'vepSg' },
       { text: '路税和保险在整个停留期间有效。' },
-      { text: '提醒：新加坡针对外国车辆的 VEP 规定于 2027 年 1 月 1 日起更改。', src: 'vepSg', note: true },
+      { text: '提醒：自 2027 年 1 月 1 日起，新加坡 VEP 平日不再有免费天数或免费时段；周末和新加坡公共假期仍免费。没有安装 OBU 的车辆，在 ERP 运作的日子还须付固定的 ERP 费。', src: 'vepSg', note: true },
     ] },
     { h: '新加坡车辆回国', rules: [
       { text: '以上海关规定适用。未缴的马来西亚 VEP 罚款可能令你无法离开马来西亚。', src: 'customsRules' },
@@ -123,7 +124,7 @@ const ta: CrossDoc = {
   toJb: [
     { h: 'அனைவரும்', rules: [
       { text: 'குறைந்தது 6 மாதம் செல்லுபடியாகும் கடவுச்சீட்டு. சிங்கப்பூர் பக்கத்தில் MyICA QR குறியீடுகளைப் பயன்படுத்தலாம்.' },
-      { text: 'சிங்கப்பூர் குடிமகன் இல்லையா (சிங்கப்பூர் PR, வேலை அனுமதி உள்ளவர்கள் உட்பட)? வருவதற்கு முன் மலேசிய டிஜிட்டல் வருகை அட்டையை (MDAC) சமர்ப்பிக்கவும்.', src: 'mdac' },
+      { text: 'வெளிநாட்டுப் பயணிகள் (மலேசியக் கடவுச்சீட்டு இல்லாத சிங்கப்பூர் PR, வேலை அனுமதி உள்ளவர்கள் உட்பட) வருவதற்கு முன் 3 நாட்களுக்குள் மலேசிய டிஜிட்டல் வருகை அட்டையை (MDAC) சமர்ப்பிக்க வேண்டும். 2027 ஜனவரி 1 முதல் மலேசியா செல்லும் சிங்கப்பூர் குடிமக்களுக்கும் இது தேவை, ஒரு நாள் பயணத்திற்கும் கூட.', src: 'mdac' },
     ] },
     { h: 'சிங்கப்பூர் கார் அல்லது மோட்டார் சைக்கிள்', rules: [
       { text: 'சிங்கப்பூரை விட்டு வெளியேறும்போது எரிபொருள் தொட்டி குறைந்தது ¾ நிரம்பியிருக்க வேண்டும் (பெட்ரோல், டீசல், CNG). இல்லையெனில் அபராதம் விதிக்கப்பட்டு திருப்பி அனுப்பப்படலாம்.', src: 'tank' },
@@ -142,7 +143,7 @@ const ta: CrossDoc = {
     { h: 'மலேசிய கார் அல்லது மோட்டார் சைக்கிள்', rules: [
       { text: 'Autopass அட்டையும் அங்கீகரிக்கப்பட்ட சிங்கப்பூர் VEP-யும் தேவை. செல்லுபடியான VEP இல்லாவிட்டால் திருப்பி அனுப்பப்படுவீர்கள்; வருகையாளர்களுக்கு SG Arrival Card சமர்ப்பிக்கவும் அது தேவை.', src: 'vepSg' },
       { text: 'தங்கும் காலம் முழுவதும் சாலை வரியும் காப்பீடும் செல்லுபடியாக இருக்க வேண்டும்.' },
-      { text: 'தெரிந்துகொள்ளுங்கள்: வெளிநாட்டு வாகனங்களுக்கான சிங்கப்பூர் VEP விதிகள் 2027 ஜனவரி 1 முதல் மாறுகின்றன.', src: 'vepSg', note: true },
+      { text: 'தெரிந்துகொள்ளுங்கள்: 2027 ஜனவரி 1 முதல் சிங்கப்பூர் VEP-க்கு வார நாட்களில் இலவச நாட்களோ இலவச நேரமோ இல்லை. வார இறுதியும் சிங்கப்பூர் பொது விடுமுறைகளும் இலவசமாகவே இருக்கும். OBU இல்லாவிட்டால் ERP இயங்கும் நாட்களில் நிலையான ERP கட்டணமும் செலுத்த வேண்டும்.', src: 'vepSg', note: true },
     ] },
     { h: 'வீடு திரும்பும் சிங்கப்பூர் கார்', rules: [
       { text: 'மேலே உள்ள சுங்க விதிகள் பொருந்தும். செலுத்தப்படாத மலேசிய VEP அபராதங்கள் மலேசியாவை விட்டு வெளியேறுவதைத் தடுக்கலாம்.', src: 'customsRules' },
