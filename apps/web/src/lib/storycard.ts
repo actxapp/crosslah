@@ -11,7 +11,7 @@ import { drawLook } from './story/looks-draw';
 import { toPng } from './story/paint';
 
 export type StoryMode = 'car' | 'moto' | 'bus';
-export type StoryCell = { m: number; lo: number | null; hi: number | null; level: Level } | null;
+export type StoryCell = { m: number; lo: number | null; hi: number | null; level: Level; /** may be more: "114+" (v2.2.0) */ open?: boolean } | null;
 export type StoryInput = {
   now: number;
   lang: Lang;
@@ -20,16 +20,16 @@ export type StoryInput = {
   cells: Record<Direction, Record<Crossing, Record<StoryMode, StoryCell>>>;
 };
 export type StoryRow = { name: string; level: Level; word: string; cells: StoryCell[] };
-export type StoryCar = { c: Crossing; d: Direction; name: string; m: number | null; level: Level; word: string };
+export type StoryCar = { c: Crossing; d: Direction; name: string; m: number | null; level: Level; word: string; open: boolean };
 export type StoryModel = {
   level: Lv; deg: number; day: string; dayShort: string; clock: string; clock24: string; head: string; line: string; ask: string;
   dirs: { name: string; rows: StoryRow[] }[];
   /** the four car trips, Causeway first, into JB first */
   cars: StoryCar[];
   /** the quickest car trip each way */
-  fast: Record<Direction, { crossing: string; m: number; level: Level; word: string } | null>;
-  /** lowest to highest minutes over the four trips */
-  ranges: Record<'moto' | 'bus', [number, number] | null>;
+  fast: Record<Direction, { crossing: string; m: number; level: Level; word: string; open: boolean } | null>;
+  /** lowest to highest minutes over the four trips; true: the highest may be more */
+  ranges: Record<'moto' | 'bus', [min: number, max: number, open?: true] | null>;
   words: StoryWords;
   file: string;
 };
@@ -46,8 +46,9 @@ export type StoryWords = {
   storyTrip: (crossing: string, dir: string, mode: string) => string;
   storySlowest: (trip: string, m: number) => string;
   storyWorst: (trip: string, m: number, hi: number) => string;
+  storyOpen: (trip: string, m: number) => string;
   /** v1.6.8, the looks */
-  tag: string; tagShort: string; motoShort: string; flapHead: string; fastJb: string; fastSg: string; intoJb: string; intoSg: string;
+  tag: string; tagShort: string; motoShort: string; flapHead: string; fastJb: string; fastSg: string; carJb: string; carSg: string; intoJb: string; intoSg: string;
   jbShore: string; sgShore: string; rangesLine: (moto: string | null, bus: string | null) => string; motoAny: string; busAny: string;
   stampHead: string; stampNote: string; greet: Record<FestId, string>;
 };
@@ -57,8 +58,9 @@ export const STORY_WORDS: Record<Lang, StoryWords> = {
     storyTrip: (crossing, dir, mode) => `${crossing} into ${dir === 'sg_to_jb' ? 'JB' : 'Singapore'} by ${mode === 'car' ? 'car' : mode === 'moto' ? 'motorbike' : 'bus'}`,
     storySlowest: (trip, m) => `Slowest: ${trip}, about ${m} min`,
     storyWorst: (trip, m, hi) => `${trip}: about ${m} min, could be up to ${hi} if it gets worse`,
+    storyOpen: (trip, m) => `${trip}: ${m} min or more`,
     tag: 'Jam or not? Check first lah!', tagShort: 'Check first lah!', motoShort: 'Moto', flapHead: 'Crossing now',
-    fastJb: 'Fastest by car into JB now', fastSg: 'Fastest by car into Singapore', intoJb: 'Into JB', intoSg: 'Into Singapore',
+    fastJb: 'Fastest by car into JB now', fastSg: 'Fastest by car into Singapore', carJb: 'By car into JB now', carSg: 'By car into Singapore', intoJb: 'Into JB', intoSg: 'Into Singapore',
     jbShore: 'Johor Bahru', sgShore: 'Singapore',
     rangesLine: (moto, bus) => ['Car times.', moto ? `Motorbike ${moto} min` : '', bus ? `bus ${bus} min` : ''].filter(Boolean).join(' ').replace(/min bus/, 'min, bus') + (moto || bus ? '.' : ''),
     motoAny: 'Motorbike, either way', busAny: 'Bus, checkpoint to checkpoint',
@@ -70,8 +72,9 @@ export const STORY_WORDS: Record<Lang, StoryWords> = {
     storyTrip: (crossing, dir, mode) => `${crossing} ke ${dir === 'sg_to_jb' ? 'JB' : 'Singapura'} dengan ${mode === 'car' ? 'kereta' : mode === 'moto' ? 'motosikal' : 'bas'}`,
     storySlowest: (trip, m) => `Paling perlahan: ${trip}, kira-kira ${m} min`,
     storyWorst: (trip, m, hi) => `${trip}: kira-kira ${m} min, boleh mencecah ${hi} jika bertambah teruk`,
+    storyOpen: (trip, m) => `${trip}: ${m} min atau lebih`,
     tag: 'Sesak atau tidak? Semak dahulu lah!', tagShort: 'Semak dahulu lah!', motoShort: 'Motor', flapHead: 'Melintas sekarang',
-    fastJb: 'Paling pantas dengan kereta ke JB', fastSg: 'Paling pantas dengan kereta ke Singapura', intoJb: 'Ke JB', intoSg: 'Ke Singapura',
+    fastJb: 'Paling pantas dengan kereta ke JB', fastSg: 'Paling pantas dengan kereta ke Singapura', carJb: 'Dengan kereta ke JB', carSg: 'Dengan kereta ke Singapura', intoJb: 'Ke JB', intoSg: 'Ke Singapura',
     jbShore: 'Johor Bahru', sgShore: 'Singapura',
     rangesLine: (moto, bus) => ['Masa kereta.', moto ? `Motosikal ${moto} min` : '', bus ? `bas ${bus} min` : ''].filter(Boolean).join(' ').replace(/min bas/, 'min, bas') + (moto || bus ? '.' : ''),
     motoAny: 'Motosikal, kedua-dua arah', busAny: 'Bas, antara pusat pemeriksaan',
@@ -83,8 +86,9 @@ export const STORY_WORDS: Record<Lang, StoryWords> = {
     storyTrip: (crossing, dir, mode) => `${mode === 'car' ? '开车' : mode === 'moto' ? '骑摩托车' : '搭巴士'}经${crossing}${dir === 'sg_to_jb' ? '去新山' : '去新加坡'}`,
     storySlowest: (trip, m) => `最慢：${trip}，约 ${m} 分钟`,
     storyWorst: (trip, m, hi) => `${trip}：约 ${m} 分钟，若更塞可能长达 ${hi} 分钟`,
+    storyOpen: (trip, m) => `${trip}：${m} 分钟或更久`,
     tag: '塞不塞？先查一查！', tagShort: '先查一查！', motoShort: '摩托', flapHead: '过关现况',
-    fastJb: '现在开车去新山最快', fastSg: '开车去新加坡最快', intoJb: '去新山', intoSg: '去新加坡',
+    fastJb: '现在开车去新山最快', fastSg: '开车去新加坡最快', carJb: '现在开车去新山', carSg: '开车去新加坡', intoJb: '去新山', intoSg: '去新加坡',
     jbShore: '新山', sgShore: '新加坡',
     rangesLine: (moto, bus) => '以上为汽车时间。' + [moto ? `摩托车 ${moto} 分钟` : '', bus ? `巴士 ${bus} 分钟` : ''].filter(Boolean).join('，') + (moto || bus ? '。' : ''),
     motoAny: '摩托车，双向', busAny: '巴士，关卡到关卡',
@@ -96,8 +100,9 @@ export const STORY_WORDS: Record<Lang, StoryWords> = {
     storyTrip: (crossing, dir, mode) => `${mode === 'car' ? 'காரில்' : mode === 'moto' ? 'மோட்டார் சைக்கிளில்' : 'பேருந்தில்'} ${crossing} வழியாக ${dir === 'sg_to_jb' ? 'JB-க்கு' : 'சிங்கப்பூருக்கு'}`,
     storySlowest: (trip, m) => `மிக மெதுவானது: ${trip}, சுமார் ${m} நிமிடம்`,
     storyWorst: (trip, m, hi) => `${trip}: சுமார் ${m} நிமிடம், மோசமானால் ${hi} வரை ஆகலாம்`,
+    storyOpen: (trip, m) => `${trip}: ${m} நிமிடம் அல்லது கூடுதல்`,
     tag: 'நெரிசலா இல்லையா? முதலில் பாருங்கள்!', tagShort: 'முதலில் பாருங்கள்!', motoShort: 'மோட்டார்', flapHead: 'இப்போதைய கடப்பு',
-    fastJb: 'JB-க்கு காரில் இப்போது மிக விரைவு', fastSg: 'சிங்கப்பூருக்கு காரில் மிக விரைவு', intoJb: 'JB-க்கு', intoSg: 'சிங்கப்பூருக்கு',
+    fastJb: 'JB-க்கு காரில் இப்போது மிக விரைவு', fastSg: 'சிங்கப்பூருக்கு காரில் மிக விரைவு', carJb: 'JB-க்கு காரில் இப்போது', carSg: 'சிங்கப்பூருக்கு காரில்', intoJb: 'JB-க்கு', intoSg: 'சிங்கப்பூருக்கு',
     jbShore: 'ஜொகூர் பாரு', sgShore: 'சிங்கப்பூர்',
     rangesLine: (moto, bus) => ['கார் நேரங்கள்.', moto ? `மோட்டார் சைக்கிள் ${moto} நிமி` : '', bus ? `பேருந்து ${bus} நிமி` : ''].filter(Boolean).join(' ').replace(/நிமி பேருந்து/, 'நிமி, பேருந்து') + (moto || bus ? '.' : ''),
     motoAny: 'மோட்டார் சைக்கிள், இரு திசையிலும்', busAny: 'பேருந்து, சாவடியிலிருந்து சாவடி',
@@ -124,8 +129,9 @@ export function storyModel(i: StoryInput, t: Dict): StoryModel | null {
       const cells = STORY_MODES.map((m) => {
         const x = i.cells[d][c][m];
         // a range only for car and motorbike; bus times come from timetables and queues, without one
-        const cell: StoryCell = x && Number.isFinite(x.m) ? { m: Math.round(x.m), lo: m === 'bus' ? null : x.lo, hi: m === 'bus' ? null : x.hi, level: x.level } : null;
-        if (cell && (!slow || cell.m > slow.cell.m)) slow = { trip: w.storyTrip(t[c], d, m), cell };
+        const cell: StoryCell = x && Number.isFinite(x.m) ? { m: Math.round(x.m), lo: m === 'bus' ? null : x.lo, hi: m === 'bus' ? null : x.hi, level: x.level, ...(x.open ? { open: true } : null) } : null;
+        // one that may be longer still goes before any that is known: nobody can say it is not the slowest
+        if (cell && (!slow || (!!cell.open === !!slow.cell.open ? cell.m > slow.cell.m : cell.open))) slow = { trip: w.storyTrip(t[c], d, m), cell };
         return cell;
       });
       const lvl = cells.reduce<Level>((a, x) => (x && x.level > a ? x.level : a), 0);
@@ -134,22 +140,22 @@ export function storyModel(i: StoryInput, t: Dict): StoryModel | null {
   }));
   if (!slow) return null;
   const { trip, cell } = slow as { trip: string; cell: NonNullable<StoryCell> };
-  const line = level >= 4 && cell.hi != null && cell.hi > cell.m ? w.storyWorst(trip, cell.m, cell.hi) : w.storySlowest(trip, cell.m);
+  const line = cell.open ? w.storyOpen(trip, cell.m) : level >= 4 && cell.hi != null && cell.hi > cell.m ? w.storyWorst(trip, cell.m, cell.hi) : w.storySlowest(trip, cell.m);
   const at = new Date(i.now);
   const locale = LOCALE[i.lang] ?? 'en-SG';
   const cars: StoryCar[] = [];
   for (const c of CROSSINGS) for (const d of DIRS) {
     const x = i.cells[d][c].car, ok = x && Number.isFinite(x.m);
     const lvl: Level = ok ? x!.level : 0;
-    cars.push({ c, d, name: t[c], m: ok ? Math.round(x!.m) : null, level: lvl, word: ok ? t.level[lvl] ?? '' : '' });
+    cars.push({ c, d, name: t[c], m: ok ? Math.round(x!.m) : null, level: lvl, word: ok ? t.level[lvl] ?? '' : '', open: !!ok && !!x!.open });
   }
   const fastOf = (d: Direction) => {
     const best = cars.filter((x) => x.d === d && x.m != null).sort((a, b) => a.m! - b.m!)[0];
-    return best ? { crossing: best.name, m: best.m!, level: best.level, word: best.word } : null;
+    return best ? { crossing: best.name, m: best.m!, level: best.level, word: best.word, open: best.open } : null;
   };
-  const rangeOf = (m: 'moto' | 'bus'): [number, number] | null => {
-    const v = DIRS.flatMap((d) => CROSSINGS.map((c) => i.cells[d][c][m]?.m)).filter((x): x is number => x != null && Number.isFinite(x)).map(Math.round);
-    return v.length ? [Math.min(...v), Math.max(...v)] : null;
+  const rangeOf = (m: 'moto' | 'bus'): StoryModel['ranges']['bus'] => {
+    const all = DIRS.flatMap((d) => CROSSINGS.map((c) => i.cells[d][c][m])).filter((x) => x != null && Number.isFinite(x.m)), v = all.map((x) => Math.round(x!.m));
+    return v.length ? [Math.min(...v), Math.max(...v), ...(all.some((x) => x!.open) ? [true as const] : [])] as [number, number, true?] : null;
   };
   return {
     level,

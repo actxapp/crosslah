@@ -6,6 +6,7 @@ import { isSlow, type Level } from '../lib/levels';
 import { roadToLevel } from '../lib/partlevel';
 import { roadPartsFor } from '../lib/roads';
 import { useApp } from '../lib/store';
+import { gapHolds, timeText } from '../lib/timetext';
 import type { Crossing, Mode, RoadLevel } from '../lib/types';
 import { busesOnBridge } from '../views/Advisories';
 import type { Answer } from '../views/Home';
@@ -27,13 +28,16 @@ const MODE_ICON: Record<Mode, ReactNode> = {
 };
 export const ModeIco = ({ m }: { m: Mode }) => <svg className="ico mode-ico" viewBox="0 0 24 24" aria-hidden="true">{MODE_ICON[m]}</svg>;
 
+/** A time as the looks draw it: the plus of "114+" smaller and raised. */
+export const Time = ({ a }: { a: { m: number | null; open?: boolean } }) => <>{a.m ?? '–'}{a.m != null && a.open ? <sup className="plus">+</sup> : null}</>;
+
 /** One of the eight times: a button that picks it, or the "no walkway" mark. `children` draws the time; read out the same everywhere. */
 export function TimeButton({ c, m, a, on, onPick, className, children }: { c: Crossing; m: Mode; a: Answer; on: boolean; onPick: (c: Crossing, m: Mode) => void; className: string; children: ReactNode }) {
   const { t } = useApp();
   const name = `${t[c]}, ${modeLabels(t)[m]}`;
   return (
     <button type="button" className={className} aria-pressed={on} onClick={() => onPick(c, m)}
-      aria-label={`${name}: ${a.m ?? '–'} ${t.min}${a.m != null && a.level ? `, ${t.level[a.level]}` : ''}`}>{children}</button>
+      aria-label={`${name}: ${a.m != null && a.open ? t.orMore(a.m) : `${a.m ?? '–'} ${t.min}`}${a.m != null && a.level ? `, ${t.level[a.level]}` : ''}`}>{children}</button>
   );
 }
 export function NoWalk({ className, children = '–' }: { className: string; children?: ReactNode }) {
@@ -42,11 +46,11 @@ export function NoWalk({ className, children = '–' }: { className: string; chi
 }
 
 /** Which way to go, in one line: the time saved (from the published data, as under Classic's board), "about the same" when it is,
- *  else the picked time. Never a saving the times on screen do not show. */
+ *  else the picked time. Never a saving the times on screen do not show, nor "the same" when one may be more. */
 export function Headline({ p, className }: { p: StageProps; className: string }) {
   const { t, lang } = useApp();
-  const w = LOOK_WORDS[lang], { c, m } = p.sel, a = p.answers.causeway[m].m, b = p.answers.second_link[m].m, mine = p.answers[c][m].m;
-  const say = p.saves ? w.saves(t[p.saves.c], p.saves.min) : m !== 'walk' && a != null && b != null && Math.abs(a - b) <= SAME_MIN ? w.same : `${t[c]}: ${mine ?? '–'} ${t.min}`;
+  const w = LOOK_WORDS[lang], { c, m } = p.sel, { m: a, open: ao } = p.answers.causeway[m], { m: b, open: bo } = p.answers.second_link[m];
+  const say = p.saves ? w.saves(t[p.saves.c], p.saves.min) : m !== 'walk' && a != null && b != null && Math.abs(a - b) <= SAME_MIN && gapHolds({ m: a, open: ao }, { m: b, open: bo }, SAME_MIN) ? w.same : `${t[c]}: ${timeText(p.answers[c][m])} ${t.min}`;
   return <p className={className}>{say}</p>;
 }
 const SAME_MIN = 3;

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../lib/store';
+import { spanText } from '../lib/timetext';
 import { useTomTom } from '../lib/tomtom';
 import type { Crossing, Direction } from '../lib/types';
 import { useDriveEstimate } from './Home';
@@ -19,7 +20,7 @@ function Row({ c, d, run }: { c: Crossing; d: Direction; run: number }) {
       <td>{tt ? `${tt.minutes} (+${tt.delay})` : run ? '…' : '–'}</td>
       <td>{Math.round(e.road)}</td>
       <td>{Math.round(e.checkpoints)}</td>
-      <td>{e.lo}–{e.hi}</td>
+      <td>{spanText(e)}</td>
       <td className={gap != null && Math.abs(gap) > 15 ? 'worse' : ''}>{gap == null ? '–' : gap > 0 ? `+${gap}` : gap}</td>
       <td className="muted small">{e.live.join(', ') || 'typical only'}</td>
     </tr>

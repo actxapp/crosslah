@@ -45,10 +45,11 @@ export const ANSWER_WORDS: Record<Lang, AnswerWords> = {
 };
 
 export const SAME_MIN = 3;
-/** "Jam a bit. Take the Causeway." `a` is the time on screen; `saves` the quicker crossing when the published data says so. */
-export function sentence(lang: Lang, names: Record<Crossing, string>, a: { c: Crossing; m: number | null; level: Level }, other: number | null, saves: Crossing | null): string {
+/** "Jam a bit. Take the Causeway." `a` is the time on screen; `saves` the quicker crossing when the published data says so;
+ *  `open`: this time or the other may be more, so they are not "about the same". */
+export function sentence(lang: Lang, names: Record<Crossing, string>, a: { c: Crossing; m: number | null; level: Level; open?: boolean }, other: number | null, saves: Crossing | null): string {
   const w = ANSWER_WORDS[lang], stop = lang === 'zh' ? '。' : '.';
   if (a.m == null) return w.lead[0];
-  const lead = a.level ? w.lead[a.level] : '', way = saves ? w.take[saves] : other != null && Math.abs(a.m - other) <= SAME_MIN ? w.same : '';
+  const lead = a.level ? w.lead[a.level] : '', way = saves ? w.take[saves] : other != null && !a.open && Math.abs(a.m - other) <= SAME_MIN ? w.same : '';
   return [lead, way].filter(Boolean).join(lang === 'zh' ? '' : ' ') || `${names[a.c]}${stop}`;
 }

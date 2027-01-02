@@ -107,3 +107,19 @@ describe('modeRange always holds the number it ranges (review fix)', () => {
     expect(hi).toBeGreaterThanOrEqual(50);
   });
 });
+
+describe('how far the sources are apart (v2.2.0)', () => {
+  const s = { lo10: 9, lo20: 12, p50: 15, hi80: 25, hi90: 31, windows: 3, n: 6 };
+  it('goes into the range of the whole trip, once', () => {
+    expect(modeRange(50, { conf: 0.9, ckpt: 30, spread: null, waitMax: null, apart: [10, 20] })).toEqual(rangeOf(50, 0.9, [10, 20]));
+  });
+  it('shared times say it better than the sources do', () => {
+    const o = { conf: 0.9, ckpt: 22, spread: s, waitMax: null };
+    expect(modeRange(41, { ...o, apart: [30, 30] })).toEqual(modeRange(41, o));
+  });
+  it('a range of 60% of the time or more leads the card, unless people were timed', () => {
+    expect(leadsWithRange({ conf: 0.9, spread: null, width: 0.6 })).toBe(true);
+    expect(leadsWithRange({ conf: 0.9, spread: null, width: 0.59 })).toBe(false);
+    expect(leadsWithRange({ conf: 0.9, spread: s, width: 0.9 })).toBe(false);
+  });
+});

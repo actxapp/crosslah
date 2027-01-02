@@ -72,6 +72,10 @@ describe('savesMin (v1.6.0)', () => {
   it('stays quiet under 5 minutes', () => expect(savesMin(30, 33)).toBeNull());
   it('says 5 minutes', () => expect(savesMin(30, 35)).toEqual({ c: 'causeway', min: 5 }));
   it('needs both times', () => { expect(savesMin(null, 20)).toBeNull(); expect(savesMin(20, undefined)).toBeNull(); });
+  it('says nothing when the quicker time may itself be more (v2.2.0)', () => {
+    expect(savesMin(50, 90, { causeway: true })).toBeNull(); expect(savesMin(90, 50, { second_link: true })).toBeNull();
+    expect(savesMin(50, 90, { second_link: true })).toEqual({ c: 'causeway', min: 40 }); // the slower one only takes longer still
+  });
 });
 
 describe('savesShown (review fix)', () => {

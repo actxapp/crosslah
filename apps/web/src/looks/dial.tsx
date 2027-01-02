@@ -14,9 +14,10 @@ import { FRAME_SIZE } from '../lib/near';
 import { LOOK_WORDS } from '../lib/i18n-looks';
 import type { Level } from '../lib/levels';
 import { useApp } from '../lib/store';
+import { sizeOf, spanText } from '../lib/timetext';
 import { WxIcon } from '../views/Home';
 import { BoardRoad } from '../views/RoadParts';
-import { canGo, CROSSINGS, Headline, ModeIco, modeLabels, MODES, NoWalk, StageRest, TimeButton } from './stageParts';
+import { canGo, CROSSINGS, Headline, ModeIco, modeLabels, MODES, NoWalk, StageRest, Time, TimeButton } from './stageParts';
 import type { CamProps, HourPlotProps, Pieces, StageProps, StepsProps, WeekPlotProps } from './types';
 
 // ---------- the dials ----------
@@ -46,7 +47,7 @@ function Stage(p: StageProps) {
       <div className="di-face" aria-hidden="true">
         <Scale level={level} />
         <div className="di-read">
-          {go ? <><p className={`di-num${(a.m ?? 0) > 99 ? ' long' : ''}`}>{a.m ?? '–'}</p><p className="di-word">{t.min}{level ? <> · {t.level[level]}</> : null}</p>{a.m != null && a.lo != null ? <p className="di-sub">{a.lo}–{a.hi} {t.min}</p> : null}</> : <p className="di-word">{none}</p>}
+          {go ? <><p className={`di-num ${sizeOf(a)}`}><Time a={a} /></p><p className="di-word">{t.min}{level ? <> · {t.level[level]}</> : null}</p>{a.m != null && a.lo != null ? <p className="di-sub">{spanText(a)} {t.min}</p> : null}</> : <p className="di-word">{none}</p>}
         </div>
         <p className="di-who"><b>{t[c]}</b><span>{label[m]}</span></p>
       </div>
@@ -59,7 +60,7 @@ function Stage(p: StageProps) {
             <div>{MODES.map((x) => {
               const v = p.answers[k][x], l = v.m == null ? 0 : v.level;
               return canGo(k, x)
-                ? <TimeButton key={x} className={`di-key lvx v${l}`} c={k} m={x} a={v} on={c === k && m === x} onPick={p.onPick}><span className="di-mini"><Gauge level={l} /><b className={(v.m ?? 0) > 99 ? 'long' : undefined}>{v.m ?? '–'}</b></span>{l ? <em>{t.level[l]}</em> : null}</TimeButton>
+                ? <TimeButton key={x} className={`di-key lvx v${l}`} c={k} m={x} a={v} on={c === k && m === x} onPick={p.onPick}><span className="di-mini"><Gauge level={l} /><b className={sizeOf(v)}><Time a={v} /></b></span>{l ? <em>{t.level[l]}</em> : null}</TimeButton>
                 : <NoWalk key={x} className="di-key off">{none}</NoWalk>;
             })}</div>
           </div>

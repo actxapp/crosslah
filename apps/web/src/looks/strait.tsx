@@ -9,9 +9,10 @@ import type { Level } from '../lib/levels';
 import { LOOK_WORDS } from '../lib/i18n-looks';
 import { useApp } from '../lib/store';
 import { tideAt, tidePath, topLine } from '../lib/tide';
+import { sizeOf } from '../lib/timetext';
 import type { Crossing } from '../lib/types';
 import { BoardRoad } from '../views/RoadParts';
-import { canGo, CROSSINGS, Headline, ModeIco, modeLabels, MODES, NoWalk, StageRest, TimeButton, useStageParts, type StagePart } from './stageParts';
+import { canGo, CROSSINGS, Headline, ModeIco, modeLabels, MODES, NoWalk, StageRest, Time, TimeButton, useStageParts, type StagePart } from './stageParts';
 import { StepIco } from './steps';
 import type { HourPlotProps, Pieces, StageProps, StepsProps, WeekPlotProps } from './types';
 
@@ -57,9 +58,9 @@ function Side({ c, p }: { c: Crossing; p: StageProps }) {
       <Shore />
       <Lane out={out} lv={Object.fromEntries(parts.map((x) => [x.k, x.level]))} />
       {/* the same as its button in the table under the picture, for a finger that goes to the picture */}
-      <div className={`st-big${(a.m ?? 0) > 99 ? ' long' : ''}`} style={{ top: 300 }} onClick={go ? () => p.onPick(c, m) : undefined}>
+      <div className={`st-big ${sizeOf(a)}`} style={{ top: 300 }} onClick={go ? () => p.onPick(c, m) : undefined}>
         <b>{t[c]}</b>
-        {go ? <p className="st-min"><strong>{a.m ?? '–'}</strong> {t.min}</p> : <p>{LOOK_WORDS[lang].noWalk}</p>}
+        {go ? <p className="st-min"><strong><Time a={a} /></strong> {t.min}</p> : <p>{LOOK_WORDS[lang].noWalk}</p>}
         {go && a.level ? <span className={`lvx v${a.level} st-chip`}>{t.level[a.level]}</span> : null}
       </div>
       {parts.filter((x) => x.k !== 'bridge').map((x) => (
@@ -93,7 +94,7 @@ function Stage(p: StageProps) {
                 <th scope="row"><span><ModeIco m={m} />{label[m]}</span></th>
                 {CROSSINGS.map((c) => {
                   const a = p.answers[c][m];
-                  return <td key={c}>{canGo(c, m) ? <TimeButton className={`st-cell lvx v${a.m == null ? 0 : a.level}`} c={c} m={m} a={a} on={p.sel.c === c && p.sel.m === m} onPick={p.onPick}><i aria-hidden="true" /><b>{a.m ?? '–'}</b><small>{t.min}</small></TimeButton> : <NoWalk className="st-cell off">{w.noWalk}</NoWalk>}</td>;
+                  return <td key={c}>{canGo(c, m) ? <TimeButton className={`st-cell lvx v${a.m == null ? 0 : a.level} ${sizeOf(a)}`} c={c} m={m} a={a} on={p.sel.c === c && p.sel.m === m} onPick={p.onPick}><i aria-hidden="true" /><b><Time a={a} /></b><small>{t.min}</small></TimeButton> : <NoWalk className="st-cell off">{w.noWalk}</NoWalk>}</td>;
                 })}
               </tr>
             ))}

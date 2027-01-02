@@ -2,7 +2,7 @@
 // The shared checkpoint times still need at least 5 people (the server sends no spread below that); above it, the
 // range is the spread of their times, wider when they mostly left within the same few minutes (one bus).
 import { effectiveDow } from './holidays';
-import { rangeOf } from './drive';
+import { rangeOf, type Apart } from './drive';
 import type { Leg, ZoneLive } from './types';
 
 /** Summed over a trip's checkpoint zones: minutes at the 10th/20th/50th/80th/90th percentile, the fewest separate
@@ -38,12 +38,13 @@ export function queueRange(s: Spread): { lo: number; hi: number; together: boole
 
 /** The range for a trip of m minutes: its checkpoint part from the spread (else confidence), the rest from
  *  confidence, plus up to waitMax minutes waiting for a bus. It always holds `shown` (the number on the board,
- *  m unless the caller took a bus wait out of m first), so the card never shows a range that leaves its number out. */
-export function modeRange(m: number, o: { conf: number; ckpt: number | null; spread: Spread | null; waitMax: number | null }, shown = m): [number, number] {
+ *  m unless the caller took a bus wait out of m first), so the card never shows a range that leaves its number out.
+ *  apart (v2.2.0): how far the sources lie apart, for the whole trip at once; people who were timed say it better. */
+export function modeRange(m: number, o: { conf: number; ckpt: number | null; spread: Spread | null; waitMax: number | null; apart?: Apart | null }, shown = m): [number, number] {
   const ckpt = o.ckpt ?? 0, rest = m - ckpt;
   let lo: number, hi: number;
-  if (!(ckpt > 0)) {
-    [lo, hi] = rangeOf(m, o.conf);
+  if (!(ckpt > 0) || (o.apart && !o.spread)) {
+    [lo, hi] = rangeOf(m, o.conf, o.apart);
     hi += o.waitMax ?? 0;
   } else {
     const [rLo, rHi] = rangeOf(rest, o.conf);
@@ -55,9 +56,11 @@ export function modeRange(m: number, o: { conf: number; ckpt: number | null; spr
   return [Math.min(Math.round(lo), n), Math.max(Math.round(hi), n)];
 }
 
+/** v2.2.0: a range this wide (its width ÷ the time) leads the card: the sources do not agree on one number. */
+export const WIDE = 0.6;
 /** Whether the card leads with the range (unsure) rather than one number. */
-export function leadsWithRange(o: { conf: number; spread: Spread | null }): boolean {
-  return !(o.spread ? o.spread.windows >= SPREAD_WINDOWS : o.conf >= SURE_CONF);
+export function leadsWithRange(o: { conf: number; spread: Spread | null; width?: number }): boolean {
+  return !(o.spread ? o.spread.windows >= SPREAD_WINDOWS : o.conf >= SURE_CONF && !((o.width ?? 0) >= WIDE));
 }
 
 /** Who the shared times come from, for the card: how many crossed, and whether they mostly left together. */

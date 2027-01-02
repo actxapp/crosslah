@@ -26,7 +26,7 @@ function paint(look: LookId, fest: FestId | null, lang: Lang = 'en', long = fals
     const L = (x: string) => `${x} `.repeat(10).trim();
     const w = STORY_WORDS[lang];
     s = { ...s, head: L(s.head), line: L(s.line), day: L(s.day), dayShort: L(s.dayShort),
-      words: { ...w, tag: L(w.tag), tagShort: L(w.tagShort), flapHead: L(w.flapHead), fastJb: L(w.fastJb), fastSg: L(w.fastSg), stampNote: L(w.stampNote), stampHead: L(w.stampHead), intoJb: L(w.intoJb), intoSg: L(w.intoSg), motoAny: L(w.motoAny), busAny: L(w.busAny), greet: Object.fromEntries(Object.entries(w.greet).map(([k, v]) => [k, L(v)])) as typeof w.greet },
+      words: { ...w, tag: L(w.tag), tagShort: L(w.tagShort), flapHead: L(w.flapHead), fastJb: L(w.fastJb), fastSg: L(w.fastSg), carJb: L(w.carJb), carSg: L(w.carSg), stampNote: L(w.stampNote), stampHead: L(w.stampHead), intoJb: L(w.intoJb), intoSg: L(w.intoSg), motoAny: L(w.motoAny), busAny: L(w.busAny), greet: Object.fromEntries(Object.entries(w.greet).map(([k, v]) => [k, L(v)])) as typeof w.greet },
       dirs: s.dirs.map((d) => ({ ...d, name: L(d.name), rows: d.rows.map((r) => ({ ...r, name: L(r.name), word: L(r.word) })) })),
       cars: s.cars.map((x) => ({ ...x, name: L(x.name), word: L(x.word) })) };
   }
@@ -69,6 +69,44 @@ describe('drawLook', () => {
     expect(ps).toContain('9'); expect(ps).toContain('5');
     expect(ps).not.toContain('95');
   });
+});
+
+describe('a queue that goes on past the road we can see (v2.2.0)', () => {
+  const open = (m: number): StoryCell => ({ ...c(m, 5, m - 20, m + 14)!, open: true });
+  const full: StoryInput = { ...busy, gauge: { ratio: 5, level: 5 }, cells: {
+    sg_to_jb: { causeway: { car: open(118), moto: open(92), bus: c(86, 4) }, second_link: { car: open(127), moto: open(88), bus: c(60, 3) } },
+    jb_to_sg: { causeway: { car: open(97), moto: open(70), bus: c(70, 4) }, second_link: { car: c(49, 3), moto: c(35, 3), bus: c(36, 3) } },
+  } };
+  const draw = (look: LookId, fest: FestId | null, lang: Lang) => {
+    const { ctx, calls } = fakeCtx(), t = DICTS[lang], s = storyModel({ ...full, lang }, t)!;
+    drawLook(ctx, s, look, t, fest);
+    return { s, t, painted: texts(calls).map((p) => p.text) };
+  };
+  for (const [look, fest] of cases) {
+    const name = fest ? `festive ${fest}` : look;
+    it(`${name}: every open car time has its plus, the other none`, () => {
+      const all = draw(look, fest, 'en').painted.join('').replace(/\s/g, '');
+      for (const m of ['118+', '127+', '97+']) expect(all, name).toContain(m);
+      expect(all, name).not.toContain('49+');
+    });
+  }
+  for (const lang of ['en', 'ms', 'zh', 'ta'] as Lang[]) {
+    it(`Big (${lang}): "118+" keeps its minute word beside it`, () => {
+      const { t, painted } = draw('big', null, lang);
+      const i = painted.indexOf('118+');
+      expect(i).toBeGreaterThanOrEqual(0);
+      expect(painted[i + 1]).toBe(t.min);
+    });
+    it(`Big (${lang}): a time that may be more is not called the fastest, a known one is`, () => {
+      const { s, painted } = draw('big', null, lang), w = s.words;
+      expect(painted).toContain(w.carJb); expect(painted).not.toContain(w.fastJb); // 118+ or 127+: who knows
+      expect(painted.some((p) => p.startsWith(w.fastSg.slice(0, 20)))).toBe(true); // 49, and the other is 97 or more (the crossing behind it may be cut)
+    });
+    it(`Strait (${lang}): the words at the top are not cut`, () => {
+      const { s, painted } = draw('strait', null, lang);
+      expect(painted).toContain(s.head);
+    });
+  }
 });
 
 describe('storyModel for the looks', () => {

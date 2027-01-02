@@ -101,8 +101,9 @@ export interface Snapshot {
   flow?: { at: string; trips: Partial<Record<string, Partial<Record<'sg' | 'bridge' | 'jb', number>>>> } | null;
   /** v1.6.14: minutes of standing cars per trip on the traffic maps, before the first checkpoint and from there to the
    *  second (null: not read), when read, and the minutes one km takes (for the bridge camera); only while the server's
-   *  switch is on. */
-  queue?: { rate: number; trips: Partial<Record<string, { at: string; before: number | null; bridge: number | null }>> } | null;
+   *  switch is on. `v` 2 (v2.2.0): the new way for long queues (drive.ts `long`); then also per trip the minutes one km took,
+   *  which rise as the road fills, and whether the road before the first checkpoint is full to the end of the maps. */
+  queue?: { rate: number; v?: 2; trips: Partial<Record<string, { at: string; before: number | null; bridge: number | null; rate?: number; open?: boolean }>> } | null;
   /** v1.6.7: the road level of each of a trip's five parts, its reads from the last 30 minutes, newest first; only while
    *  the server's switch is on. v1.8.0, only while the switch for the length is on too: `q`, for the road before the first
    *  checkpoint, the bridge and the road before the second, km slow, km jammed and km long (null: not read); `was`, the
@@ -133,7 +134,8 @@ export interface AdvisoriesDoc {
   /** taxis free for hire within 1 km of each SG checkpoint */
   taxis?: { at: string; causeway: number; second_link: number };
   /** road-speed batches: "crossing|ROAD NAME" -> [km of road into the checkpoint, km under 20 km/h] */
-  queue?: Record<string, { at: string; roads: Record<string, [number, number]> }>;
+  /** `back` (v2.2.0): LTA's speed bands on the expressway behind the end of the maps, one sign per link (lib/behind.ts) */
+  queue?: Record<string, { at: string; roads: Record<string, [number, number]>; back?: Partial<Record<Crossing, string>> }>;
   /** LTA incidents near the checkpoints over the last day (lib/alerts.ts) */
   alerts?: import('./alerts').Alert[];
   /** when LTA last answered for the alerts list */

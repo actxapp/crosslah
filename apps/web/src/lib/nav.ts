@@ -51,12 +51,11 @@ export const quickestCrossing = (causeway: number | null | undefined, secondLink
 /** shown only from this many minutes saved */
 export const SAVES_MIN = 5;
 /** "Saves 9 min" (v1.6.0): the quicker crossing and by how much, from LTA-only times; null when either is missing or
- *  the gap is under SAVES_MIN minutes. */
-export function savesMin(causeway: number | null | undefined, secondLink: number | null | undefined): { c: Crossing; min: number } | null {
+ *  the gap is under SAVES_MIN minutes, or when the quicker time itself may be more (`open`, v2.2.0). */
+export function savesMin(causeway: number | null | undefined, secondLink: number | null | undefined, open?: Partial<Record<Crossing, boolean>>): { c: Crossing; min: number } | null {
   if (causeway == null || secondLink == null) return null;
-  const gap = Math.round(Math.abs(causeway - secondLink));
-  if (gap < SAVES_MIN) return null;
-  return { c: causeway < secondLink ? 'causeway' : 'second_link', min: gap };
+  const gap = Math.round(Math.abs(causeway - secondLink)), c = causeway < secondLink ? 'causeway' : 'second_link';
+  return gap < SAVES_MIN || open?.[c] ? null : { c, min: gap };
 }
 
 /** savesMin as shown under the board: only while the board's own gap (which may include this visitor's TomTom) is

@@ -8,9 +8,10 @@ import '@fontsource/overpass/latin-900.css';
 import './gantry.css';
 import { LOOK_WORDS } from '../lib/i18n-looks';
 import { useApp } from '../lib/store';
+import { sizeOf } from '../lib/timetext';
 import type { Crossing } from '../lib/types';
 import { BoardRoad } from '../views/RoadParts';
-import { canGo, CROSSINGS, ModeIco, MODES, NoWalk, StageRest, TimeButton } from './stageParts';
+import { canGo, CROSSINGS, ModeIco, MODES, NoWalk, StageRest, Time, TimeButton } from './stageParts';
 import { StepList } from './steps';
 import type { Pieces, StageProps } from './types';
 
@@ -24,13 +25,13 @@ function Sign({ c, p }: { c: Crossing; p: StageProps }) {
         <h2>{t[c]}</h2>
         {/* the chosen way of travelling, large; the same as its button below, which is the one that is read out */}
         <div className={`ga-big lvx v${go ? a.level : 0}`} aria-hidden="true" onClick={go ? () => p.onPick(c, m) : undefined}>
-          {go ? <><p className={(a.m ?? 0) > 99 ? 'long' : undefined}><b>{a.m ?? '–'}</b> <small>{t.min}</small></p><span>{a.level ? <><i className="ga-lamp" />{t.level[a.level]}</> : null}</span></> : <span>{none}</span>}
+          {go ? <><p className={sizeOf(a)}><b><Time a={a} /></b> <small>{t.min}</small></p><span>{a.level ? <><i className="ga-lamp" />{t.level[a.level]}</> : null}</span></> : <span>{none}</span>}
         </div>
         <div className="ga-ways">
           {MODES.map((x) => {
             const b = p.answers[c][x];
             return canGo(c, x)
-              ? <TimeButton key={x} className={`ga-way lvx v${b.m == null ? 0 : b.level}`} c={c} m={x} a={b} on={p.sel.c === c && m === x} onPick={p.onPick}><ModeIco m={x} /><span><b>{b.m ?? '–'}</b> <small>{t.min}</small></span><i className="ga-lamp" /></TimeButton>
+              ? <TimeButton key={x} className={`ga-way lvx v${b.m == null ? 0 : b.level}`} c={c} m={x} a={b} on={p.sel.c === c && m === x} onPick={p.onPick}><ModeIco m={x} /><span><b><Time a={b} /></b> <small>{t.min}</small></span><i className="ga-lamp" /></TimeButton>
               : <NoWalk key={x} className="ga-way off"><ModeIco m={x} /><span>{none}</span></NoWalk>;
           })}
         </div>

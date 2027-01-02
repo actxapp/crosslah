@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { quickestCrossing, savesMin, savesShown, shownCrossing } from '../lib/nav';
 import { useApp, useHistory } from '../lib/store';
 import type { AdvisoriesDoc, Crossing, Direction, JourneyOption, Mode, RoadLevel } from '../lib/types';
@@ -16,6 +16,7 @@ import { freshItems, type FreshKey } from '../lib/fresh';
 import { freshTrip, queueNow, roadPartsFor } from '../lib/roads';
 import { BoardRoad, BothCrossings, RoadChangeLine, levelBg, levelInk, useRoadNow } from './RoadParts';
 import { bayWait, CONF_OF, crowdOf, leadsWithRange, modeRange, spreadOf } from '../lib/sure';
+import { sizeOf, spanText, timeText } from '../lib/timetext';
 import { busCrossing, WALK_MIN } from '../lib/bus';
 import { BRIDGE, busCore, driveInputs, ROAD, walkCore, type LtaDocs } from '../lib/ltaanswer';
 import { usualTotal } from '../lib/journey';
@@ -29,7 +30,7 @@ import { LiveFrame } from './LiveFrame';
 import { NextBuses } from './NextBuses';
 import { IcaPosts } from './IcaPosts';
 import { CausewayBuses, Notices, QueueLine, TaxiLine } from './Advisories';
-import { canGo, CROSSINGS, modeLabels, MODES, NoWalk, StageRest, TimeButton, useStageParts, type StagePart } from '../looks/stageParts';
+import { canGo, CROSSINGS, modeLabels, MODES, NoWalk, StageRest, Time, TimeButton, useStageParts, type StagePart } from '../looks/stageParts';
 import { GuideLinks } from './GuideLinks';
 import type { Answers, StageProps } from '../looks/types';
 import { driveParts, partLevel, quietCell } from '../lib/partlevel';
@@ -229,6 +230,8 @@ function FxCard() {
 export type Parts = { to: number; first: number; bridge: number; second: number; onward: number };
 export type Answer = {
   c: Crossing; m: number | null; lo: number | null; hi: number | null; level: Lvl;
+  /** car and motorbike (v2.2.0): the queue goes on past the road we can see, so the time is "or more" */
+  open?: boolean;
   road: number | null; checkpoints: number | null; live: string[]; hour: number;
   parts: Parts | null; reasons: Reason[];
   /** v2.0.0: how jammed each part is against its own quiet time; a part not listed is not known */
@@ -249,7 +252,7 @@ export type Answer = {
 /** "Saves 9 min" under the quicker crossing (v1.6.0): from the published data only, so the live TomTom reading never decides it. */
 export function useSaves(mode: Mode) {
   const cw = useAnswer('causeway', mode), sl = useAnswer('second_link', mode);
-  return mode === 'walk' ? null : savesMin(cw.m, sl.m);
+  return mode === 'walk' ? null : savesMin(cw.m, sl.m, { causeway: cw.open, second_link: sl.open });
 }
 
 /** tt: this visitor's TomTom reading for this crossing (used only while under 10 minutes old).
@@ -270,7 +273,7 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
     const parts = { to: drive.road, first: out ? st.sg : st.jb, bridge: st.bridge, second: out ? st.jb : st.sg, onward: 0 };
     const lv: Answer['lv'] = drive.ready ? driveParts(mode, drive, direction) : undefined;
     const spread = spreadOf(snapshot?.zones, Object.keys(h?.ciq_typical ?? {}));
-    const [lo, hi] = modeRange(m, { conf: drive.conf, ckpt: st.sg + st.jb, spread, waitMax: null }); // the bridge is ranged on confidence
+    const [lo, hi] = modeRange(m, { conf: drive.conf, ckpt: st.sg + st.jb, spread, waitMax: null, apart: drive.apart }); // the bridge is ranged on confidence
     // one length on the card: the whole queue from the maps where it is known (v1.8.0), as in "Queue to JB now"; else LTA's
     const all = queueNow(snapshot, c, direction, now, mode);
     const queue = all ? (all.km >= 0.3 ? { where: all.open ? 'least' as const : 'all' as const, km: all.km } : null) : queueLine(direction, direction === 'sg_to_jb' ? slowLocalKm(advisories, c, now) : null, bridgeKmNow(advisories, c, direction, now));
@@ -280,7 +283,7 @@ export function useAnswer(c: Crossing, mode: Mode, tt: TomTom | null = null, min
     const srcs: Answer['srcs'] = [{ k: 'lta', at: ltaAt }, { k: 'cams', at: q ? Math.min(...Object.values(q).map(([, at]) => Date.parse(at))) : null }];
     const maps = freshTrip(snapshot, c, direction, now); // v1.6.7: the road readings behind the stage bar's words
     if (maps) srcs.push({ k: 'maps', at: maps.at });
-    return { c, m, lo, hi, queue, srcs, lead: leadsWithRange({ conf: drive.conf, spread }) ? 'range' : 'number', crowd: crowdOf(spread), level: drive.ready ? drive.level : 0, road: drive.road, checkpoints: drive.checkpoints, live: drive.live, hour, parts, lv, reasons: drive.reasons, slowest: drive.ready ? drive.slowest : null, tt: fresh };
+    return { c, m, lo, hi, open: drive.open, queue, srcs, lead: leadsWithRange({ conf: drive.conf, spread, width: drive.apart ? (hi - lo) / m : 0 }) ? 'range' : 'number', crowd: crowdOf(spread), level: drive.ready ? drive.level : 0, road: drive.road, checkpoints: drive.checkpoints, live: drive.live, hour, parts, lv, reasons: drive.reasons, slowest: drive.ready ? drive.slowest : null, tt: fresh };
   }
   const docs: LtaDocs = { snapshot, advisories, cameras, network, stops, history: h };
   // bus and on foot: each checkpoint against the quietest hour of its own usual week (the minutes at its booths, no bay wait)
@@ -578,8 +581,8 @@ function Board({ answers, sel, onPick, saves, children }: StageProps) {
               const tone = ` l${v == null ? 0 : answers[c][m].level}`;
               if (!canGo(c, m)) return <NoWalk key={m} className="cell off" />;
               return (
-                <TimeButton key={m} c={c} m={m} a={answers[c][m]} on={sel.c === c && sel.m === m} onPick={onPick} className={`cell${v != null && v >= 100 ? ' w3' : ''}${tone}`}>
-                  <span key={v ?? 'none'} className="flip">{v ?? '–'}{v != null ? <small className="unit" aria-hidden="true">{t.min}</small> : null}</span>
+                <TimeButton key={m} c={c} m={m} a={answers[c][m]} on={sel.c === c && sel.m === m} onPick={onPick} className={`cell ${sizeOf(answers[c][m])}${tone}`}>
+                  <span key={timeText(answers[c][m])} className="flip"><Time a={answers[c][m]} />{v != null ? <small className="unit" aria-hidden="true">{t.min}</small> : null}</span>
                 </TimeButton>
               );
             })}
@@ -601,7 +604,7 @@ function Selected({ a, mode }: { a: Answer; mode: Mode }) {
   return (
     <section className="hero" aria-labelledby="sel-h">
       {/* read out when the choice, its time or its status changes; not the whole card each minute */}
-      <p className="sr-only" role="status">{a.m != null ? `${t[a.c]}, ${label[mode]}: ${a.lead === 'range' && a.lo != null ? `${a.lo}–${a.hi}` : a.m} ${t.min}${a.level ? `, ${t.level[a.level]}` : ''}` : ''}</p>
+      <p className="sr-only" role="status">{a.m != null ? `${t[a.c]}, ${label[mode]}: ${a.lead === 'range' && a.lo != null ? `${spanText(a)} ${t.min}` : a.open ? t.orMore(a.m) : `${a.m} ${t.min}`}${a.level ? `, ${t.level[a.level]}` : ''}` : ''}</p>
       <header>
         <h2 id="sel-h">{t[a.c]}{'\u00a0'}· {label[mode]}</h2>
         <span className="sel-tags"><StatusChip key={a.level} level={a.level} /><SourceTag live={a.live} />{a.tt && a.live.includes('tomtom') ? <span className="src-tag on tt" title={t.tomtomNote}>{t.ttTag}</span> : null}</span>
@@ -609,13 +612,13 @@ function Selected({ a, mode }: { a: Answer; mode: Mode }) {
       {a.m != null ? (
         a.lead === 'range' && a.lo != null ? (
           // unsure: the range is the answer (v1.6.0); the middle figure stays in the line for reference
-          <p className="sel-range"><strong className={a.level ? `s${a.level}` : undefined}><span key={`${a.lo}-${a.hi}`} className="flip">{a.lo}–{a.hi} {t.min}</span></strong> · {t.driveEstTag}</p>
+          <p className="sel-range"><strong className={a.level ? `s${a.level}` : undefined}><span key={spanText(a)} className="flip">{spanText(a)} {t.min}</span></strong> · {t.driveEstTag}</p>
         ) : (
-          <p className="sel-range"><strong className={a.level ? `s${a.level}` : undefined}><span key={a.m} className="flip">{a.m} {t.min}</span></strong>{a.lo != null ? <> · {a.lo}–{a.hi} · {t.driveEstTag}</> : null}</p>
+          <p className="sel-range"><strong className={a.level ? `s${a.level}` : undefined}><span key={timeText(a)} className="flip">{timeText(a)} {t.min}</span></strong>{a.lo != null ? <> · {spanText(a)} · {t.driveEstTag}</> : null}</p>
         )
       ) : null}
-      {/* when jammed, the slow end of the range said plainly: how bad it could get right now */}
-      {a.m != null && a.level >= 4 && a.hi != null && a.lead !== 'range' ? <p className="sel-worst">{t.worstNow(a.hi)}</p> : null}
+      {/* when jammed, the slow end of the range said plainly: how bad it could get right now; or that nobody can see its end */}
+      {a.m != null && a.open ? <p className="sel-worst">{t.openNow}</p> : a.m != null && a.level >= 4 && a.hi != null && a.lead !== 'range' ? <p className="sel-worst">{t.worstNow(a.hi)}</p> : null}
       {a.m != null && a.crowd ? <p className="sel-crowd muted small">{a.crowd.together ? t.crowdTogether(a.crowd.n) : t.crowdSpread(a.crowd.n)}</p> : null}
       <StageLine a={a} mode={mode} />
       <WhyChips reasons={a.reasons} />
@@ -704,7 +707,7 @@ export function OtherWay({ wait }: { wait?: string }) {
     <div className="board-other">
       <p>
         <span className="bo-h">{t.otherWay} · {t[other]}</span>
-        <span className="bo-v">{modeLabels(t)[mode]}: {times.map((a, i) => <span key={a.c}>{t[a.c]} {a.m}{'\u00a0'}{t.min}{i < times.length - 1 ? <span className="bo-dot"> · </span> : null}</span>)}{times.length ? null : <span>{wait}</span>}</span>
+        <span className="bo-v">{modeLabels(t)[mode]}: {times.map((a, i) => <Fragment key={a.c}>{i ? ' ' : null}<span>{t[a.c]} {timeText(a)}{'\u00a0'}{t.min}{i < times.length - 1 ? <span className="bo-dot"> ·</span> : null}</span></Fragment>)}{times.length ? null : <span>{wait}</span>}</span>
       </p>
       <button type="button" className="bo-switch" onClick={() => setDirection(other)}>{t.switchDir}</button>
     </div>

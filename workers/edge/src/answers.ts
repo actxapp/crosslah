@@ -1,7 +1,7 @@
 // Hourly log behind "past weeks" on the hour chart (v1.6.0): the minutes crosslah showed for each trip and mode, on
 // LTA-side data only (apps/web/src/lib/ltaanswer.ts, the very code the app runs). TomTom is never read or stored.
 import { hasQueue } from '../../../apps/web/src/lib/drive';
-import { busCore, driveInputs, ltaMinutes, withoutFlow, type LtaDocs } from '../../../apps/web/src/lib/ltaanswer';
+import { busCore, driveInputs, driveNow, ltaMinutes, withoutFlow, type LtaDocs } from '../../../apps/web/src/lib/ltaanswer';
 import { acrossMidnight, forecastAhead, usualDay } from '../../../apps/web/src/lib/planday';
 import type { Crossing, Direction, Mode, Snapshot } from '../../../apps/web/src/lib/types';
 
@@ -40,10 +40,14 @@ export const GUIDES_AT = 43;
 /** The car and motorbike time as before, and beside it with the road readings' factors (v1.6.6) and with the measured
  *  queue (v1.6.14), for the owner to compare before a switch is turned on. `flow` and `queue` come straight from
  *  road_flow() and road_queue(), whatever the switches say; `all` is road_queue() with every trip and the road further
- *  back (v1.8.0). null: nothing fresh was read for that trip. */
-export type TrialRow = { trip: string; mode: 'car' | 'moto'; hour: string; without: number; with_flow: number | null; with_queue: number | null; with_all: number | null };
+ *  back (v1.8.0); `long` is road_queue_long(), the new way for long queues, with its range and whether it may be more
+ *  (v2.2.0). null: nothing fresh was read for that trip. */
+export type TrialRow = {
+  trip: string; mode: 'car' | 'moto'; hour: string; without: number; with_flow: number | null; with_queue: number | null; with_all: number | null;
+  with_long: number | null; long_lo: number | null; long_hi: number | null; long_open: boolean | null;
+};
 
-export function trialRows(docs: Omit<LtaDocs, 'history'>, history: Record<string, LtaDocs['history']>, flow: Snapshot['flow'], queue: Snapshot['queue'], now: number, all: Snapshot['queue'] = null): TrialRow[] {
+export function trialRows(docs: Omit<LtaDocs, 'history'>, history: Record<string, LtaDocs['history']>, flow: Snapshot['flow'], queue: Snapshot['queue'], now: number, all: Snapshot['queue'] = null, long: Snapshot['queue'] = null): TrialRow[] {
   const hour = new Date(Math.floor(now / 3600_000) * 3600_000).toISOString();
   if (!docs.snapshot) return [];
   const base: Snapshot = { ...docs.snapshot, flow: null, queue: null };
@@ -53,14 +57,17 @@ export function trialRows(docs: Omit<LtaDocs, 'history'>, history: Record<string
     const at = (extra: Partial<Snapshot>): LtaDocs => ({ ...docs, snapshot: { ...base, ...extra }, history: history[trip] ?? null });
     const hasFlow = Object.keys(flow?.trips?.[trip] ?? {}).length > 0;
     const measured = (q: Snapshot['queue']) => !!q && hasQueue(driveInputs(at({ queue: q }), c, d, 'car', now));
-    const hasBase = measured(queue), hasAll = measured(all);
-    if (!hasFlow && !hasBase && !hasAll) continue;
+    const hasBase = measured(queue), hasAll = measured(all), hasLong = measured(long);
+    if (!hasFlow && !hasBase && !hasAll && !hasLong) continue;
     for (const mode of ['car', 'moto'] as const) {
       const without = ltaMinutes(at({}), c, d, mode, now);
       const with_flow = hasFlow ? ltaMinutes(at({ flow }), c, d, mode, now) : null;
       const with_queue = hasBase ? ltaMinutes(at({ queue }), c, d, mode, now) : null;
       const with_all = hasAll ? ltaMinutes(at({ queue: all }), c, d, mode, now) : null;
-      if (without != null && (with_flow != null || with_queue != null || with_all != null)) out.push({ trip, mode, hour, without, with_flow, with_queue, with_all });
+      const l = hasLong ? driveNow(at({ queue: long }), c, d, mode, now) : null;
+      if (without != null && (with_flow != null || with_queue != null || with_all != null || l)) {
+        out.push({ trip, mode, hour, without, with_flow, with_queue, with_all, with_long: l?.m ?? null, long_lo: l?.lo ?? null, long_hi: l?.hi ?? null, long_open: l?.open ?? null });
+      }
     }
   }
   return out;

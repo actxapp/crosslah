@@ -7,7 +7,7 @@ import { liveNow, overall } from '../lib/gauge';
 import { useAnswer, useDriveEstimate, type Answer } from './Home';
 import type { StoryCell, StoryInput } from '../lib/storycard';
 
-const cell = (a: Answer): StoryCell => (a.m == null ? null : { m: a.m, lo: a.lo, hi: a.hi, level: a.level });
+const cell = (a: Answer): StoryCell => (a.m == null ? null : { m: a.m, lo: a.lo, hi: a.hi, level: a.level, open: a.open });
 
 /** The picture's input, and a key that changes whenever anything on it would. */
 export function useStoryInput(): { input: Omit<StoryInput, 'lang'>; key: string } {

@@ -15,6 +15,7 @@ describe('the one sentence on top of Answer', () => {
     expect([1, 2, 3, 4, 5].map((l) => say(l, 40, 60))).toEqual(['No jam.', 'Normal traffic.', 'Jam a bit.', 'Jammed.', 'Very jammed.']);
   });
   it('within 3 minutes both are about the same', () => { expect(say(2, 36, 38)).toBe('Normal traffic. Both are about the same.'); });
+  it('a time that may be more is never "about the same" (v2.2.0)', () => { expect(sentence('en', names, { c: 'causeway', m: 60, level: 4, open: true }, 62, null)).toBe('Jammed.'); });
   it('no time: says so, and gives no advice', () => { expect(say(0, null, 30, 'second_link')).toBe('No time yet.'); });
   it('a time with no level yet: no word about the jam', () => {
     expect(say(0, 36, 50, 'causeway')).toBe('Take the Causeway.');

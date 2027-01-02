@@ -32,6 +32,7 @@ import { RAIN_URL, rainNear, type Rain } from './rain';
 import { liveOk, nextDoc, noticeNow, shown, track, type LiveDoc } from './onward';
 import { WARN_URL, johorWarnings, mrtTrouble, type Warning } from './warnings';
 import type { OnwardDoc } from '../../../apps/web/src/lib/onward';
+import { backString } from '../../../apps/web/src/lib/behind';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -474,8 +475,9 @@ async function pullTimetables(env: Env, hourly: boolean) {
 // ---------- advisories: official notices, free taxis at the checkpoints, slow traffic on the roads into them, rain ----------
 // One writer (odd minutes) for advisories.json. LTA DataMall (flood alerts are PUB's, via DataMall) + NEA rainfall (data.gov.sg).
 type Notice = { id: string; kind: 'lta' | 'mrt' | 'flood' | 'lights'; crossing: string | null; at: string; text: string };
-/** One batch of road-speed pages: "crossing|ROAD NAME" -> [km of road, km at under 20 km/h] */
-type QueueChunk = { at: string; roads: Record<string, [number, number]> };
+/** One batch of road-speed pages: "crossing|ROAD NAME" -> [km of road, km at under 20 km/h]; `back`: the speed bands on the
+ *  expressway behind the end of the maps (v2.2.0, lib/behind.ts) */
+type QueueChunk = { at: string; roads: Record<string, [number, number]>; back?: ReturnType<typeof backString> };
 type AdvDoc = {
   generated_at: string; source: string; notices: Notice[];
   taxis?: { at: string; causeway: number; second_link: number };
@@ -604,7 +606,8 @@ const QUEUE_LINKS: Record<string, number[]> = {
   causeway: [49112, 49114, 49115, 49118, 49123, 49348, 49358, 49360, 49362, 49363, 49364, 49386, 49393, 124791, 124792, 124793, 124794, 124796, 124797, 124798, 124800, 124801, 124802, 124805, 124806, 124807, 124810, 124811, 124812, 124815, 124817, 124818, 124820, 124822, 124824, 124828, 124829, 124831, 124837, 124838, 124839, 124843, 124864, 124867, 124872, 124879, 124880, 124881, 124889, 124892, 124894, 124895, 124896, 124898, 124899, 124900, 124903, 124904, 124905, 124906, 124915, 124918, 124919, 124920, 124923, 124926, 124927, 124928, 124929, 124944, 124945, 124948, 124951, 124959, 124986, 124992, 125008, 125012, 125015, 125017, 125018, 125027, 125037, 125042, 125043, 125064, 125070, 125077, 125172, 125428, 125592, 125593, 125612, 125665, 125734, 125767, 125769, 125771, 125772, 125775, 125776, 125790, 125794, 125840, 125915, 125959, 125961, 126020, 126045, 126092, 126119, 126293, 126450, 126463, 143383, 143388, 143389, 143390, 143406, 143415, 143423, 143425, 143456, 143487, 143514, 143562, 143589, 143596, 143597, 143630, 143636, 164268, 165779, 165780, 166590, 169200, 169202, 169322, 169454, 169455, 169456, 173059, 173067, 177375, 177376, 177405, 177579, 177582, 177802, 177803, 178915, 179538],
   second_link: [25034, 25065, 25066, 25112, 25117, 25143, 25150, 25152, 25163, 25168, 25169, 25311, 25355, 25389, 25485, 25543, 25555, 25648, 25695, 26806, 26812, 27467, 27632, 27647, 27724, 27767, 27883, 28029, 28253, 28274, 28375, 28434, 28630, 28843, 28849, 28857, 29021, 29274, 29276, 29289, 29300, 29621, 29624, 29625, 29633, 29635, 29646, 29647, 29649, 29665, 29695, 29950, 29963, 29967, 30027, 30057, 30062, 30103, 48469, 48684, 48702, 48711, 48764, 48796, 48799, 49041, 49043, 50480, 52346, 64158, 162856, 162857, 163824, 163826, 163828, 163849, 163864, 163878, 163886, 163896, 163914, 163916, 163940, 163941, 163942, 164074, 164077, 164081, 164083, 164085, 164089, 164096, 164099, 164100, 164105, 164115, 164116, 164134, 164137, 164140, 164141, 175294, 175914, 177717, 179522],
 };
-const QUEUE_PAGES: [number, number, number][] = [[33, 25034, 25389], [34, 25485, 25695], [36, 26806, 27883], [37, 28029, 28375], [38, 28434, 29021], [39, 29274, 30103], [65, 48469, 48469], [66, 48684, 49123], [67, 49348, 49393], [68, 50480, 50480], [70, 52346, 52346], [88, 64158, 64158], [164, 124791, 124959], [165, 124986, 125612], [166, 125665, 126463], [191, 143383, 143562], [192, 143589, 143636], [219, 162856, 162857], [220, 163824, 163942], [221, 164074, 164268], [223, 165779, 165780], [224, 166590, 166590], [228, 169200, 169456], [232, 173059, 173067], [235, 175294, 175914], [237, 177375, 177405], [238, 177579, 177803], [239, 178915, 178915], [240, 179522, 179538]];
+const QUEUE_PAGES: [number, number, number][] = [[33, 25034, 25420], [34, 25485, 25695], [36, 26761, 27883], [37, 27946, 28375], [38, 28434, 29021], [39, 29274, 30103], [65, 48376, 48524], [66, 48684, 49195], [67, 49210, 49393], [68, 50480, 50480], [70, 52346, 52346], [88, 64158, 64158], [164, 124791, 124959], [165, 124986, 125612], [166, 125665, 126463], [191, 143383, 143562], [192, 143589, 143636], [219, 162856, 162857], [220, 163824, 163942], [221, 164074, 164268], [223, 165779, 165780], [224, 166590, 166590], [228, 169200, 169456], [232, 173059, 173067], [235, 175294, 175914], [237, 177375, 177405], [238, 177579, 177803], [239, 178915, 178915], [240, 179522, 179538],
+  [35, 26515, 26635]]; // last, so the others stay in their batches: the AYE behind the maps (lib/behind.ts); 30 pages, never over 4 in a batch
 
 const QUEUE_CHUNKS = 8; // a full pass over QUEUE_PAGES every 8 odd minutes (~16 min), ≤ 4 pages per run
 const WANTED = new Map<number, string>(Object.entries(QUEUE_LINKS).flatMap(([c, ids]) => ids.map((id) => [id, c] as [number, string])));
@@ -614,11 +617,13 @@ async function queueChunk(env: Env, k: number): Promise<QueueChunk> {
   const get = async (p: number) => (await ltaJson<{ value: Link[] }>(env, `v4/TrafficSpeedBands?$skip=${p * 500}`)).value ?? [];
   const roads: Record<string, [number, number]> = {};
   const seen = new Set<number>();
+  const all: Link[] = [];
   for (const [p, lo, hi] of QUEUE_PAGES.filter((_, i) => i % QUEUE_CHUNKS === k)) {
     let links = await get(p);
     const first = Number(links[0]?.LinkID), last = Number(links[links.length - 1]?.LinkID);
     if (links.length && last < hi) links = links.concat(await get(p + 1)); // LTA added links before ours
     if (links.length && first > lo && p > 0) links = links.concat(await get(p - 1)); // or removed some
+    all.push(...links);
     for (const l of links) {
       const id = Number(l.LinkID), c = WANTED.get(id);
       if (!c || seen.has(id)) continue;
@@ -630,7 +635,7 @@ async function queueChunk(env: Env, k: number): Promise<QueueChunk> {
     }
   }
   for (const r of Object.values(roads)) { r[0] = Math.round(r[0] * 100) / 100; r[1] = Math.round(r[1] * 100) / 100; }
-  return { at: new Date().toISOString(), roads };
+  return { at: new Date().toISOString(), roads, back: backString(all) };
 }
 
 /** Crawl share on the Singapore half of each bridge, per direction (bands.ts). Reads 4 pages; if LTA has shifted
@@ -708,12 +713,13 @@ async function logForecasts(env: Env) {
 }
 
 /** Hourly (v1.6.6): the trial. The car and motorbike times as they are, and beside them with the road readings' factors
- *  and with the measured queue, as it was and on every trip (v1.8.0), whatever the switches say (answers.ts trialRows). */
+ *  and with the measured queue, as it was, on every trip (v1.8.0) and the new way for long queues (v2.2.0), whatever the
+ *  switches say (answers.ts trialRows). */
 async function logTrial(env: Env) {
   const read = (fn: string, args?: unknown) => rpc(env, fn, args).then((r) => r.json()).catch((e) => { console.error(`${fn}:`, e instanceof Error ? e.name : 'error'); return null; });
-  const [{ docs, history }, flow, queue, all] = await Promise.all([
-    ltaDocs(env), read('road_flow'), read('road_queue', { p_all: false }), read('road_queue', { p_all: true })]);
-  const trial = trialRows(docs as never, history as never, flow as never, queue as never, Date.now(), all as never);
+  const [{ docs, history }, flow, queue, all, long] = await Promise.all([
+    ltaDocs(env), read('road_flow'), read('road_queue', { p_all: false }), read('road_queue', { p_all: true }), read('road_queue_long')]);
+  const trial = trialRows(docs as never, history as never, flow as never, queue as never, Date.now(), all as never, long as never);
   if (trial.length) await rpc(env, 'log_answer_trial', { p: trial });
 }
 

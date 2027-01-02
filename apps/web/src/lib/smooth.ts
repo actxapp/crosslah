@@ -42,7 +42,7 @@ export function smoothEstimate(key: string, target: DriveEstimate, now: number, 
   const checkpoints = s.sg + s.bridge + s.jb, total = s.road + checkpoints;
   const quiet = (target.road + target.checkpoints) / target.ratio;
   const ratio = total / quiet;
-  const [lo, hi] = rangeOf(total, target.conf);
+  const [lo, hi] = rangeOf(total, target.conf, target.apart);
   return { ...target, road: s.road, checkpoints, stages: { sg: s.sg, bridge: s.bridge, jb: s.jb }, lo, hi, ratio, level: levelOf(ratio) };
 }
 

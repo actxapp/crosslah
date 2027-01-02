@@ -47,6 +47,27 @@ describe('storyModel', () => {
     expect(s.dirs[1].rows[1].word).toBe('Quiet');
     expect(row.cells[2]).toEqual({ m: 80, lo: null, hi: null, level: 3 });
   });
+  it('a time that may be more says so everywhere, and has no worst case (v2.2.0)', () => {
+    const cells = JSON.parse(JSON.stringify(busy.cells)) as StoryInput['cells'];
+    cells.sg_to_jb.causeway.car = { ...c(114, 5, 98, 132)!, open: true }; cells.sg_to_jb.causeway.moto = { ...c(91, 5, 78, 105)!, open: true };
+    for (const lang of ['en', 'ms', 'zh', 'ta'] as const) {
+      const s = storyModel({ ...busy, lang, cells }, DICTS[lang])!;
+      expect(s.line).toContain('114'); expect(s.line).not.toContain('132'); expect(s.line).toBe(STORY_WORDS[lang].storyOpen(STORY_WORDS[lang].storyTrip(DICTS[lang].causeway, 'sg_to_jb', 'car'), 114));
+      expect(s.cars.map((x) => x.open)).toEqual([true, false, false, false]);
+      expect(s.ranges.moto).toEqual([16, 91, true]); expect(s.ranges.bus).toEqual([30, 80]);
+      expect(s.fast.sg_to_jb).toMatchObject({ m: 45, open: false });
+      expect(s.dirs[0].rows[0].cells[0]).toMatchObject({ m: 114, open: true });
+    }
+    expect(storyModel({ ...busy, cells }, en)!.line).toBe('Causeway into JB by car: 114 min or more');
+  });
+  it('a time that may be more is told before a longer one that is known, and nothing is called the slowest (v2.2.0)', () => {
+    const cells = JSON.parse(JSON.stringify(busy.cells)) as StoryInput['cells'];
+    cells.sg_to_jb.causeway.car = { ...c(114, 5, 98, 132)!, open: true }; cells.sg_to_jb.second_link.car = c(125, 5, 110, 140);
+    expect(storyModel({ ...busy, cells }, en)!.line).toBe('Causeway into JB by car: 114 min or more');
+    cells.sg_to_jb.causeway.car = { ...c(130, 5, 98, 150)!, open: true }; cells.sg_to_jb.causeway.moto = { ...c(91, 5, 78, 105)!, open: true };
+    expect(storyModel({ ...busy, cells }, en)!.line).toBe('Causeway into JB by car: 130 min or more'); // the longest of the open ones
+    for (const lang of ['en', 'ms', 'zh', 'ta'] as const) expect(STORY_WORDS[lang].storyOpen('X', 114)).not.toContain(STORY_WORDS[lang].storySlowest('X', 114).split(/[:：]/)[0]!);
+  });
   it('very jammed heads the card, and a row takes its busiest of levels 2 and 4', () => {
     const s = storyModel({ ...busy, gauge: { ratio: 3.8, level: 5 } }, en)!;
     expect(s.head).toBe('Very jammed right now');

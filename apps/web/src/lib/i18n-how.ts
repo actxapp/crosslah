@@ -20,6 +20,7 @@ const en = {
       'Nobody measures car queues inside the checkpoints, so the result is a range marked as an estimate. Use the cameras to check the actual queue.',
       'crosslah! also reads public traffic maps every 5 minutes to judge how slow each road is, and shows the road part by part, or the km of queue before the booths, in the trip card.',
       'Where the traffic maps, or LTA\'s camera on the Causeway, show how long the car queue is, the driving time can use that length directly, at walking pace. It then counts more than the usual time and the buses.',
+      'When the queue fills the whole road we can see, each kilometre can count for more time, and LTA\'s speeds further back on the BKE and the AYE can add the queue they see. If it may go on even further, the time can say "or more", such as "114+". The range can be wider when the sources do not agree.',
     ] },
     { h: 'After you cross', p: [
       'After the JB checkpoint, crosslah! shows the next bus or train to the place you pick; after Woodlands, the next bus to the MRT and the way to your home station. Bus and train times in Johor come from the official timetables on data.gov.my, looked up twice a day. Bus times at Woodlands are LTA\'s live ones. MRT and LRT times come from LTA\'s timetable and are always "about".',
@@ -60,6 +61,7 @@ const ms: HowDoc = {
       'Tiada siapa mengukur barisan kereta di dalam pusat pemeriksaan, jadi hasilnya ialah julat yang ditanda sebagai anggaran. Gunakan kamera untuk melihat barisan sebenar.',
       'crosslah! juga membaca peta trafik awam setiap 5 minit untuk menilai sejauh mana perlahannya setiap jalan, dan menunjukkan jalan bahagian demi bahagian, atau berapa km barisan sebelum kaunter, dalam kad perjalanan.',
       'Apabila peta trafik, atau kamera LTA di Tambak, menunjukkan berapa panjang barisan kereta, masa memandu boleh menggunakan panjang itu terus, pada kelajuan berjalan kaki. Ia kemudian dikira lebih berat daripada masa biasa dan bas.',
+      'Apabila barisan memenuhi seluruh jalan yang kami nampak, setiap kilometer boleh dikira lebih lama, dan kelajuan LTA lebih jauh di belakang di BKE dan AYE boleh menambah barisan yang dilihatnya. Jika barisan mungkin bersambung lebih jauh lagi, masa boleh ditulis "atau lebih", seperti "114+". Julat boleh menjadi lebih lebar apabila sumber tidak sepadan.',
     ] },
     { h: 'Selepas melintas', p: [
       'Selepas pemeriksaan JB, crosslah! menunjukkan bas atau tren seterusnya ke tempat yang anda pilih; selepas Woodlands, bas seterusnya ke MRT dan jalan ke stesen rumah anda. Masa bas dan tren di Johor datang daripada jadual waktu rasmi di data.gov.my, disemak dua kali sehari. Masa bas di Woodlands ialah masa langsung LTA. Masa MRT dan LRT datang daripada jadual waktu LTA dan sentiasa "kira-kira".',
@@ -99,6 +101,7 @@ const zh: HowDoc = {
       '没有人测量关卡内的汽车排队，因此结果以范围显示并标为估计。请通过摄像头查看实际排队情况。',
       'crosslah! 也会每 5 分钟读取公开的交通地图，判断每条路有多慢，并在行程卡中逐段显示路况，或显示检查亭前排队有多少公里。',
       '当交通地图或 LTA 在长堤的摄像头显示车龙有多长时，驾车时间可以直接按这个长度、以步行速度计算，权重高于平常时间和巴士数据。',
+      '当车龙占满我们看得到的整段路时，每公里可能会按更长的时间计算，LTA 在 BKE 和 AYE 更后方的车速也可能补上它看到的车龙。如果车龙可能还要更长，时间可能会写成“或更久”，例如“114+”。各来源不一致时，范围可能会更宽。',
     ] },
     { h: '过关之后', p: [
       '过了新山关卡，crosslah! 会显示去您所选地点的下一班巴士或火车；过了兀兰关卡，会显示去地铁站的下一班巴士，以及回家车站的路线。柔佛的巴士和火车时间来自 data.gov.my 的官方时刻表，每天核对两次。兀兰的巴士时间是 LTA 的实时数据。地铁和轻轨时间来自 LTA 的时刻表，一律是“大约”。',
@@ -138,6 +141,7 @@ const ta: HowDoc = {
       'சோதனைச் சாவடிகளுக்குள் கார் வரிசையை யாரும் அளவிடுவதில்லை, எனவே முடிவு மதிப்பீடு எனக் குறிக்கப்பட்ட வரம்பாகக் காட்டப்படுகிறது. உண்மையான வரிசையைப் பார்க்க கேமராக்களைப் பயன்படுத்துங்கள்.',
       'ஒவ்வொரு சாலையும் எவ்வளவு மெதுவாக உள்ளது என்பதை அறிய crosslah! ஒவ்வொரு 5 நிமிடமும் பொது போக்குவரத்து வரைபடங்களையும் படிக்கிறது; பயண அட்டையில் சாலையைப் பகுதி பகுதியாகவோ, வரிசையை கி.மீ-இலோ காட்டுகிறது.',
       'போக்குவரத்து வரைபடங்களோ காஸ்வேயில் உள்ள LTA கேமராவோ கார் வரிசை எவ்வளவு நீளம் என்பதைக் காட்டும்போது, ஓட்டும் நேரம் அந்த நீளத்தை நேரடியாக, நடை வேகத்தில் கணக்கிடலாம். அப்போது வழக்கமான நேரத்தையும் பேருந்துகளையும் விட அதற்கு அதிக எடை.',
+      'நாங்கள் பார்க்கும் சாலை முழுவதும் வரிசை நிரம்பும்போது, ஒவ்வொரு கிலோமீட்டருக்கும் கூடுதல் நேரம் கணக்கிடப்படலாம்; BKE, AYE-இல் இன்னும் பின்னால் LTA காட்டும் வேகங்கள் அங்குள்ள வரிசையையும் சேர்க்கலாம். வரிசை அதையும் தாண்டி நீளக்கூடும் என்றால், நேரம் "114+" போல "அல்லது கூடுதல்" என்று காட்டப்படலாம். ஆதாரங்கள் ஒத்துப்போகாதபோது வரம்பு அகலமாகலாம்.',
     ] },
     { h: 'எல்லையைக் கடந்த பிறகு', p: [
       'JB சோதனைச் சாவடிக்குப் பிறகு, நீங்கள் தேர்ந்தெடுக்கும் இடத்திற்கான அடுத்த பேருந்து அல்லது ரயிலை crosslah! காட்டுகிறது; Woodlands-க்குப் பிறகு, MRT-க்கான அடுத்த பேருந்தையும் உங்கள் வீட்டு நிலையத்திற்கான வழியையும் காட்டுகிறது. ஜொகூரின் பேருந்து, ரயில் நேரங்கள் data.gov.my-இல் உள்ள அதிகாரபூர்வ கால அட்டவணைகளிலிருந்து வருகின்றன; அவை நாளுக்கு இருமுறை சரிபார்க்கப்படுகின்றன. Woodlands பேருந்து நேரங்கள் LTA-வின் நேரலை நேரங்கள். MRT, LRT நேரங்கள் LTA-வின் கால அட்டவணையிலிருந்து வருகின்றன; அவை எப்போதும் "சுமார்" தான்.',

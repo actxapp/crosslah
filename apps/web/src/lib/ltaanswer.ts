@@ -4,6 +4,7 @@ import type { AdvisoriesDoc, CamerasDoc, Crossing, Direction, HistoryDoc, Mode, 
 import { bikesFew, bridgeCrawlNow, camsAge, checkpointJams, crowdNow, estimateDrive, floorsOf, jamSigns, slowLocalKm, type DriveInputs } from './drive';
 import { adjustBus, busCrossing, walkParts } from './bus';
 import { effectiveDow, holidayFactor } from './holidays';
+import { behindMaps } from './behind';
 
 export type LtaDocs = {
   snapshot: Snapshot | null; advisories: AdvisoriesDoc | null; cameras: CamerasDoc | null;
@@ -15,12 +16,18 @@ export const ROAD: Record<Crossing, [string, string]> = { causeway: ['bke_woodla
 export const BRIDGE: Record<Direction, string> = { sg_to_jb: 'cw_bus_sg_jb', jb_to_sg: 'cw_bus_jb_sg' };
 
 /** The snapshot without the road readings: for what must stay on LTA-side data alone ("past weeks"). An empty `queue`
- *  stays while its switch is on, because the bridge camera's queue is LTA's (v1.6.14). */
-export const withoutFlow = (s: Snapshot | null): Snapshot | null => (s ? { ...s, flow: null, queue: s.queue ? { ...s.queue, trips: {} } : null } : null);
+ *  stays while its switch is on, because the bridge camera's queue is LTA's (v1.6.14); never the new way for long queues
+ *  (v2.2.0), so past weeks stay comparable. */
+export const withoutFlow = (s: Snapshot | null): Snapshot | null => (s ? { ...s, flow: null, queue: s.queue ? { rate: s.queue.rate, trips: {} } : null } : null);
 
 /** v1.6.14: LTA's bridge camera (2701) sees the whole Causeway. Cars, lorries and buses towards Singapore in one frame:
  *  1 to 4 with no queue, about 26 with all lanes full (frames looked at 23-27 Dec 2026). */
 const BRIDGE_CAM = { id: '2701', empty: 4, full: 26, km: 1.66 } as const;
+
+/** v2.2.0: km of queue LTA must see behind the maps before its end there counts; with less, the two simply differ */
+const SEEN_KM = 0.2;
+/** slow road counts this much of jammed road, as in road_queue_long() */
+const SLOW_SHARE = 0.35;
 
 /** Everything estimateDrive needs for this trip now, from the docs. The live TomTom reading is not in here (ttDelay/ttParts null):
  *  the app adds this visitor's own reading afterwards. */
@@ -48,8 +55,13 @@ export function driveInputs(d: LtaDocs, c: Crossing, direction: Direction, mode:
   const flow = snapshot?.flow?.trips?.[`${c}_${direction}`] ?? null;
   const line = snapshot?.queue?.trips?.[`${c}_${direction}`] ?? null, rate = snapshot?.queue?.rate ?? 0;
   const cam = c === 'causeway' && direction === 'jb_to_sg' && rate > 0 ? cameras?.counts?.[BRIDGE_CAM.id]?.sg ?? null : null;
+  // v2.2.0: a queue that fills the road to the end of the maps goes on with LTA's own speeds, where LTA has them
+  const long = snapshot?.queue?.v === 2, full = long && !!line?.open;
+  const back = full && direction === 'sg_to_jb' ? behindMaps(advisories, c, now) : null;
+  const more = back && line?.before != null ? (line.rate ?? rate) * (back.jam + SLOW_SHARE * back.slow) : 0;
   return {
-    crossing: c, direction, mode,
+    crossing: c, direction, mode, long,
+    open: full && !(back?.end && back.jam + back.slow >= SEEN_KM),
     F: quietest > 0 ? usualNow / quietest : null,
     roadNow: direction === 'sg_to_jb' ? road?.[ROAD[c][0]]?.[0] ?? null : null,
     roadUsualLta: direction === 'sg_to_jb' ? road?.[ROAD[c][0]]?.[1] ?? null : null,
@@ -78,7 +90,7 @@ export function driveInputs(d: LtaDocs, c: Crossing, direction: Direction, mode:
     ttDelay: null,
     ttParts: null,
     flow,
-    queue: line ? { before: line.before, bridge: line.bridge } : null,
+    queue: line ? { before: line.before != null ? line.before + more : null, bridge: line.bridge } : null,
     camQueue: cam ? rate * BRIDGE_CAM.km * Math.min(1, Math.max(0, (cam[0] - BRIDGE_CAM.empty) / (BRIDGE_CAM.full - BRIDGE_CAM.empty))) : null,
   };
 }
@@ -116,12 +128,15 @@ export function busCore(d: LtaDocs, c: Crossing, direction: Direction, now: numb
   return { head, j, adj, parts, m, ciq, door: adj.mins.reduce((a, x) => a + x, 0) };
 }
 
+/** The drive from the docs alone (before easing): the minutes, their range, and whether it may be more (v2.2.0); or null. */
+export function driveNow(d: LtaDocs, c: Crossing, direction: Direction, mode: 'car' | 'moto', now: number): { m: number; lo: number; hi: number; open: boolean } | null {
+  if (!d.history || !d.snapshot) return null;
+  const e = estimateDrive(driveInputs(d, c, direction, mode, now));
+  return { m: Math.max(1, Math.round(e.road + e.checkpoints)), lo: e.lo, hi: e.hi, open: e.open };
+}
+
 /** The minutes the app's board would show for this trip and mode on LTA data alone (before easing), or null. */
 export function ltaMinutes(d: LtaDocs, c: Crossing, direction: Direction, mode: Mode, now: number): number | null {
-  if (mode === 'car' || mode === 'moto') {
-    if (!d.history || !d.snapshot) return null;
-    const e = estimateDrive(driveInputs(d, c, direction, mode, now));
-    return Math.max(1, Math.round(e.road + e.checkpoints));
-  }
+  if (mode === 'car' || mode === 'moto') return driveNow(d, c, direction, mode, now)?.m ?? null;
   return (mode === 'walk' ? walkCore(d, c, direction, now) : busCore(d, c, direction, now))?.m ?? null;
 }

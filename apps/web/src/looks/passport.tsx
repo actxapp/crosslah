@@ -13,10 +13,11 @@ import { LOOK_WORDS } from '../lib/i18n-looks';
 import type { Level } from '../lib/levels';
 import { machineLines, PASSPORT_WORDS } from '../lib/passportwords';
 import { useApp } from '../lib/store';
+import { sizeOf, spanText } from '../lib/timetext';
 import type { Crossing } from '../lib/types';
 import { LiveFrame } from '../views/LiveFrame';
 import { BoardRoad } from '../views/RoadParts';
-import { canGo, CROSSINGS, Headline, ModeIco, modeLabels, MODES, NoWalk, StageRest, TimeButton, useStageParts } from './stageParts';
+import { canGo, CROSSINGS, Headline, ModeIco, modeLabels, MODES, NoWalk, StageRest, Time, TimeButton, useStageParts } from './stageParts';
 import type { Pieces, StageProps, StepsProps } from './types';
 
 const LOC = { en: 'en-SG', ms: 'ms-MY', zh: 'zh-CN', ta: 'ta-SG' } as const;
@@ -47,8 +48,8 @@ function Stage(p: StageProps) {
         <div className="pa-id">
           <Photo c={c} />
           <dl>
-            <div className="pa-time"><dt>{w.time}</dt><dd className={(a.m ?? 0) > 99 ? 'long' : undefined}>{go ? <><b>{a.m ?? '–'}</b> {t.min}</> : t.walkCausewayOnly}</dd></div>
-            {go && a.m != null && a.lo != null ? <div><dt>{w.could}</dt><dd>{a.lo}–{a.hi} {t.min}</dd></div> : null}
+            <div className="pa-time"><dt>{w.time}</dt><dd className={sizeOf(a)}>{go ? <><b><Time a={a} /></b> {t.min}</> : t.walkCausewayOnly}</dd></div>
+            {go && a.m != null && a.lo != null ? <div><dt>{w.could}</dt><dd>{spanText(a)} {t.min}</dd></div> : null}
             {a.queue ? <div><dt>{w.queue}</dt><dd>{t.queueKm(a.queue.km, a.queue.where)}</dd></div> : null}
             {slow ? <div><dt>{w.slowest}</dt><dd>{slow}</dd></div> : null}
           </dl>
@@ -68,7 +69,7 @@ function Stage(p: StageProps) {
       {/* the other crossing; the same as its button among the tickets below */}
       {b ? (
         <div className="pa-page pa-two" onClick={() => p.onPick(o, m)}>
-          <header><div><h2>{t[o]}{'\u00a0'}· {label[m]}</h2><p className={`pa-num${(b.m ?? 0) > 99 ? ' long' : ''}`}><b>{b.m ?? '–'}</b> {t.min}</p>{m !== 'walk' ? <BoardRoad c={o} mode={m} /> : null}</div><Stamp level={b.m == null ? 0 : b.level} at={at} /></header>
+          <header><div><h2>{t[o]}{'\u00a0'}· {label[m]}</h2><p className={`pa-num ${sizeOf(b)}`}><b><Time a={b} /></b> {t.min}</p>{m !== 'walk' ? <BoardRoad c={o} mode={m} /> : null}</div><Stamp level={b.m == null ? 0 : b.level} at={at} /></header>
         </div>
       ) : null}
       <div className="pa-tickets">
@@ -80,7 +81,7 @@ function Stage(p: StageProps) {
             {CROSSINGS.map((k) => {
               const v = p.answers[k][x];
               return canGo(k, x)
-                ? <TimeButton key={k} className={`pa-fare lvx v${v.m == null ? 0 : v.level}`} c={k} m={x} a={v} on={c === k && m === x} onPick={p.onPick}><span><b>{v.m ?? '–'}</b> {t.min}</span>{v.m != null && v.level ? <em>{t.level[v.level]}</em> : null}</TimeButton>
+                ? <TimeButton key={k} className={`pa-fare lvx v${v.m == null ? 0 : v.level}`} c={k} m={x} a={v} on={c === k && m === x} onPick={p.onPick}><span><b><Time a={v} /></b> {t.min}</span>{v.m != null && v.level ? <em>{t.level[v.level]}</em> : null}</TimeButton>
                 : <NoWalk key={k} className="pa-fare off">{LOOK_WORDS[lang].noWalk}</NoWalk>;
             })}
           </div>

@@ -872,3 +872,88 @@ describe('queue length from the camera and the traffic maps (v1.6.14)', () => {
     expect(estimateDrive({ ...back, queue: { before: NaN, bridge: -3 }, camQueue: NaN })).toEqual(estimateDrive(back));
   });
 });
+
+describe('long queues told honestly (v2.2.0)', () => {
+  const base: DriveInputs = { crossing: 'causeway', direction: 'sg_to_jb', mode: 'car', F: 1.5, roadNow: null, slowKmLocal: null, jbKmh: null, bridge: null, long: true };
+  const sl: DriveInputs = { ...base, crossing: 'second_link' };
+  const sum = (i: DriveInputs) => { const e = estimateDrive(i); return e.road + e.checkpoints; };
+  const PARTS = ['sg', 'bridge', 'jb'] as const;
+
+  it('has no ceiling: more queue is always more time', () => {
+    for (const mode of ['car', 'moto'] as const) for (const jams of [null, { sg: 2, jb: 2 } as const]) {
+      let last = 0;
+      for (const q of [0, 10, 30, 45, 70, 110, 160]) { const x = sum({ ...base, mode, jams, queue: { before: q, bridge: q / 2 } }); expect(x, `${mode} ${q}`).toBeGreaterThan(last); last = x; }
+    }
+    // as it was without the switch
+    expect(sum({ ...base, long: false, queue: { before: 30, bridge: 30 } })).toBe(sum({ ...base, long: false, queue: { before: 90, bridge: 90 } }));
+  });
+  it("agrees with ICA's notices: two hours with the way full to BKE Exit 10A, three with the Second Link full onto the AYE", () => {
+    const woodlands = { ...base, open: true, queue: { before: 1.8 * 25, bridge: 1.68 * 25 } }, tuas = { ...sl, open: true, queue: { before: 1.46 * 25, bridge: 4.67 * 25 } };
+    expect(sum(woodlands)).toBeGreaterThan(105); expect(sum({ ...woodlands, jams: { sg: 2, jb: 2 } })).toBeGreaterThan(125);
+    expect(sum({ ...woodlands, jams: { sg: 2, jb: 2 } })).toBeLessThan(150);
+    expect(sum(tuas)).toBeGreaterThan(165); expect(sum(tuas)).toBeLessThan(215);
+  });
+  it('a jam LTA reports never pulls a part under the queue measured there', () => {
+    const q = { before: 80, bridge: 10 };
+    for (const sg of [1, 2] as const) expect(estimateDrive({ ...base, queue: q, jams: { sg, jb: 0 } }).stages.sg).toBeGreaterThanOrEqual(estimateDrive({ ...base, queue: q }).stages.sg);
+    expect(estimateDrive({ ...base, queue: { before: 5, bridge: 0 }, jams: { sg: 2, jb: 0 } }).stages.sg).toBeGreaterThan(estimateDrive({ ...base, queue: { before: 5, bridge: 0 } }).stages.sg); // a short one: as before, upwards
+  });
+  it("a jam LTA reports gives motorbikes their own share of the measured queue, not the cars'", () => {
+    // queues longer than the jam time itself: the report pulls towards the queue, which is shorter for a motorbike
+    for (const before of [60, 80, 136]) for (const sg of [1, 2] as const) {
+      const rise = (mode: 'car' | 'moto') => {
+        const q: DriveInputs = { ...base, mode, queue: { before, bridge: 42 } };
+        return estimateDrive({ ...q, jams: { sg, jb: 0 } }).stages.sg - estimateDrive(q).stages.sg;
+      };
+      expect(rise('moto'), `${before} min, level ${sg}`).toBeGreaterThan(0);
+      expect(rise('moto'), `${before} min, level ${sg}`).toBeLessThan(rise('car'));
+    }
+  });
+  it('the usual counts half where the queue is measured: a bad usual hour with no queue comes down further', () => {
+    const night = { ...base, F: 4, queue: { before: 0, bridge: 0 } };
+    expect(sum(night)).toBeLessThan(sum({ ...night, long: false }) - 5);
+  });
+  it('an open queue only ever raises a part, and the estimate says it is open', () => {
+    for (const mode of ['car', 'moto'] as const) for (const F of [1, 2, 4]) for (const jams of [null, { sg: 2, jb: 2 } as const]) for (const before of [5, 20, 40]) {
+      const i: DriveInputs = { ...base, mode, F, jams, roadNow: 14, bridge: [5, 2], queue: { before, bridge: 3 } };
+      const open = estimateDrive({ ...i, open: true }), shut = estimateDrive(i), none = estimateDrive({ ...i, queue: null });
+      expect(open.road).toBeCloseTo(Math.max(shut.road, none.road));
+      for (const p of PARTS) expect(open.stages[p]).toBeCloseTo(Math.max(shut.stages[p], none.stages[p]));
+      expect(open.open).toBe(true); expect(shut.open).toBe(false);
+      expect(open.lo).toBeLessThanOrEqual(open.road + open.checkpoints);
+    }
+  });
+  it('is not open without the switch, or when the reading is gone', () => {
+    const i: DriveInputs = { ...base, open: true, queue: { before: 20, bridge: 3 } };
+    expect(estimateDrive({ ...i, long: false }).open).toBe(false);
+    expect(estimateDrive({ ...i, ages: { queue: 20 } }).open).toBe(false);
+    expect(estimateDrive({ ...i, queue: { before: null, bridge: 3 } }).open).toBe(false);
+  });
+  it('few motorbikes in the cameras: the queue is the cars\', so their time is not "or more"', () => {
+    const i: DriveInputs = { ...base, mode: 'moto', open: true, queue: { before: 20, bridge: 3 } };
+    expect(estimateDrive(i).open).toBe(true); expect(estimateDrive({ ...i, bikesFew: true }).open).toBe(false); expect(estimateDrive({ ...i, mode: 'car', bikesFew: true }).open).toBe(true);
+  });
+  it('does not jump as the last reading of the queue fades out', () => {
+    for (const extra of [{ open: true }, { open: false }]) for (const jams of [null, { sg: 2, jb: 2 } as const]) {
+      const at = (a: number) => sum({ ...base, F: 3, jams, ...extra, queue: { before: 60, bridge: 20 }, ages: { queue: a } });
+      expect(Math.abs(at(19.99) - at(20))).toBeLessThan(0.5); // steep near the end, but no step
+      expect(Math.abs(at(10.01) - at(10))).toBeLessThan(0.5);
+    }
+  });
+  it('the range is narrow when the sources agree, wide where they do not, and never without the number', () => {
+    const same = { ...base, F: 1, roadNow: 9, queue: { before: 0, bridge: 0 } }, a = estimateDrive(same), old = estimateDrive({ ...same, long: false });
+    expect(a.hi - a.lo).toBeLessThan(old.hi - old.lo);
+    // LTA says jammed, the maps say clear: wider above than below
+    const b = estimateDrive({ ...base, F: 1, queue: { before: 2, bridge: 0 }, jams: { sg: 2, jb: 0 } }), t = b.road + b.checkpoints;
+    expect((b.hi - b.lo) / t).toBeGreaterThan((a.hi - a.lo) / (a.road + a.checkpoints) + 0.15);
+    expect(b.hi - t).toBeGreaterThan(t - b.lo);
+    // nothing live: as wide as before
+    const quiet = estimateDrive({ ...base, queue: null }), was = estimateDrive({ ...base, queue: null, long: false });
+    expect([quiet.lo, quiet.hi]).toEqual([was.lo, was.hi]);
+  });
+  it('without the switch nothing changes, whatever else is set', () => {
+    const i: DriveInputs = { ...base, long: undefined, F: 2, roadNow: 14, jams: { sg: 2, jb: 0 }, queue: { before: 22, bridge: 9 } };
+    expect(estimateDrive({ ...i, open: true, long: false })).toEqual(estimateDrive(i));
+    expect(rangeOf(50, 0.8)).toEqual([44, 62]);
+  });
+});

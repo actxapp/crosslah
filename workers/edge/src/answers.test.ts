@@ -91,6 +91,19 @@ describe('queue length: logged beside the old time (v1.6.14)', () => {
     expect(trialRows(docs, history as never, null, null, now, { rate: 12, trips: { causeway_sg_to_jb: { at: old, before: 20, bridge: 10 } } })).toEqual([]);
     expect(trialRows(docs, history as never, null, queue, now, null).every((r) => r.with_all === null)).toBe(true);
   });
+  it('v2.2.0: the new way for long queues beside the others, with its range and whether there may be more', () => {
+    const line = { at, before: 60, bridge: 30, rate: 20, open: true }, long = { rate: 12, v: 2 as const, trips: { causeway_sg_to_jb: line } };
+    const rows = trialRows(docs, history as never, null, queue, now, null, long);
+    expect(rows.map((r) => `${r.trip}/${r.mode}`)).toEqual(['causeway_sg_to_jb/car', 'causeway_sg_to_jb/moto', 'causeway_jb_to_sg/car', 'causeway_jb_to_sg/moto']);
+    for (const r of rows.slice(0, 2)) {
+      expect(r).toMatchObject({ with_queue: null, long_open: true });
+      expect(r.with_long!).toBeGreaterThan(r.without); expect(r.long_lo!).toBeLessThan(r.with_long!); expect(r.long_hi!).toBeGreaterThan(r.with_long!);
+    }
+    for (const r of rows.slice(2)) expect(r).toMatchObject({ with_long: null, long_lo: null, long_hi: null, long_open: null });
+    // it is logged with the switch off and on, and the other columns do not move with it
+    const on = { ...(docs as object), snapshot: { ...snapshot, queue: long } } as never;
+    expect(trialRows(on, history as never, null, queue, now, null, long)).toEqual(rows);
+  });
   it('the camera alone is enough for a Causeway row', () => {
     const rows = trialRows({ ...(docs as object), cameras } as never, history as never, null, { rate: 12, trips: {} }, now);
     expect(rows.map((r) => r.trip)).toEqual(['causeway_jb_to_sg', 'causeway_jb_to_sg']);
@@ -112,6 +125,7 @@ describe('when the hourly logs run', () => {
     // each by name, so turning "all" on later never makes the two the same
     expect(src).toContain("read('road_queue', { p_all: false })");
     expect(src).toContain("read('road_queue', { p_all: true })");
+    expect(src).toContain("read('road_queue_long')");
     expect(src).not.toMatch(/p_close/);
   });
 });

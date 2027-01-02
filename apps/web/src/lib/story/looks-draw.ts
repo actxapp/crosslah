@@ -5,6 +5,7 @@ import type { Level } from '../levels';
 import type { StoryCell, StoryModel } from '../storycard';
 import type { FestId } from '../festive';
 import type { LookId } from './looks';
+import { timeText } from '../timetext';
 import { BLUE, H, SAFE_BOTTOM as B, SAFE_TOP as T, W, box, ell, fit, font, gauge, inBox, pill, shape, wordmark, wrap, type Ctx } from './paint';
 import { drawFestive } from './festive-draw';
 
@@ -20,7 +21,9 @@ const INK = {
 } as const;
 const KOPI_TAG = { bg: ['#8a8578', '#1d6b45', '#1d6b45', '#f2c94c', '#c0261d', '#c0261d'], ink: ['#ffffff', '#ffffff', '#ffffff', '#2b1d00', '#ffffff', '#ffffff'] };
 
-const num = (c: StoryCell) => (c ? String(c.m) : '–');
+const num = (c: StoryCell) => (c ? timeText(c) : '–');
+/** "16–91+": the four trips by one way of travelling, lowest to highest */
+const span = (x: StoryModel['ranges']['bus'], none: string) => (x ? `${x[0] === x[1] ? '' : `${x[0]}–`}${timeText({ m: x[1], open: x[2] })}` : none);
 
 export interface TableOpt {
   x: number; w: number; y: number; cols: [number, number, number]; align: 'center' | 'right';
@@ -102,8 +105,10 @@ function strait(ctx: Ctx, s: StoryModel, t: Dict) {
   ctx.strokeStyle = 'rgba(31,95,191,0.06)'; ctx.lineWidth = 8;
   for (let y = -200; y < H + 200; y += 56) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y - 190); ctx.stroke(); }
   const ink = '#0e1b2b', sub = '#34495e';
-  ctx.textAlign = 'left'; ctx.fillStyle = INK.classic[s.level]!; fit(ctx, s.head, 64, T + 64, 560, 800, 80);
-  ctx.textAlign = 'right'; ctx.fillStyle = sub; fit(ctx, `${s.clock}, ${s.dayShort}`, W - 64, T + 64, 380, 600, 36);
+  // the clock first: the words take what it leaves, or "Very jammed right now" is cut short
+  const clock = `${s.clock}, ${s.dayShort}`; ctx.textAlign = 'right'; ctx.fillStyle = sub; fit(ctx, clock, W - 64, T + 64, 380, 600, 36);
+  ctx.font = font(600, 36); const left = 952 - 28 - Math.min(380, ctx.measureText(clock).width);
+  ctx.textAlign = 'left'; ctx.fillStyle = INK.classic[s.level]!; ctx.font = font(800, 56); fit(ctx, s.head, 64, T + 64, left, 800, ctx.measureText(s.head).width > left ? 66 : 80);
   const y0 = T + 96, mx = 64;
   inBox(ctx, mx, y0, 4, 0, 0, () => {
     shape(ctx, 'M0 0H238V40C214 50 196 36 172 46C150 55 124 40 100 50C74 60 46 44 22 54C12 58 6 56 0 54Z', { fill: '#eef1e6' });
@@ -124,7 +129,7 @@ function strait(ctx: Ctx, s: StoryModel, t: Dict) {
     const c = INK.classic[car.level]!;
     ctx.textAlign = 'left'; ctx.fillStyle = sub; fit(ctx, car.d === 'sg_to_jb' ? s.words.intoJb : s.words.intoSg, x + 18, y + 48, 260, 600, 36);
     ctx.fillStyle = c; ctx.font = font(800, 64);
-    const m = car.m == null ? '–' : String(car.m);
+    const m = timeText(car);
     ctx.fillText(m, x + 18, y + 118);
     const mw = ctx.measureText(m).width;
     if (car.m != null) fit(ctx, ` ${t.min}`, x + 18 + mw, y + 118, 260 - mw, 600, 36);
@@ -133,9 +138,8 @@ function strait(ctx: Ctx, s: StoryModel, t: Dict) {
   // Second Link's line is at x 224 (to 234 with its width), Causeway's at 856 (from 846): the badges sit between
   badge(mx + 178, y0 + 224, s.cars[2]!); badge(mx + 178, y0 + 424, s.cars[3]!);
   badge(mx + 482, y0 + 224, s.cars[0]!); badge(mx + 482, y0 + 424, s.cars[1]!);
-  const r = (x: [number, number] | null) => (x ? (x[0] === x[1] ? `${x[0]}` : `${x[0]}–${x[1]}`) : null);
   ctx.textAlign = 'left'; ctx.fillStyle = sub;
-  wrap(ctx, s.words.rangesLine(r(s.ranges.moto), r(s.ranges.bus)), 64, y0 + 880, 952, 46, 400, 36);
+  wrap(ctx, s.words.rangesLine(s.ranges.moto && span(s.ranges.moto, ''), s.ranges.bus && span(s.ranges.bus, '')), 64, y0 + 880, 952, 46, 400, 36);
   const mid = B - 76;
   wordmark(ctx, 64, mid + 18, 52, ink, s.deg);
   pill(ctx, { right: W - 64 }, mid, 'crosslah.app', 44, { bg: ink, ink: '#ffffff' });
@@ -150,26 +154,31 @@ function big(ctx: Ctx, s: StoryModel, t: Dict) {
   const hero = (label: string, y: number, f: StoryModel['fast'][keyof StoryModel['fast']], px: number, minPx: number) => {
     ctx.textAlign = 'left'; ctx.fillStyle = ink; fit(ctx, label, 72, y, 936, 600, 38);
     const base = y + 20 + px * 0.75;
-    const m = f ? String(f.m) : '–';
-    ctx.font = font(800, px); ctx.fillText(m, 72, base);
+    const m = f ? timeText(f) : '–';
+    // "118+" is wider than the page at this size: smaller, so its "min" stays beside it
+    ctx.font = font(800, minPx); const room = 936 - 16 - ctx.measureText(t.min).width;
+    ctx.font = font(800, px); const wide = ctx.measureText(m).width;
+    if (wide > room) ctx.font = font(800, Math.floor((px * room) / wide));
+    ctx.fillText(m, 72, base);
     const mw = ctx.measureText(m).width;
     if (f) fit(ctx, t.min, 72 + mw + 16, base, 936 - mw - 16, 800, minPx);
     return base;
   };
-  let y = hero(s.words.fastJb, T + 136, s.fast.sg_to_jb, 400, 76);
+  // the lowest time may be longer still: then nobody knows which is the fastest
+  const head = (f: StoryModel['fast'][keyof StoryModel['fast']], fast: string, car: string) => (f?.open ? car : fast);
+  let y = hero(head(s.fast.sg_to_jb, s.words.fastJb, s.words.carJb), T + 136, s.fast.sg_to_jb, 400, 76);
   ctx.fillStyle = sub; if (s.fast.sg_to_jb) fit(ctx, `${s.fast.sg_to_jb.crossing}, ${s.fast.sg_to_jb.word}`, 72, y + 60, 936, 400, 36);
-  y = hero(`${s.words.fastSg}${s.fast.jb_to_sg ? `: ${s.fast.jb_to_sg.crossing}` : ''}`, y + 130, s.fast.jb_to_sg, 224, 52);
+  y = hero(`${head(s.fast.jb_to_sg, s.words.fastSg, s.words.carSg)}${s.fast.jb_to_sg ? `: ${s.fast.jb_to_sg.crossing}` : ''}`, y + 130, s.fast.jb_to_sg, 224, 52);
   ctx.fillStyle = '#dce3e9'; ctx.fillRect(72, y + 40, 936, 3);
   // the small rows: the other crossing by car each way, then motorbike and bus over all four trips
   const other = (d: 'sg_to_jb' | 'jb_to_sg') => s.cars.find((x) => x.d === d && x.name !== s.fast[d]?.crossing) ?? null;
-  const r = (x: [number, number] | null) => (x ? (x[0] === x[1] ? `${x[0]}` : `${x[0]}–${x[1]}`) : '–');
   const worst = (m: 'moto' | 'bus') => s.dirs.flatMap((d) => d.rows.map((row) => row.cells[m === 'moto' ? 1 : 2]?.level ?? 0)).reduce<Level>((a, b) => (b > a ? b : a), 0);
   const rows: [string, string, Level][] = [];
   for (const d of ['sg_to_jb', 'jb_to_sg'] as const) {
     const o = other(d);
-    if (o) rows.push([s.words.storyTrip(o.name, d, 'car'), o.m == null ? '–' : String(o.m), o.level]);
+    if (o) rows.push([s.words.storyTrip(o.name, d, 'car'), timeText(o), o.level]);
   }
-  rows.push([s.words.motoAny, r(s.ranges.moto), worst('moto')], [s.words.busAny, r(s.ranges.bus), worst('bus')]);
+  rows.push([s.words.motoAny, span(s.ranges.moto, '–'), worst('moto')], [s.words.busAny, span(s.ranges.bus, '–'), worst('bus')]);
   let ry = y + 104;
   for (const [label, m, lv] of rows) {
     box(ctx, 72, ry - 30, 28, 28, 8, INK.square[lv]!);
@@ -211,7 +220,7 @@ function flap(ctx: Ctx, s: StoryModel, t: Dict) {
     x: 64, w: 952, y: T + 300, cols: [216, 120, 120], align: 'center', modes: modes(s, t, true), headInk: sub, nameInk: '#f2f2f2', line: '#2a2f37', pal: INK.flap, headH: 68, rowH: 112,
     cell: (c2, c, k, cx, mid, colW) => {
       if (k > 0 || !c) { c2.textAlign = 'center'; c2.fillStyle = '#f2f2f2'; fit(c2, num(c), cx, mid + 17, colW - 8, 600, 48); return; }
-      const digits = [...String(c.m)], gap = 8;
+      const digits = [...num(c)], gap = 8;
       const w = Math.min(64, (colW - 8 - gap * (digits.length - 1)) / digits.length), h = w * 1.4;
       let dx = cx - (digits.length * w + gap * (digits.length - 1)) / 2;
       for (const d of digits) { tile(c2, dx, mid - h / 2, w, h, d, INK.flap[c.level]!); dx += w + gap; }
@@ -283,7 +292,7 @@ function stamp(ctx: Ctx, s: StoryModel, t: Dict) {
     ctx.textAlign = 'center'; ctx.fillStyle = col;
     fit(ctx, car.name, cx, y + 76, w - 72, 800, 36);
     fit(ctx, car.d === 'sg_to_jb' ? s.words.intoJb : s.words.intoSg, cx, y + 120, w - 72, 600, 36);
-    const m = car.m == null ? '–' : String(car.m);
+    const m = timeText(car);
     ctx.font = font(800, 96); const mw = ctx.measureText(m).width;
     ctx.font = font(600, 36); const minW = car.m == null ? 0 : ctx.measureText(` ${t.min}`).width;
     ctx.textAlign = 'left'; ctx.font = font(800, 96); ctx.fillText(m, cx - (mw + minW) / 2, y + 206);

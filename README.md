@@ -144,6 +144,12 @@ Since v1.7.1 what people share is weighed before it counts, because anyone who p
 
 Since v1.8.0 the app can say how long the queue is, in km. `queue_km()` adds up the slow and jammed road on the three stretches of each trip (before the first checkpoint, the bridge, before the second), and the road further back when the first stretch is full. While `app_config` key `queue_km` is `"on"`, the trip details show "Queue to JB now" for both crossings (a bus: the bridge alone), and Trends the usual length by hour. It starts off, and turning it on or off needs no release. `road_queue(true)` uses the same readings for the car and motorbike time on every trip, Causeway to JB included; the Worker logs that time each hour as `answer_trial.with_all`, and visitors get it only once `road_queue` in `app_config` has `"all": true`. The dashboard's migration `20270103120000_admin_road_timeline.sql` must be applied first. Design: `docs/superpowers/specs/2026-12-30-queue-every-trip-design.md`.
 
+Since v2.2.0 a long queue can be counted in full (`docs/superpowers/specs/2027-01-02-long-queues-design.md`). `road_queue_long()` gives the queue of every trip with no 30-minute limit. One km takes `min_per_km` (12) until half the way is full and rises to `full_min_per_km` (25) when all of it is. When the road before the first checkpoint is full to the end of what is read, LTA's speed bands further back on the BKE and the AYE add what they see (`apps/web/src/lib/behind.ts`), and while the end of the queue is not seen the time is "114+", in words "114 min or more". The range follows how far the sources are apart.
+
+- **Recorded every hour, whatever the switch says:** `answer_trial.with_long`, `long_lo`, `long_hi` and `long_open`.
+- **Switch.** It starts off, and then every number is as in v2.1.0. On: `update app_config set value = value || '{"long": true}' where key = 'road_queue';` and off: `update app_config set value = value - 'long' where key = 'road_queue';`. It goes before `"all"`.
+- **Rates without a release:** `full_min_per_km`, and for one trip `"by_trip": {"causeway_sg_to_jb": [12, 25]}` in the same setting.
+
 Since v1.9.0 the app goes on after the checkpoint ("After you cross"): the next bus or train from JB Sentral to the place you pick, and the next bus and MRT home from Woodlands, in Plan (**Trip** door to door, **After** as a board) and on Now for people who travel by bus or on foot. Design: `docs/superpowers/specs/2027-01-01-after-you-cross-design.md`.
 
 - **Switch.** It starts off. On: `insert into app_config values ('onward', '"on"') on conflict (key) do update set value = excluded.value;` and off: `delete from app_config where key = 'onward';`. The Worker looks about every 10 minutes. Off, the app is as it was in v1.8.0.
@@ -200,7 +206,7 @@ The logo (a traffic gauge on the causeway) is defined once in `tools/brand/logo.
 
 ## Versions and updates
 
-- The version is in `apps/web/package.json` (now **2.1.0**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
+- The version is in `apps/web/package.json` (now **2.2.0**). Each build adds the short git commit, e.g. `1.0.6+f5bdcb7`,
   shown at the bottom of the gear menu and in Settings, and published at `/version.json`.
 - To release: raise the version in `apps/web/package.json` (and the root and `workers/edge` package.json, to keep them
   in step), merge to `main`; the deploy does the rest.

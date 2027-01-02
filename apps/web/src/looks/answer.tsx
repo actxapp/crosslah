@@ -10,24 +10,25 @@ import { DAY_PARTS, partHour, partLvl } from '../lib/dayparts';
 import { fmtTime } from '../lib/i18n';
 import { LOOK_WORDS } from '../lib/i18n-looks';
 import { useApp } from '../lib/store';
+import { gapHolds, sizeOf, spanText, timeText } from '../lib/timetext';
 import { BoardRoad } from '../views/RoadParts';
-import { canGo, CROSSINGS, ModeIco, modeLabels, MODES, NoWalk, StageRest, TimeButton, useStageParts } from './stageParts';
+import { canGo, CROSSINGS, ModeIco, modeLabels, MODES, NoWalk, StageRest, Time, TimeButton, useStageParts } from './stageParts';
 import { StepList } from './steps';
 import type { Pieces, StageProps, WeekPlotProps } from './types';
 
 function Stage(p: StageProps) {
   const { t, lang, snapshot } = useApp();
   const w = ANSWER_WORDS[lang], label = modeLabels(t), { c, m } = p.sel, o = c === 'causeway' ? 'second_link' : 'causeway';
-  const go = canGo(c, m), a = p.answers[c][m], b = canGo(o, m) ? p.answers[o][m] : null, st = useStageParts(a, m), gap = a.m != null && b?.m != null ? b.m - a.m : null;
+  const go = canGo(c, m), a = p.answers[c][m], b = canGo(o, m) ? p.answers[o][m] : null, st = useStageParts(a, m), gap = a.m != null && b?.m != null && gapHolds({ ...a, m: a.m }, { ...b, m: b.m }, SAME_MIN) ? b.m - a.m : null;
   const names = { causeway: t.causeway, second_link: t.second_link }, join = lang === 'zh' ? '' : ' ', stop = lang === 'zh' ? '。' : '.';
-  const say = go ? sentence(lang, names, { c, m: a.m, level: a.level }, b?.m ?? null, p.saves?.c ?? null) : `${t.walkCausewayOnly}${stop}`;
+  const say = go ? sentence(lang, names, { c, m: a.m, level: a.level, open: a.open || b?.open }, b?.m ?? null, p.saves?.c ?? null) : `${t.walkCausewayOnly}${stop}`;
   const slow = [a.slowest ? t.slowestAt({ road: t.stageRoad, sg: t.stSgCiq, bridge: t.stageBridge, jb: t.stJbCiq }[a.slowest]) : null, a.queue ? t.queueKm(a.queue.km, a.queue.where) : null].filter(Boolean);
   return (
     <section className="board an" aria-labelledby="board-h">
       <div className={`an-now lvx v${go ? a.level : 0}`}>
         {snapshot ? <p className="an-ask">{w.ask(fmtTime(snapshot.generated_at, lang))}</p> : null}
         <h1 id="board-h" className="an-say"><span className="sr-only">{t.boardH}: </span>{say}</h1>
-        {go ? <p className={`an-big${(a.m ?? 0) > 99 ? ' long' : ''}`}><b>{a.m ?? '–'}</b><span><strong>{w.minBy[m]}</strong><span>{t[c]}{a.lo != null && a.m != null ? <> · {a.lo}–{a.hi}</> : null}</span></span></p> : null}
+        {go ? <p className={`an-big ${sizeOf(a)}`}><b><Time a={a} /></b><span><strong>{w.minBy[m]}</strong><span>{t[c]}{a.lo != null && a.m != null ? <> · {spanText(a)}</> : null}</span></span></p> : null}
         {go && st ? (
           <ol className="an-parts">
             {st.parts.map((x) => <li key={x.k} className={x.level > 3 ? 'slow' : undefined} style={{ flexGrow: Math.max(x.m, 1.5) }}><b>{Math.round(x.m)}</b><span>{x.label}{x.level > 2 && x.word ? <em>{x.word}</em> : null}</span></li>)}
@@ -39,7 +40,7 @@ function Stage(p: StageProps) {
       {/* the other crossing; the same as its button in the table below */}
       {b ? (
         <div className={`an-band lvx v${b.level}`} onClick={() => p.onPick(o, m)}>
-          <p className="an-h">{t[o]}: {b.m ?? '–'} {t.min}</p>
+          <p className="an-h">{t[o]}: {timeText(b)} {t.min}</p>
           <p>{[b.level ? `${t.level[b.level]}${stop}` : null, gap == null ? null : Math.abs(gap) <= SAME_MIN ? w.same : gap > 0 ? w.slower(gap) : w.quicker(-gap)].filter(Boolean).join(join)} {m !== 'walk' ? <BoardRoad c={o} mode={m} /> : null}</p>
         </div>
       ) : null}
@@ -54,7 +55,7 @@ function Stage(p: StageProps) {
                 {CROSSINGS.map((k) => {
                   const v = p.answers[k][x];
                   return <td key={k}>{canGo(k, x)
-                    ? <TimeButton className={`an-cell lvx v${v.m == null ? 0 : v.level}`} c={k} m={x} a={v} on={c === k && m === x} onPick={p.onPick}><span><b>{v.m ?? '–'}</b> {t.min}</span>{v.m != null && v.level ? <span>{t.level[v.level]}</span> : null}</TimeButton>
+                    ? <TimeButton className={`an-cell lvx v${v.m == null ? 0 : v.level}`} c={k} m={x} a={v} on={c === k && m === x} onPick={p.onPick}><span><b><Time a={v} /></b> {t.min}</span>{v.m != null && v.level ? <span>{t.level[v.level]}</span> : null}</TimeButton>
                     : <NoWalk className="an-cell off">{LOOK_WORDS[lang].noWalk}</NoWalk>}</td>;
                 })}
               </tr>

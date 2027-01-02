@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { driveInputs, ltaMinutes, withoutFlow, type LtaDocs } from './ltaanswer';
+import { driveInputs, driveNow, ltaMinutes, withoutFlow, type LtaDocs } from './ltaanswer';
+import { BACK } from './behind';
 import { estimateDrive } from './drive';
 import type { HistoryDoc, Snapshot } from './types';
 
@@ -117,5 +118,46 @@ describe('queue length in the snapshot (v1.6.14)', () => {
     const i = driveInputs({ ...on, snapshot: s, cameras: cam(26) }, 'causeway', 'jb_to_sg', 'car', now);
     expect(i.queue).toBeNull();
     expect(i.camQueue).toBeCloseTo(1.66 * 12, 5);
+  });
+});
+
+describe('long queues (v2.2.0)', () => {
+  const at = new Date(now - 4 * 60_000).toISOString();
+  const line = { at, before: 40, bridge: 30, rate: 20, open: true };
+  const trips = { causeway_sg_to_jb: line, causeway_jb_to_sg: line };
+  const long: LtaDocs = { ...docs, snapshot: { ...snapshot, queue: { rate: 12, v: 2, trips } } };
+  const back = (bands: string, rest: string) => ({ notices: [], queue: { 5: { at, roads: {}, back: { causeway: bands.padEnd(BACK.causeway.length, rest) } } } }) as unknown as LtaDocs['advisories'];
+  const first = BACK.causeway.slice(0, 5).reduce((a, [, km]) => a + km, 0);
+
+  it('reads the new kind of queue, open or not, and the old kind as before', () => {
+    expect(driveInputs(long, 'causeway', 'sg_to_jb', 'car', now)).toMatchObject({ long: true, open: true, queue: { before: 40, bridge: 30 } });
+    expect(driveInputs(long, 'second_link', 'sg_to_jb', 'car', now)).toMatchObject({ long: true, open: false, queue: null });
+    const old = { ...long, snapshot: { ...snapshot, queue: { rate: 12, trips } } };
+    expect(driveInputs(old, 'causeway', 'sg_to_jb', 'car', now)).toMatchObject({ long: false, open: false, queue: { before: 40, bridge: 30 } });
+  });
+  it("adds LTA's queue behind the maps at the trip's own rate, and is no longer open once LTA saw its end", () => {
+    const i = driveInputs({ ...long, advisories: back('11111', '8') }, 'causeway', 'sg_to_jb', 'car', now);
+    expect(i.queue!.before).toBeCloseTo(40 + 20 * first); expect(i.open).toBe(false);
+    const slow = driveInputs({ ...long, advisories: back('22222', '8') }, 'causeway', 'sg_to_jb', 'car', now);
+    expect(slow.queue!.before).toBeCloseTo(40 + 20 * 0.35 * first);
+  });
+  it('stays open when LTA sees no end, or nothing slow at all right behind a full road', () => {
+    expect(driveInputs({ ...long, advisories: back('', '1') }, 'causeway', 'sg_to_jb', 'car', now).open).toBe(true);
+    expect(driveInputs({ ...long, advisories: back('', '8') }, 'causeway', 'sg_to_jb', 'car', now)).toMatchObject({ open: true, queue: { before: 40 } });
+  });
+  it('the road behind counts only for a queue that reaches it, and never on the Johor side', () => {
+    const shut = { ...long, advisories: back('11111', '8'), snapshot: { ...snapshot, queue: { rate: 12, v: 2 as const, trips: { causeway_sg_to_jb: { ...line, open: false } } } } };
+    expect(driveInputs(shut, 'causeway', 'sg_to_jb', 'car', now).queue!.before).toBe(40);
+    expect(driveInputs({ ...long, advisories: back('11111', '8') }, 'causeway', 'jb_to_sg', 'car', now)).toMatchObject({ open: true, queue: { before: 40 } });
+  });
+  it('driveNow: the minutes, their range and whether there may be more', () => {
+    const d = driveNow(long, 'causeway', 'sg_to_jb', 'car', now)!, e = estimateDrive(driveInputs(long, 'causeway', 'sg_to_jb', 'car', now));
+    expect(d).toEqual({ m: Math.round(e.road + e.checkpoints), lo: e.lo, hi: e.hi, open: true });
+    expect(d.m).toBe(ltaMinutes(long, 'causeway', 'sg_to_jb', 'car', now));
+    expect(driveNow({ ...long, history: null }, 'causeway', 'sg_to_jb', 'car', now)).toBeNull();
+  });
+  it('past weeks, without the maps, are the same whichever kind is on', () => {
+    const q = (v?: 2) => ({ ...docs, snapshot: withoutFlow({ ...snapshot, queue: { rate: 12, v, trips } }) });
+    for (const dir of ['sg_to_jb', 'jb_to_sg'] as const) expect(driveInputs(q(2), 'causeway', dir, 'car', now)).toEqual(driveInputs(q(), 'causeway', dir, 'car', now));
   });
 });

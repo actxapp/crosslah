@@ -39,7 +39,7 @@ html[data-look='strait'] {
   .st-name { position: absolute; top: 205px; left: calc(50% - 64px); transform: translateX(-50%); font: italic 400 1.0625rem/1.15 Georgia, 'Times New Roman', 'Songti SC', 'Noto Serif Tamil', serif; color: var(--ink-2); white-space: nowrap; }
   .st-big { position: absolute; left: 72px; right: 2px; transform: translateY(-50%); display: grid; gap: 3px; justify-items: start; line-height: 1.15; cursor: pointer; }
   .st-big b { font-size: 1rem; } .st-big p { margin: 0; font-weight: 700; } .st-big .st-min { white-space: nowrap; }
-  .st-min strong { font-size: 2.75rem; line-height: 1; letter-spacing: -0.03em; } .on .st-min strong { font-size: 3.5rem; } .on .long .st-min strong { font-size: 2.75rem; } .long .st-min strong { font-size: 2.5rem; }
+  .st-min strong { font-size: 2.75rem; line-height: 1; letter-spacing: -0.03em; } .on .st-min strong { font-size: 3.5rem; } .on .long .st-min strong { font-size: 2.75rem; } .long .st-min strong { font-size: 2.5rem; } .st-big.x4 .st-min strong { font-size: 2.125rem; }
   /* phones 320 px wide: the minutes' unit goes under a long number */
   @container (max-width: 176px) { .st-big { left: 69px; right: 0; } .long .st-min { white-space: normal; } .on .long .st-min strong { font-size: 2.5rem; } .on .st-min strong { font-size: 3rem; } .st-chip { padding: 3px 7px; font-size: 0.75rem; } }
   .st-chip { padding: 3px 10px; border-radius: 12px; background: var(--lvf); color: var(--lvfi); font-size: 0.8125rem; font-weight: 700; }
@@ -57,7 +57,7 @@ html[data-look='strait'] {
   .st-sub { display: block; font-size: 0.75rem; line-height: 1.25; }
   .st-cell { display: inline-flex; align-items: center; gap: 7px; min-height: 48px; margin-left: -8px; padding: 0 10px 0 8px; border: 0; border-radius: 14px; background: none; cursor: pointer; text-align: left; transition: background-color var(--t-state) var(--ease); }
   .st-cell > i { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--lv); }
-  .st-cell b { font-size: 1.5rem; line-height: 1; letter-spacing: -0.03em; } .st-cell small { font-size: 0.8125rem; color: var(--ink-2); }
+  .st-cell b { font-size: 1.5rem; line-height: 1; letter-spacing: -0.03em; } .st-cell small { font-size: 0.8125rem; color: var(--ink-2); } .st-cell.x4 { gap: 5px; padding-right: 6px; } .st-cell.x4 b { font-size: 1.25rem; }
   .st-cell[aria-pressed='true'] { background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--accent); }
   .st-cell.off { font-size: 0.9375rem; font-weight: 400; color: var(--ink-2); cursor: default; }
   .board-row.rts { margin-top: 4px; }

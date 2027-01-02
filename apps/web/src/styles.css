@@ -639,7 +639,7 @@ select { min-height: 44px; padding: 9px 10px; border-radius: var(--r-btn); borde
   font: 800 2.1rem/1 var(--font-num); letter-spacing: -0.03em; font-stretch: 85%; text-align: right; cursor: pointer;
   transition: background-color var(--t-state) var(--ease), color var(--t-state) var(--ease), transform var(--t-fast) var(--ease); -webkit-tap-highlight-color: transparent; }
 .cell:active { transform: scale(0.97); }
-.cell.w3 { font-size: 1.6rem; letter-spacing: -0.04em; }
+.cell.long { font-size: 1.6rem; letter-spacing: -0.04em; }
 .cell[aria-pressed='true'] { background: var(--board-num); color: var(--board); }
 /* traffic colours on the board, five levels; white while loading; picked, a tile of that colour.
    The level is also in each time's label, so colour is not the only sign. */
@@ -715,7 +715,7 @@ select { min-height: 44px; padding: 9px 10px; border-radius: var(--r-btn); borde
 
 /* 4 modes: slightly smaller numbers so 3 digits fit at 360 px */
 .cell { min-width: 0; width: 100%; padding: 0 4px; font-size: 1.85rem; }
-.cell.w3 { font-size: 1.4rem; }
+.cell.long { font-size: 1.4rem; } .cell.x4 { font-size: 1.2rem; } @media (max-width: 340px) { .cell.x4 { padding: 0 2px; font-size: 1.05rem; } }
 .cell.off { display: flex; align-items: center; justify-content: flex-end; color: var(--board-sub); font-size: 1.2rem; padding-right: 12px; cursor: default; }
 .board-head span { padding-right: 4px; }
 /* RTS Link placeholder row */
@@ -980,6 +980,8 @@ select { min-height: 44px; padding: 9px 10px; border-radius: var(--r-btn); borde
 .nav-links a { font-weight: 600; }
 .cam-out { display: flex; gap: 16px; flex-wrap: wrap; }
 /* v1.0.10 board: unit in each cell, the other way as the board's last row */
+/* "114+" (v2.2.0): the plus smaller and raised, so the number stays the number and a small cell still holds it */
+.plus { font-size: 0.62em; font-weight: 700; letter-spacing: 0; vertical-align: 0.34em; line-height: 0; }
 .cell .unit { font-size: 0.62rem; font-weight: 700; letter-spacing: 0; margin-left: 2px; opacity: 0.75; }
 .board-other { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--board-line); padding: 8px 12px 8px 14px; }
 .board-other p { margin: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 0.8125rem; }
